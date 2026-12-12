@@ -19,12 +19,16 @@ import app.iskra.data.HabitType
 import app.iskra.data.Mood
 import app.iskra.data.Now
 import app.iskra.data.Store
-import app.iskra.data.formatNum
-import app.iskra.data.plural
+import app.iskra.data.Stages
+import app.iskra.data.daysWord
+import app.iskra.data.formatMinutes
+import app.iskra.data.formatQty
+import app.iskra.data.tr
+import app.iskra.ui.components.mascotBitmap
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Home-screen widget: streak, goal of the day, weekly boss and today's tasks, with one-tap check-off. */
+/** Home-screen widget: the mascot with the streak, goal of the day, weekly boss and today's tasks, with one-tap check-off. */
 class IskraWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -90,24 +94,28 @@ class IskraWidget : AppWidgetProvider() {
             runCatching { am.set(AlarmManager.RTC, at, pi) }
         }
 
+        /** A still frame of the mascot, sized for the widget header. Null if drawing fails on an odd device. */
+        private fun mascot(context: Context, stage: Int, accessories: List<String>, mood: Mood) = runCatching {
+            val px = (48 * context.resources.displayMetrics.density).toInt().coerceIn(64, 256)
+            mascotBitmap(stage, accessories, mood, px)
+        }.getOrNull()
+
         fun build(context: Context, s: AppState): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.widget_today)
             v.setOnClickPendingIntent(R.id.widget_header, openApp(context, 1))
-            v.setOnClickPendingIntent(R.id.w_status, openApp(context, 2))
             v.setOnClickPendingIntent(R.id.w_boss, openApp(context, 3))
             v.setOnClickPendingIntent(R.id.w_empty, openApp(context, 4))
             v.setOnClickPendingIntent(R.id.w_more, openApp(context, 5))
 
             if (!s.onboarded) {
-                v.setTextViewText(R.id.w_mood, "✨")
-                v.setTextViewText(R.id.w_streak, "Искра")
-                v.setTextViewText(R.id.w_goal, "")
-                v.setTextViewText(R.id.w_coins, "")
-                v.setTextViewText(R.id.w_status, "Открой приложение, чтобы начать")
+                mascot(context, 2, emptyList(), Mood.CALM)?.let { v.setImageViewBitmap(R.id.w_mascot, it) }
+                v.setTextViewText(R.id.w_streak, tr("Іскра", "Искра", "Iskra"))
+                v.setTextViewText(R.id.w_streak_label, tr("Відкрий застосунок, щоб почати", "Открой приложение, чтобы начать", "Open the app to begin"))
+                v.setViewVisibility(R.id.w_goal, View.GONE)
                 v.setViewVisibility(R.id.w_boss, View.GONE)
                 rowIds.forEach { v.setViewVisibility(it, View.GONE) }
                 v.setViewVisibility(R.id.w_more, View.GONE)
-                v.setTextViewText(R.id.w_empty, "Создай первую привычку 🌱")
+                v.setTextViewText(R.id.w_empty, tr("Створи першу звичку 🌱", "Создай первую привычку 🌱", "Create your first habit 🌱"))
                 v.setViewVisibility(R.id.w_empty, View.VISIBLE)
                 return v
             }
@@ -116,37 +124,41 @@ class IskraWidget : AppWidgetProvider() {
             val today = now.day
             val streak = Engine.currentStreak(s, today)
             val day = Engine.dayView(s, today)
-            v.setTextViewText(
-                R.id.w_mood,
-                when (Engine.mood(s, now)) {
-                    Mood.HAPPY -> "😊"
-                    Mood.CALM -> "🙂"
-                    Mood.WORRIED -> "😟"
-                    Mood.SAD -> "😢"
-                    Mood.SLEEPY -> "😴"
-                },
-            )
-            v.setTextViewText(R.id.w_streak, "🔥 $streak")
+
+            mascot(context, Stages.of(streak).index, s.equipped.accessories, Engine.mood(s, now))
+                ?.let { v.setImageViewBitmap(R.id.w_mascot, it) }
+            v.setTextViewText(R.id.w_streak, "$streak")
             v.setTextColor(R.id.w_streak, if (streak > 0) 0xFFFF8A3D.toInt() else 0x99FFFFFF.toInt())
-            v.setTextViewText(R.id.w_goal, if (day.scheduled > 0) "${minOf(day.done, day.required)}/${day.required}" else "")
-            v.setTextViewText(R.id.w_coins, "✦ ${formatNum(s.coins)}")
-            val left = day.required - day.done
             v.setTextViewText(
-                R.id.w_status,
-                when {
-                    day.scheduled == 0 -> "День отдыха — стрик в безопасности"
-                    day.goalMet && day.perfect -> "Идеальный день! 💎"
-                    day.goalMet -> "Стрик продлён ✓"
-                    today in s.manualFreezeDays -> "Выходной: стрик заморожен 🧊"
-                    else -> "Ещё $left ${plural(left, "задача", "задачи", "задач")} до продления стрика"
-                },
+                R.id.w_streak_label,
+                if (streak > 0) daysWord(streak) + tr(" поспіль", " подряд", " in a row") else tr("запали стрік сьогодні", "зажги стрик сегодня", "light a streak today"),
             )
+            if (day.scheduled > 0) {
+                val met = day.goalMet
+                v.setTextViewText(R.id.w_goal, (if (met) "✓ " else "") + "${minOf(day.done, day.required)}/${day.required}")
+                v.setTextColor(R.id.w_goal, if (met) 0xFF4ADE80.toInt() else 0xE6FFFFFF.toInt())
+                v.setInt(R.id.w_goal, "setBackgroundResource", if (met) R.drawable.widget_pill_done_bg else R.drawable.widget_pill_bg)
+                v.setViewVisibility(R.id.w_goal, View.VISIBLE)
+            } else {
+                v.setTextViewText(R.id.w_goal, if (today in s.manualFreezeDays) "🧊" else "🌴")
+                v.setTextColor(R.id.w_goal, 0xE6FFFFFF.toInt())
+                v.setInt(R.id.w_goal, "setBackgroundResource", R.drawable.widget_pill_bg)
+                v.setViewVisibility(R.id.w_goal, View.VISIBLE)
+            }
 
             val b = s.boss
             if (b != null && b.weekStart == Engine.weekStart(today) && (b.maxHp > 0 || b.defeated)) {
                 val boss = Bosses.of(b.index)
-                v.setTextViewText(R.id.w_boss, if (b.defeated) "🏆 ${boss.name} повержен!" else "${boss.emoji} ${boss.name} · ❤ ${b.hp}/${b.maxHp}")
-                v.setTextColor(R.id.w_boss, if (b.defeated) 0xFFFFC83D.toInt() else 0xFFFF8FA3.toInt())
+                if (b.defeated) {
+                    v.setTextViewText(R.id.w_boss_name, "🏆 " + tr("${boss.name} переможено!", "${boss.name} повержен!", "${boss.name} defeated!"))
+                    v.setTextColor(R.id.w_boss_name, 0xFFFFC83D.toInt())
+                    v.setViewVisibility(R.id.w_boss_bar, View.GONE)
+                } else {
+                    v.setTextViewText(R.id.w_boss_name, "${boss.emoji} ${boss.name}")
+                    v.setTextColor(R.id.w_boss_name, 0xFFFF8FA3.toInt())
+                    v.setProgressBar(R.id.w_boss_bar, b.maxHp.coerceAtLeast(1), b.hp.coerceIn(0, b.maxHp), false)
+                    v.setViewVisibility(R.id.w_boss_bar, View.VISIBLE)
+                }
                 v.setViewVisibility(R.id.w_boss, View.VISIBLE)
             } else {
                 v.setViewVisibility(R.id.w_boss, View.GONE)
@@ -162,19 +174,19 @@ class IskraWidget : AppWidgetProvider() {
                 }
                 val e = Engine.entry(s, today, h.id)
                 val done = e?.done == true
+                val progress = e?.progress ?: 0.0
                 v.setViewVisibility(rowIds[i], View.VISIBLE)
                 v.setTextViewText(emojiIds[i], h.emoji)
                 v.setTextViewText(nameIds[i], h.name)
                 v.setTextColor(nameIds[i], if (done) 0x99FFFFFF.toInt() else 0xFFFFFFFF.toInt())
                 val color = Content.habitColors[h.colorIndex.mod(Content.habitColors.size)].toInt()
-                v.setTextViewText(
-                    progIds[i],
-                    when (h.type) {
-                        HabitType.CHECK -> ""
-                        HabitType.COUNT -> "${e?.progress ?: 0}/${h.goal}"
-                        HabitType.TIMER -> "${e?.progress ?: 0}/${h.goal} мин"
-                    },
-                )
+                val sub = when (h.type) {
+                    HabitType.CHECK -> ""
+                    HabitType.COUNT -> "${formatQty(progress)} / ${formatQty(h.goal)} ${h.unit}".trim()
+                    HabitType.TIMER -> "${progress.toInt()} / ${formatMinutes(h.goalMinutes)}"
+                }
+                v.setTextViewText(progIds[i], sub)
+                v.setViewVisibility(progIds[i], if (sub.isEmpty()) View.GONE else View.VISIBLE)
                 v.setTextColor(progIds[i], if (done) 0x80FFFFFF.toInt() else color)
                 v.setImageViewResource(
                     checkIds[i],
@@ -195,13 +207,17 @@ class IskraWidget : AppWidgetProvider() {
             }
             val extra = habits.size - ROWS
             if (extra > 0) {
-                v.setTextViewText(R.id.w_more, "и ещё $extra ${plural(extra, "задача", "задачи", "задач")}")
+                v.setTextViewText(R.id.w_more, tr("і ще $extra", "и ещё $extra", "and $extra more"))
                 v.setViewVisibility(R.id.w_more, View.VISIBLE)
             } else {
                 v.setViewVisibility(R.id.w_more, View.GONE)
             }
             if (habits.isEmpty()) {
-                v.setTextViewText(R.id.w_empty, if (Engine.activeHabits(s).isEmpty()) "Добавь первую привычку 🌱" else "На сегодня задач нет 🌴")
+                v.setTextViewText(
+                    R.id.w_empty,
+                    if (Engine.activeHabits(s).isEmpty()) tr("Додай першу звичку 🌱", "Добавь первую привычку 🌱", "Add your first habit 🌱")
+                    else tr("На сьогодні задач немає 🌴", "На сегодня задач нет 🌴", "Nothing scheduled today 🌴"),
+                )
                 v.setViewVisibility(R.id.w_empty, View.VISIBLE)
             } else {
                 v.setViewVisibility(R.id.w_empty, View.GONE)

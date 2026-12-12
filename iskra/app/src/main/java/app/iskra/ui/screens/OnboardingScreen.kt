@@ -57,8 +57,13 @@ import androidx.compose.ui.unit.sp
 import app.iskra.data.Content
 import app.iskra.data.Engine
 import app.iskra.data.HabitType
+import app.iskra.data.I18n
+import app.iskra.data.Lang
 import app.iskra.data.Store
 import app.iskra.data.formatMinutes
+import app.iskra.data.formatQty
+import app.iskra.data.tr
+import app.iskra.ui.components.TagChip
 import app.iskra.ui.components.Bullet
 import app.iskra.ui.components.Gap
 import app.iskra.ui.components.GradientButton
@@ -120,38 +125,85 @@ fun OnboardingScreen() {
                 ) {
                     when (pg) {
                         0 -> {
-                            Spacer(Modifier.height(40.dp))
+                            Gap(18.dp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Lang.entries.forEach { l ->
+                                    TagChip("${l.flag} ${l.code.uppercase()}", I18n.lang == l) {
+                                        Store.act { it.s = it.s.copy(settings = it.s.settings.copy(language = l)) }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
                             Mascot(2, emptyList(), Modifier.size(220.dp))
                             Gap(20.dp)
-                            Text("Привет! Я Искорка", style = T.h1, textAlign = TextAlign.Center)
+                            Text(tr("Привіт! Я Іскорка", "Привет! Я Искорка", "Hi! I'm Sparky"), style = T.h1, textAlign = TextAlign.Center)
                             Gap(10.dp)
                             Text(
-                                "Я горю, пока ты держишь ритм. Выполняй свои задачи каждый день — и я буду расти вместе с твоим стриком.",
+                                tr(
+                                    "Я горю, поки ти тримаєш ритм. Виконуй свої задачі щодня — і я зростатиму разом із твоїм стріком.",
+                                    "Я горю, пока ты держишь ритм. Выполняй свои задачи каждый день — и я буду расти вместе с твоим стриком.",
+                                    "I glow as long as you keep the rhythm. Do your tasks every day and I'll grow along with your streak.",
+                                ),
                                 style = T.body, color = p.textDim, textAlign = TextAlign.Center,
                             )
                         }
                         1 -> {
                             Spacer(Modifier.height(28.dp))
-                            Text("Как это работает", style = T.h1)
+                            Text(tr("Як це працює", "Как это работает", "How it works"), style = T.h1)
                             Gap(18.dp)
-                            Bullet("🔥", "Стрик", "Каждый день с выполненной целью продлевает серию. Чем она длиннее, тем больше награда")
-                            Bullet("✦", "Искры", "Валюта за выполненные задачи, испытания и достижения")
-                            Bullet("🧊", "Заморозки", "Спасают стрик, если пропустил день. Покупаются за искры")
-                            Bullet("🏅", "Медали и секреты", "Десятки достижений. Некоторые скрыты — найди их сам")
-                            Bullet("🎩", "Гардероб", "Наряжай Искорку и меняй оформление в магазине")
+                            Bullet(
+                                "🔥", tr("Стрік", "Стрик", "Streak"),
+                                tr(
+                                    "Кожен день із виконаною ціллю подовжує серію. Що вона довша, то більша нагорода",
+                                    "Каждый день с выполненной целью продлевает серию. Чем она длиннее, тем больше награда",
+                                    "Every day you hit your goal extends the streak. The longer it is, the bigger the reward",
+                                ),
+                            )
+                            Bullet(
+                                "✦", tr("Іскри", "Искры", "Sparks"),
+                                tr(
+                                    "Валюта за виконані задачі, випробування й досягнення",
+                                    "Валюта за выполненные задачи, испытания и достижения",
+                                    "Currency for finished tasks, challenges and achievements",
+                                ),
+                            )
+                            Bullet(
+                                "🧊", tr("Заморозки", "Заморозки", "Freezes"),
+                                tr(
+                                    "Рятують стрік, якщо пропустив день. Купуються за іскри",
+                                    "Спасают стрик, если пропустил день. Покупаются за искры",
+                                    "Save your streak if you miss a day. Bought with sparks",
+                                ),
+                            )
+                            Bullet(
+                                "🏅", tr("Медалі й секрети", "Медали и секреты", "Medals and secrets"),
+                                tr(
+                                    "Десятки досягнень. Деякі приховані — знайди їх сам",
+                                    "Десятки достижений. Некоторые скрыты — найди их сам",
+                                    "Dozens of achievements. Some are hidden: find them yourself",
+                                ),
+                            )
+                            Bullet(
+                                "🎩", tr("Гардероб", "Гардероб", "Wardrobe"),
+                                tr(
+                                    "Вдягай Іскорку й змінюй оформлення в магазині",
+                                    "Наряжай Искорку и меняй оформление в магазине",
+                                    "Dress up Sparky and change the look in the shop",
+                                ),
+                            )
                         }
                         2 -> {
                             Spacer(Modifier.height(48.dp))
                             Text("👋", fontSize = 64.sp)
                             Gap(12.dp)
-                            Text("Как тебя зовут?", style = T.h1, textAlign = TextAlign.Center)
+                            Text(tr("Як тебе звати?", "Как тебя зовут?", "What's your name?"), style = T.h1, textAlign = TextAlign.Center)
                             Gap(8.dp)
-                            Text("Будем обращаться по имени", style = T.body, color = p.textDim)
+                            Text(tr("Звертатимемось на ім’я", "Будем обращаться по имени", "So we know what to call you"), style = T.body, color = p.textDim)
                             Gap(24.dp)
                             OutlinedTextField(
                                 value = name,
                                 onValueChange = { if (it.length <= 20) name = it },
-                                placeholder = { Text("Имя", style = T.title, color = p.textFaint) },
+                                placeholder = { Text(tr("Ім’я", "Имя", "Name"), style = T.title, color = p.textFaint) },
                                 singleLine = true,
                                 textStyle = T.h2.copy(textAlign = TextAlign.Center),
                                 shape = RoundedCornerShape(20.dp),
@@ -165,9 +217,9 @@ fun OnboardingScreen() {
                         }
                         else -> {
                             Spacer(Modifier.height(24.dp))
-                            Text("С чего начнём?", style = T.h1)
+                            Text(tr("З чого почнемо?", "С чего начнём?", "Where do we start?"), style = T.h1)
                             Gap(6.dp)
-                            Text("Выбери привычки. Потом можно добавить свои", style = T.body, color = p.textDim, textAlign = TextAlign.Center)
+                            Text(tr("Обери звички. Потім можна додати свої", "Выбери привычки. Потом можно добавить свои", "Pick some habits. You can add your own later"), style = T.body, color = p.textDim, textAlign = TextAlign.Center)
                             Gap(18.dp)
                             Content.templates.chunked(2).forEachIndexed { rowIdx, row ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -192,9 +244,9 @@ fun OnboardingScreen() {
                                                 Text(t.name, style = T.label, maxLines = 1)
                                                 Text(
                                                     when (t.type) {
-                                                        HabitType.TIMER -> formatMinutes(t.target)
-                                                        HabitType.COUNT -> "${t.target} ${t.unit}"
-                                                        HabitType.CHECK -> "отметка"
+                                                        HabitType.TIMER -> formatMinutes(t.target.toInt())
+                                                        HabitType.COUNT -> "${formatQty(t.target)} ${t.unit}"
+                                                        HabitType.CHECK -> tr("позначка", "отметка", "check")
                                                     },
                                                     style = T.tiny, color = p.textDim,
                                                 )
@@ -206,7 +258,7 @@ fun OnboardingScreen() {
                                 Gap(10.dp)
                             }
                             Gap(6.dp)
-                            Text("🎁 Подарок на старт: 100 ✦ и 1 заморозка", style = T.label, color = p.gold)
+                            Text(tr("🎁 Подарунок на старт: 100 ✦ і 1 заморозка", "🎁 Подарок на старт: 100 ✦ и 1 заморозка", "🎁 Starter gift: 100 ✦ and 1 freeze"), style = T.label, color = p.gold)
                         }
                     }
                     Gap(20.dp)
@@ -214,9 +266,10 @@ fun OnboardingScreen() {
             }
             GradientButton(
                 when (page) {
-                    0 -> "Зажечь!"
-                    3 -> if (picked.isEmpty()) "Начать без шаблонов" else "Начать (${picked.size})"
-                    else -> "Дальше"
+                    0 -> tr("Запалити!", "Зажечь!", "Light it up!")
+                    3 -> if (picked.isEmpty()) tr("Почати без шаблонів", "Начать без шаблонов", "Start without templates")
+                    else tr("Почати", "Начать", "Start") + " (${picked.size})"
+                    else -> tr("Далі", "Дальше", "Next")
                 },
                 Modifier.fillMaxWidth(),
                 enabled = page != 2 || name.isNotBlank(),

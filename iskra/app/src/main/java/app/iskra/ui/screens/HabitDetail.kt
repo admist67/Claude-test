@@ -31,6 +31,8 @@ import app.iskra.data.HabitType
 import app.iskra.data.Now
 import app.iskra.data.Store
 import app.iskra.data.formatMinutes
+import app.iskra.data.formatQty
+import app.iskra.data.tr
 import app.iskra.ui.Nav
 import app.iskra.ui.Screen
 import app.iskra.ui.components.EmojiBadge
@@ -64,18 +66,18 @@ fun HabitDetailSheet(s: AppState, habitId: String, nav: Nav, onDismiss: () -> Un
             }
             Gap(18.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MiniStat("🔥", "${Engine.habitStreak(s, h, today)}", "серия", Modifier.weight(1f))
-                MiniStat("🏆", "${Engine.habitBest(s, h, today)}", "рекорд", Modifier.weight(1f))
-                MiniStat("✅", "${Engine.habitTotal(s, h.id)}", "всего", Modifier.weight(1f))
-                MiniStat("📈", "${(Engine.habitRate(s, h, today) * 100).toInt()}%", "за 30 дн.", Modifier.weight(1f))
+                MiniStat("🔥", "${Engine.habitStreak(s, h, today)}", tr("серія", "серия", "streak"), Modifier.weight(1f))
+                MiniStat("🏆", "${Engine.habitBest(s, h, today)}", tr("рекорд", "рекорд", "best"), Modifier.weight(1f))
+                MiniStat("✅", "${Engine.habitTotal(s, h.id)}", tr("усього", "всего", "total"), Modifier.weight(1f))
+                MiniStat("📈", "${(Engine.habitRate(s, h, today) * 100).toInt()}%", tr("за 30 дн.", "за 30 дн.", "30 days"), Modifier.weight(1f))
             }
             if (h.type == HabitType.TIMER) {
                 val minutes = s.logs.values.sumOf { it[h.id]?.minutes ?: 0 }
                 Gap(10.dp)
-                Text("Всего фокуса: ${formatMinutes(minutes)}", style = T.label, color = p.textDim)
+                Text(tr("Усього фокусу", "Всего фокуса", "Total focus") + ": ${formatMinutes(minutes)}", style = T.label, color = p.textDim)
             }
             Gap(16.dp)
-            Text("Последние 12 недель", style = T.caption, color = p.textDim)
+            Text(tr("Останні 12 тижнів", "Последние 12 недель", "Last 12 weeks"), style = T.caption, color = p.textDim)
             Gap(8.dp)
             val weeks = 12
             val monday = today - Engine.dow(today)
@@ -92,18 +94,24 @@ fun HabitDetailSheet(s: AppState, habitId: String, nav: Nav, onDismiss: () -> Un
             Gap(18.dp)
 
             val done = e?.done == true
-            SheetAction(if (done) "↩️" else "✅", if (done) "Снять отметку за сегодня" else "Отметить выполненным") {
+            SheetAction(
+                if (done) "↩️" else "✅",
+                if (done) tr("Зняти позначку за сьогодні", "Снять отметку за сегодня", "Undo today's check")
+                else tr("Позначити виконаним", "Отметить выполненным", "Mark as done"),
+            ) {
                 Store.act { Engine.toggleCheck(it, h.id) }
                 onDismiss()
             }
             if (h.type == HabitType.TIMER) {
-                SheetAction("⏱", "Открыть таймер фокуса") { onDismiss(); nav.open(Screen.Focus(h.id)) }
+                SheetAction("⏱", tr("Відкрити таймер фокусу", "Открыть таймер фокуса", "Open focus timer")) { onDismiss(); nav.open(Screen.Focus(h.id)) }
             }
-            if (h.type == HabitType.COUNT && (e?.progress ?: 0) > 0) {
-                SheetAction("➖", "Убрать один (−1)") { Store.act { Engine.increment(it, h.id, -1) } }
+            if (h.type == HabitType.COUNT && (e?.progress ?: 0.0) > 0.0) {
+                SheetAction("➖", tr("Відняти", "Убрать", "Remove") + " −" + formatQty(h.tapStep)) {
+                    Store.act { Engine.increment(it, h.id, -h.tapStep) }
+                }
             }
-            SheetAction("✏️", "Изменить") { onDismiss(); nav.open(Screen.Editor(h.id)) }
-            SheetAction("📦", "В архив") { confirmArchive = true }
+            SheetAction("✏️", tr("Змінити", "Изменить", "Edit")) { onDismiss(); nav.open(Screen.Editor(h.id)) }
+            SheetAction("📦", tr("В архів", "В архив", "Archive")) { confirmArchive = true }
             if (confirmArchive) {
                 Gap(6.dp)
                 Box(
@@ -117,7 +125,7 @@ fun HabitDetailSheet(s: AppState, habitId: String, nav: Nav, onDismiss: () -> Un
                         }
                         .padding(14.dp),
                 ) {
-                    Text("Точно в архив? Вернуть можно в настройках", style = T.label, color = p.danger, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text(tr("Точно в архів? Повернути можна в налаштуваннях", "Точно в архив? Вернуть можно в настройках", "Archive it? You can bring it back in settings"), style = T.label, color = p.danger, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

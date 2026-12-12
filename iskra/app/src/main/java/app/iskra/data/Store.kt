@@ -1,6 +1,7 @@
 package app.iskra.data
 
 import android.content.Context
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,6 +25,9 @@ object Store {
     private var saveJob: Job? = null
     @Volatile private var loaded = false
 
+    /** The interface language as Compose state, so screens recompose when it changes. */
+    private val langState = mutableStateOf(Lang.UK)
+
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
 
@@ -45,6 +49,8 @@ object Store {
             if (file.exists()) json.decodeFromString(AppState.serializer(), file.readText()) else null
         }.getOrNull()
         _state.value = restored ?: AppState()
+        I18n.source = { langState.value }
+        syncLang(_state.value)
         loaded = true
     }
 
@@ -55,6 +61,7 @@ object Store {
         val tx = synchronized(this) {
             val t = Engine.act(_state.value, Now.current(), block = block)
             _state.value = t.s
+            syncLang(t.s)
             t
         }
         if (tx.events.isNotEmpty()) _events.update { it + tx.events }
@@ -62,12 +69,20 @@ object Store {
         return tx
     }
 
+    private fun syncLang(s: AppState) {
+        if (langState.value != s.settings.language) langState.value = s.settings.language
+    }
+
     fun push(event: UiEvent) = _events.update { it + event }
 
     fun consume(event: UiEvent) = _events.update { list -> list.filter { it.id != event.id } }
 
     fun reset() {
-        synchronized(this) { _state.value = AppState() }
+        synchronized(this) {
+            // keep the chosen language: a reset should not switch the app back to Ukrainian
+            _state.value = AppState(settings = Settings(language = _state.value.settings.language))
+            syncLang(_state.value)
+        }
         _events.value = emptyList()
         scheduleSave()
     }

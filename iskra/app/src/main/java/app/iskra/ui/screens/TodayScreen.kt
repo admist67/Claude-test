@@ -64,11 +64,16 @@ import app.iskra.data.HabitType
 import app.iskra.data.Milestones
 import app.iskra.data.Mood
 import app.iskra.data.Now
-import app.iskra.data.RuDate
+import app.iskra.data.Dates
 import app.iskra.data.Stages
 import app.iskra.data.Store
 import app.iskra.data.formatNum
-import app.iskra.data.plural
+import app.iskra.data.daysText
+import app.iskra.data.daysWord
+import app.iskra.data.mascotName
+import app.iskra.data.pf
+import app.iskra.data.pl
+import app.iskra.data.tr
 import app.iskra.sound.Sfx
 import app.iskra.ui.Nav
 import app.iskra.ui.Screen
@@ -105,9 +110,9 @@ fun TodayScreen(s: AppState, nav: Nav) {
             e?.done == true && h.type != HabitType.CHECK -> nav.detail(id)
             h.type == HabitType.TIMER -> nav.open(Screen.Focus(id))
             h.type == HabitType.COUNT -> {
-                val tx = Store.act { Engine.increment(it, id, 1) }
+                val tx = Store.act { Engine.tapCounter(it, id) }
                 val ne = Engine.entry(tx.s, today, id)
-                if (ne?.done == true) Sfx.play(Sfx.S.DONE) else Sfx.play(Sfx.S.POP, 0.9f + 0.4f * (ne?.progress ?: 0) / h.goal)
+                if (ne?.done == true) Sfx.play(Sfx.S.DONE) else Sfx.play(Sfx.S.POP, 0.9f + 0.4f * ((ne?.progress ?: 0.0) / h.goal).toFloat())
             }
             else -> {
                 Sfx.play(if (e?.done == true) Sfx.S.UNDO else Sfx.S.DONE)
@@ -140,10 +145,10 @@ fun TodayScreen(s: AppState, nav: Nav) {
             }
 
             Gap(22.dp)
-            SectionTitle("Задачи на сегодня") {
+            SectionTitle(tr("Задачі на сьогодні", "Задачи на сегодня", "Today's tasks")) {
                 if (scheduled.isNotEmpty()) {
                     val v = Engine.dayView(s, today)
-                    Text("${v.done} из ${v.scheduled}", style = T.label, color = p.textDim)
+                    Text("${v.done} ${tr("з", "из", "of")} ${v.scheduled}", style = T.label, color = p.textDim)
                 }
             }
             if (scheduled.isEmpty()) {
@@ -173,7 +178,7 @@ fun TodayScreen(s: AppState, nav: Nav) {
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Не по расписанию сегодня · ${others.size}", style = T.label, color = p.textDim, modifier = Modifier.weight(1f))
+                    Text(tr("Не за розкладом сьогодні", "Не по расписанию сегодня", "Not scheduled today") + " · ${others.size}", style = T.label, color = p.textDim, modifier = Modifier.weight(1f))
                     Icon(Icons.Rounded.KeyboardArrowDown, null, tint = p.textDim, modifier = Modifier.rotate(rot))
                 }
                 AnimatedVisibility(showOthers, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -213,7 +218,7 @@ fun TodayScreen(s: AppState, nav: Nav) {
                 .bounceClick(scaleDown = 0.88f) { nav.open(Screen.Editor(null)) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Rounded.Add, contentDescription = "Новая привычка", tint = Color.White, modifier = Modifier.size(30.dp))
+            Icon(Icons.Rounded.Add, contentDescription = tr("Нова звичка", "Новая привычка", "New habit"), tint = Color.White, modifier = Modifier.size(30.dp))
         }
     }
 }
@@ -222,14 +227,14 @@ fun TodayScreen(s: AppState, nav: Nav) {
 private fun Header(s: AppState, minute: Int) {
     val p = pal
     val greet = when (minute / 60) {
-        in 5..11 -> "Доброе утро"
-        in 12..17 -> "Добрый день"
-        in 18..22 -> "Добрый вечер"
-        else -> "Доброй ночи"
+        in 5..11 -> tr("Доброго ранку", "Доброе утро", "Good morning")
+        in 12..17 -> tr("Добрий день", "Добрый день", "Good afternoon")
+        in 18..22 -> tr("Добрий вечір", "Добрый вечер", "Good evening")
+        else -> tr("Доброї ночі", "Доброй ночи", "Good night")
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(RuDate.long(Now.current().day).replaceFirstChar { it.uppercase() }, style = T.caption, color = p.textDim)
+            Text(Dates.long(Now.current().day).replaceFirstChar { it.uppercase() }, style = T.caption, color = p.textDim)
             Text(if (s.name.isNotBlank()) "$greet, ${s.name}" else greet, style = T.h1, maxLines = 1)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -268,12 +273,28 @@ private fun HeroCard(s: AppState, now: Now) {
     }
     val frozenToday = today in s.manualFreezeDays && !v.goalMet
     val status = when {
-        v.scheduled == 0 -> "Сегодня день отдыха. Стрик в безопасности"
-        v.goalMet -> if (v.perfect) "Идеальный день! Все задачи выполнены" else "Стрик продлён! Можно сделать ещё больше"
-        frozenToday -> "Выходной: стрик заморожен до завтра 🧊"
+        v.scheduled == 0 -> tr("Сьогодні день відпочинку. Стрік у безпеці", "Сегодня день отдыха. Стрик в безопасности", "Rest day today. Your streak is safe")
+        v.goalMet -> if (v.perfect) {
+            tr("Ідеальний день! Усі задачі виконано", "Идеальный день! Все задачи выполнены", "Perfect day! All tasks done")
+        } else {
+            tr("Стрік продовжено! Можна зробити ще більше", "Стрик продлён! Можно сделать ещё больше", "Streak extended! You can do even more")
+        }
+        frozenToday -> tr("Вихідний: стрік заморожено до завтра 🧊", "Выходной: стрик заморожен до завтра 🧊", "Day off: streak frozen until tomorrow 🧊")
         else -> {
             val left = v.required - v.done
-            "Выполни ещё $left ${plural(left, "задачу", "задачи", "задач")}, чтобы ${if (streak > 0) "продлить" else "зажечь"} стрик"
+            if (streak > 0) {
+                tr(
+                    "Виконай ще $left ${pf(left, "задачу|задачі|задач")}, щоб продовжити стрік",
+                    "Выполни ещё $left ${pf(left, "задачу|задачи|задач")}, чтобы продлить стрик",
+                    "Complete $left more ${pf(left, "task|tasks")} to extend your streak",
+                )
+            } else {
+                tr(
+                    "Виконай ще $left ${pf(left, "задачу|задачі|задач")}, щоб запалити стрік",
+                    "Выполни ещё $left ${pf(left, "задачу|задачи|задач")}, чтобы зажечь стрик",
+                    "Complete $left more ${pf(left, "task|tasks")} to light a streak",
+                )
+            }
         }
     }
     Panel(
@@ -318,12 +339,12 @@ private fun HeroCard(s: AppState, now: Now) {
                     Text("$shown", style = T.display, color = if (streak > 0) p.flame else p.textDim)
                     HGap(6.dp)
                     Text(
-                        plural(streak, "день", "дня", "дней") + "\nподряд",
+                        daysWord(streak) + "\n" + tr("поспіль", "подряд", "in a row"),
                         style = T.caption, color = p.textDim, modifier = Modifier.padding(bottom = 6.dp),
                     )
                 }
                 Text(
-                    stage.name + if (next != null) " · до «${next.name}» ${next.from - streak} ${plural(next.from - streak, "день", "дня", "дней")}" else "",
+                    stage.name + if (next != null) " · " + tr("до", "до", "to") + " «${next.name}» " + daysText(next.from - streak) else "",
                     style = T.caption,
                     color = p.textDim,
                 )
@@ -350,8 +371,9 @@ private fun HeroCard(s: AppState, now: Now) {
             val left = milestone.days - streak
             Gap(10.dp)
             Text(
-                "🎁 Награда за ${milestone.days} ${plural(milestone.days, "день", "дня", "дней")} подряд: ещё $left ${plural(left, "день", "дня", "дней")}" +
-                    " · +${formatNum(milestone.coins)} ✦" + if (milestone.freezes > 0) " и ${milestone.freezes} 🧊" else "",
+                "🎁 " + tr("Нагорода за ", "Награда за ", "Reward for ") + daysText(milestone.days) + tr(" поспіль: ще ", " подряд: ещё ", " in a row: ") +
+                    daysText(left) + tr("", "", " to go") +
+                    " · +${formatNum(milestone.coins)} ✦" + if (milestone.freezes > 0) " + ${milestone.freezes} 🧊" else "",
                 style = T.caption,
                 color = p.textFaint,
             )
@@ -371,12 +393,12 @@ private fun HeroCard(s: AppState, now: Now) {
             ) {
                 Text("🧊", fontSize = 14.sp)
                 HGap(6.dp)
-                Text("Взять выходной (заморозка)", style = T.caption, color = p.ice)
+                Text(tr("Узяти вихідний (заморозка)", "Взять выходной (заморозка)", "Take a day off (freeze)"), style = T.caption, color = p.ice)
             }
         }
         if (s.boostDay == today) {
             Gap(10.dp)
-            Text("⚡ Буст ×2 активен до полуночи", style = T.caption, color = p.gold)
+            Text(tr("⚡ Буст ×2 діє до півночі", "⚡ Буст ×2 активен до полуночи", "⚡ Boost ×2 is on until midnight"), style = T.caption, color = p.gold)
         }
     }
 }
@@ -392,7 +414,7 @@ private fun WeekStrip(s: AppState, today: Long) {
             val isToday = d == today
             val future = d > today
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(RuDate.weekdaysShort[i], style = T.tiny, color = if (isToday) p.text else p.textFaint)
+                Text(Dates.weekdaysShort[i], style = T.tiny, color = if (isToday) p.text else p.textFaint)
                 Gap(6.dp)
                 val (bg, mark) = when {
                     status == DayStatus.SUCCESS -> Brush.linearGradient(listOf(Color(0xFFFFB347), Color(0xFFFF5E62))) to "🔥"
@@ -435,14 +457,14 @@ private fun RestoreBanner(s: AppState) {
                 Text("💔", fontSize = 28.sp)
                 HGap(12.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("Стрик ${s.lostStreak} ${plural(s.lostStreak, "день", "дня", "дней")} погас", style = T.title)
-                    Text("Его можно вернуть только сегодня", style = T.caption, color = p.textDim)
+                    Text(tr("Стрік ${daysText(s.lostStreak)} згас", "Стрик ${daysText(s.lostStreak)} погас", "Your ${s.lostStreak}-day streak went out"), style = T.title)
+                    Text(tr("Його можна повернути лише сьогодні", "Его можно вернуть только сегодня", "You can only bring it back today"), style = T.caption, color = p.textDim)
                 }
             }
             Gap(12.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 GradientButton(
-                    "Вернуть за ${formatNum(cost)} ✦",
+                    tr("Повернути за", "Вернуть за", "Restore for") + " ${formatNum(cost)} ✦",
                     Modifier.weight(1f),
                     height = 46.dp,
                     brush = Brush.horizontalGradient(listOf(Color(0xFFFF8A3D), Color(0xFFFF4D6D))),
@@ -457,7 +479,7 @@ private fun RestoreBanner(s: AppState) {
                         .bounceClick { Store.act { Engine.dismissLost(it) } }
                         .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
-                ) { Text("Не надо", style = T.label, color = p.textDim) }
+                ) { Text(tr("Не треба", "Не надо", "No thanks"), style = T.label, color = p.textDim) }
             }
         }
     }
@@ -488,7 +510,7 @@ private fun ActiveTimerPill(s: AppState, nav: Nav) {
     ) {
         Text("⏱", fontSize = 20.sp)
         HGap(10.dp)
-        Text("${h.name} · ${if (t.running) "идёт" else "пауза"}", style = T.label, modifier = Modifier.weight(1f))
+        Text("${h.name} · ${if (t.running) tr("іде", "идёт", "running") else tr("пауза", "пауза", "paused")}", style = T.label, modifier = Modifier.weight(1f))
         Text("%02d:%02d".format(sec / 60, sec % 60), style = T.title, color = habitColor(h))
     }
 }
@@ -500,8 +522,8 @@ private fun ChallengesCard(s: AppState, today: Long) {
     val minsLeft = 24 * 60 - now.minute
     Panel(radius = 26.dp, border = p.outline.copy(alpha = 0.6f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Испытания дня", style = T.h2, modifier = Modifier.weight(1f))
-            Text("ещё ${minsLeft / 60} ч ${minsLeft % 60} м", style = T.caption, color = p.textFaint)
+            Text(tr("Випробування дня", "Испытания дня", "Daily challenges"), style = T.h2, modifier = Modifier.weight(1f))
+            Text(tr("ще", "ещё", "") + " ${minsLeft / 60} ${tr("год", "ч", "h")} ${minsLeft % 60} ${tr("хв", "м", "m")}" + tr("", "", " left"), style = T.caption, color = p.textFaint)
         }
         Gap(6.dp)
         s.challengeKinds.forEachIndexed { i, kind ->
@@ -550,15 +572,19 @@ private fun EmptyToday(hasHabits: Boolean, onAdd: () -> Unit) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (hasHabits) "🌴" else "🌱", fontSize = 44.sp)
             Gap(8.dp)
-            Text(if (hasHabits) "Сегодня по плану отдых" else "Пока нет ни одной привычки", style = T.title, textAlign = TextAlign.Center)
+            Text(if (hasHabits) tr("Сьогодні за планом відпочинок", "Сегодня по плану отдых", "Rest is on the plan today") else tr("Поки що немає жодної звички", "Пока нет ни одной привычки", "No habits yet"), style = T.title, textAlign = TextAlign.Center)
             Gap(4.dp)
             Text(
-                if (hasHabits) "Можно выполнить что-то сверх плана: искры всё равно начислятся" else "Создай первую: тренировку, чтение, воду — что угодно",
+                if (hasHabits) {
+                    tr("Можна виконати щось понад план: іскри однаково нарахуються", "Можно выполнить что-то сверх плана: искры всё равно начислятся", "You can do something extra: sparks still count")
+                } else {
+                    tr("Створи першу: тренування, читання, воду — що завгодно", "Создай первую: тренировку, чтение, воду — что угодно", "Create your first one: a workout, reading, water — anything")
+                },
                 style = T.caption, color = p.textDim, textAlign = TextAlign.Center,
             )
             if (!hasHabits) {
                 Gap(14.dp)
-                GradientButton("Создать привычку", Modifier.fillMaxWidth(), height = 50.dp, onClick = onAdd)
+                GradientButton(tr("Створити звичку", "Создать привычку", "Create a habit"), Modifier.fillMaxWidth(), height = 50.dp, onClick = onAdd)
             }
         }
     }
@@ -569,7 +595,7 @@ private fun QuoteCard(today: Long) {
     val p = pal
     val quote = Content.quotes[(today % Content.quotes.size).toInt()]
     Panel(color = p.surface2.copy(alpha = 0.6f), radius = 22.dp) {
-        Text("💭  Мысль дня", style = T.caption, color = p.textFaint)
+        Text("💭  " + tr("Думка дня", "Мысль дня", "Thought of the day"), style = T.caption, color = p.textFaint)
         Gap(6.dp)
         Text(quote, style = T.body, color = p.textDim)
     }
@@ -578,16 +604,28 @@ private fun QuoteCard(today: Long) {
 }
 
 private fun moodPhrases(mood: Mood): List<String> = when (mood) {
-    Mood.WORRIED -> listOf("Вечер скоро… успеем?", "Я немного волнуюсь", "Давай не будем тянуть!")
-    Mood.SAD -> listOf("Мне холодно без тебя…", "День почти кончился 😢", "Ещё не поздно, правда!")
-    Mood.SLEEPY -> listOf("Зззз…", "Хорошо поработали. Спим?", "*зевает*")
+    Mood.WORRIED -> listOf(
+        tr("Вечір скоро… встигнемо?", "Вечер скоро… успеем?", "Evening's close… will we make it?"),
+        tr("Я трохи хвилююся", "Я немного волнуюсь", "I'm a little worried"),
+        tr("Давай не тягнути!", "Давай не будем тянуть!", "Let's not put it off!"),
+    )
+    Mood.SAD -> listOf(
+        tr("Мені холодно без тебе…", "Мне холодно без тебя…", "I'm cold without you…"),
+        tr("День майже скінчився 😢", "День почти кончился 😢", "The day is almost over 😢"),
+        tr("Ще не пізно, правда!", "Ещё не поздно, правда!", "It's not too late, really!"),
+    )
+    Mood.SLEEPY -> listOf(
+        tr("Ззз…", "Зззз…", "Zzz…"),
+        tr("Гарно попрацювали. Спимо?", "Хорошо поработали. Спим?", "Good work today. Sleep time?"),
+        tr("*позіхає*", "*зевает*", "*yawns*"),
+    )
     else -> emptyList()
 }
 
 private fun moodLine(mood: Mood, p: app.iskra.ui.theme.Palette): Pair<String, Color> = when (mood) {
-    Mood.HAPPY -> "😊 Искорка счастлива" to p.success
-    Mood.CALM -> "🙂 Искорка спокойна" to p.textFaint
-    Mood.WORRIED -> "😟 Искорка волнуется" to p.gold
-    Mood.SAD -> "😢 Искорке грустно" to p.danger
-    Mood.SLEEPY -> "😴 Искорка засыпает" to p.ice
+    Mood.HAPPY -> "😊 " + tr("Іскорка щаслива", "Искорка счастлива", "$mascotName is happy") to p.success
+    Mood.CALM -> "🙂 " + tr("Іскорка спокійна", "Искорка спокойна", "$mascotName is calm") to p.textFaint
+    Mood.WORRIED -> "😟 " + tr("Іскорка хвилюється", "Искорка волнуется", "$mascotName is worried") to p.gold
+    Mood.SAD -> "😢 " + tr("Іскорці сумно", "Искорке грустно", "$mascotName is sad") to p.danger
+    Mood.SLEEPY -> "😴 " + tr("Іскорка засинає", "Искорка засыпает", "$mascotName is falling asleep") to p.ice
 }

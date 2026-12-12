@@ -167,11 +167,59 @@ class EngineTest {
     }
 
     @Test
-    fun pluralsAndNumbers() {
-        assertEquals("дня", plural(3, "день", "дня", "дней"))
-        assertEquals("дней", plural(11, "день", "дня", "дней"))
-        assertEquals("день", plural(21, "день", "дня", "дней"))
-        assertEquals("12 345", formatNum(12345))
+    fun pluralsAndNumbersInEveryLanguage() {
+        assertEquals("дні", pf(3, "день|дні|днів"))
+        assertEquals("днів", pf(11, "день|дні|днів"))
+        assertEquals("день", pf(21, "день|дні|днів"))
+        assertEquals("days", pf(2, "day|days"))
+        assertEquals("day", pf(1, "day|days"))
+        assertEquals("12\u00A0345", formatNum(12345))
+        val old = I18n.source
+        try {
+            I18n.source = { Lang.EN }
+            assertEquals("3 days", daysText(3))
+            assertEquals("2.5", formatQty(2.5))
+            assertEquals("Workout", Content.templates[0].name)
+            I18n.source = { Lang.RU }
+            assertEquals("5 дней", daysText(5))
+            assertEquals("0,25", formatQty(0.25))
+            assertEquals("Тренировка", Content.templates[0].name)
+            I18n.source = { Lang.UK }
+            assertEquals("2 дні", daysText(2))
+            assertEquals("3", formatQty(3.0))
+            assertEquals("0,1", formatQty(0.1 + 0.2 - 0.2))
+            assertEquals("Тренування", Content.templates[0].name)
+        } finally {
+            I18n.source = old
+        }
+    }
+
+    @Test
+    fun counterStepAddsFractions() {
+        var s = fresh()
+        val run = Habit("run", "Run", "🏃", type = HabitType.COUNT, target = 0.3, step = 0.1)
+        s = s.at(monday) { Engine.saveHabit(it, run) }.s
+        repeat(2) { s = s.at(monday) { Engine.tapCounter(it, "run") }.s }
+        assertEquals(0.2, Engine.entry(s, monday, "run")!!.progress, 1e-9)
+        assertFalse(Engine.isDone(s, monday, "run"))
+        s = s.at(monday) { Engine.tapCounter(it, "run") }.s
+        assertTrue(Engine.isDone(s, monday, "run"))
+        val push = Habit("push", "Push", "💪", type = HabitType.COUNT, target = 50.0, step = 10.0)
+        s = s.at(monday) { Engine.saveHabit(it, push) }.s
+        repeat(5) { s = s.at(monday) { Engine.tapCounter(it, "push") }.s }
+        assertTrue(Engine.isDone(s, monday, "push"))
+    }
+
+    @Test
+    fun oldSavesWithWholeNumbersStillLoad() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val text = """{"onboarded":true,"habits":[{"id":"w","name":"Вода","emoji":"💧","type":"COUNT","target":8,"unit":"стаканов"}],""" +
+            """"logs":{"5":{"w":{"progress":3,"done":false}}},"settings":{"sounds":false}}"""
+        val s = json.decodeFromString(AppState.serializer(), text)
+        assertEquals(8.0, s.habits[0].target, 0.0)
+        assertEquals(1.0, s.habits[0].tapStep, 0.0)
+        assertEquals(3.0, s.logs[5L]!!["w"]!!.progress, 0.0)
+        assertEquals(Lang.UK, s.settings.language)
     }
 
     @Test

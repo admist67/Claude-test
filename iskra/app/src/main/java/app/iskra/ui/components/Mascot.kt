@@ -21,7 +21,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -124,37 +129,55 @@ fun Mascot(
                 },
             ),
     ) {
-        val u = size.minDimension
-        val ox = (size.width - u) / 2
-        val oy = (size.height - u) / 2
-        val sc = stageScale(stage)
-        val base = flameColors(stage)
-        val c = when (mood) {
-            Mood.HAPPY -> base.brighter()
-            Mood.WORRIED -> base.dull(0.22f)
-            Mood.SAD -> base.dull(0.45f)
-            else -> base
-        }
-        val droop = if (mood == Mood.SAD) 0.9f else 1f
-        val lift = if (animate) bob * u * (if (mood == Mood.HAPPY) 0.03f else 0.015f) else 0f
-
-        // glow
-        drawCircle(
-            Brush.radialGradient(listOf(c.glow, Color.Transparent), center = Offset(ox + u * 0.5f, oy + u * 0.62f), radius = u * 0.5f),
-            radius = u * 0.5f,
-            center = Offset(ox + u * 0.5f, oy + u * 0.62f),
-        )
-
-        scale(sc, pivot = Offset(ox + u * 0.5f, oy + u * 0.95f)) {
-            val p = P(ox, oy - lift, u)
-            if (stage >= 5) drawSparkles(p, phase)
-            if ("halo" in accessories) drawHalo(p, phase)
-            drawBody(p, c, phase, stage, droop)
-            drawFace(p, stage, blink, accessories, mood, phase)
-            accessories.forEach { drawAccessory(p, it, phase) }
-            if (mood == Mood.SLEEPY) drawSnore(p, phase)
-        }
+        val lift = if (animate) bob * (if (mood == Mood.HAPPY) 0.03f else 0.015f) else 0f
+        drawMascot(stage, accessories, mood, phase, blink, lift)
     }
+}
+
+/**
+ * Draws Iskorka into the whole draw area. Shared by the animated [Mascot] and the home-screen widget,
+ * which renders a still frame into a bitmap. [lift] is a fraction of the size.
+ */
+fun DrawScope.drawMascot(stage: Int, accessories: List<String>, mood: Mood, phase: Float, blink: Float = 1f, lift: Float = 0f) {
+    val u = size.minDimension
+    val ox = (size.width - u) / 2
+    val oy = (size.height - u) / 2
+    val sc = stageScale(stage)
+    val base = flameColors(stage)
+    val c = when (mood) {
+        Mood.HAPPY -> base.brighter()
+        Mood.WORRIED -> base.dull(0.22f)
+        Mood.SAD -> base.dull(0.45f)
+        else -> base
+    }
+    val droop = if (mood == Mood.SAD) 0.9f else 1f
+
+    // glow
+    drawCircle(
+        Brush.radialGradient(listOf(c.glow, Color.Transparent), center = Offset(ox + u * 0.5f, oy + u * 0.62f), radius = u * 0.5f),
+        radius = u * 0.5f,
+        center = Offset(ox + u * 0.5f, oy + u * 0.62f),
+    )
+
+    scale(sc, pivot = Offset(ox + u * 0.5f, oy + u * 0.95f)) {
+        val p = P(ox, oy - lift * u, u)
+        if (stage >= 5) drawSparkles(p, phase)
+        if ("halo" in accessories) drawHalo(p, phase)
+        drawBody(p, c, phase, stage, droop)
+        drawFace(p, stage, blink, accessories, mood, phase)
+        accessories.forEach { drawAccessory(p, it, phase) }
+        if (mood == Mood.SLEEPY) drawSnore(p, phase)
+    }
+}
+
+/** A still frame of the mascot as a bitmap, for places without Compose such as the home-screen widget. */
+fun mascotBitmap(stage: Int, accessories: List<String>, mood: Mood, px: Int): android.graphics.Bitmap {
+    val image = ImageBitmap(px, px)
+    val canvas = androidx.compose.ui.graphics.Canvas(image)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(px.toFloat(), px.toFloat())) {
+        drawMascot(stage, accessories, mood, phase = 0.6f)
+    }
+    return image.asAndroidBitmap()
 }
 
 /** Maps unit coordinates (0..1) of the mascot box to canvas pixels. */
@@ -428,6 +451,159 @@ private fun DrawScope.drawAccessory(p: P, id: String, phase: Float) {
             drawRoundRect(c1, topLeft = p.o(0.56f, 0.82f), size = p.sz(0.08f, 0.15f), cornerRadius = CornerRadius(p.d(0.03f)))
             for (i in 0..3) drawRect(c2, topLeft = p.o(0.30f + i * 0.12f, 0.78f), size = p.sz(0.03f, 0.075f))
             drawRect(c2, topLeft = p.o(0.56f, 0.90f), size = p.sz(0.08f, 0.02f))
+        }
+        "santa" -> {
+            val tipX = 0.74f + sin(phase) * 0.012f
+            val hat = Path().apply {
+                moveTo(p.x(0.31f), p.y(0.45f))
+                cubicTo(p.x(0.33f), p.y(0.30f), p.x(0.42f), p.y(0.18f), p.x(0.54f), p.y(0.17f))
+                cubicTo(p.x(0.64f), p.y(0.16f), p.x(0.72f), p.y(0.22f), p.x(tipX), p.y(0.31f))
+                cubicTo(p.x(0.69f), p.y(0.27f), p.x(0.64f), p.y(0.28f), p.x(0.62f), p.y(0.32f))
+                cubicTo(p.x(0.64f), p.y(0.37f), p.x(0.67f), p.y(0.41f), p.x(0.69f), p.y(0.45f))
+                close()
+            }
+            drawPath(hat, Brush.verticalGradient(listOf(Color(0xFFFF4B55), Color(0xFFC8102E)), startY = p.y(0.16f), endY = p.y(0.45f)))
+            drawRoundRect(Color(0xFFF7F7FA), topLeft = p.o(0.27f, 0.41f), size = p.sz(0.46f, 0.08f), cornerRadius = CornerRadius(p.d(0.04f)))
+            drawRoundRect(Color(0xFFDCE3EE), topLeft = p.o(0.29f, 0.455f), size = p.sz(0.42f, 0.025f), cornerRadius = CornerRadius(p.d(0.0125f)))
+            drawCircle(Color(0xFFF7F7FA), radius = p.d(0.042f), center = p.o(tipX, 0.32f))
+        }
+        "antlers" -> {
+            val brown = Color(0xFF8B5A2B)
+            val st = Stroke(p.d(0.032f), cap = StrokeCap.Round)
+            listOf(-1f, 1f).forEach { s ->
+                val beam = Path().apply {
+                    moveTo(p.x(0.5f + s * 0.10f), p.y(0.43f))
+                    quadraticTo(p.x(0.5f + s * 0.12f), p.y(0.28f), p.x(0.5f + s * 0.23f), p.y(0.19f))
+                }
+                drawPath(beam, brown, style = st)
+                drawLine(brown, p.o(0.5f + s * 0.14f, 0.31f), p.o(0.5f + s * 0.26f, 0.29f), strokeWidth = st.width, cap = StrokeCap.Round)
+                drawLine(brown, p.o(0.5f + s * 0.18f, 0.235f), p.o(0.5f + s * 0.15f, 0.15f), strokeWidth = st.width, cap = StrokeCap.Round)
+                // small ear under the antler
+                rotate(s * 35f, pivot = p.o(0.5f + s * 0.19f, 0.45f)) {
+                    drawOval(Color(0xFFA0703F), topLeft = p.o(0.5f + s * 0.19f - 0.05f, 0.43f), size = p.sz(0.10f, 0.045f))
+                }
+            }
+        }
+        "elf" -> {
+            val tipX = 0.22f + sin(phase) * 0.012f
+            val hat = Path().apply {
+                moveTo(p.x(0.31f), p.y(0.45f))
+                quadraticTo(p.x(0.36f), p.y(0.24f), p.x(tipX), p.y(0.13f))
+                quadraticTo(p.x(0.52f), p.y(0.20f), p.x(0.69f), p.y(0.45f))
+                close()
+            }
+            drawPath(hat, Brush.verticalGradient(listOf(Color(0xFF3FCB6B), Color(0xFF1E8C45)), startY = p.y(0.13f), endY = p.y(0.45f)))
+            drawRoundRect(Color(0xFFE5484D), topLeft = p.o(0.27f, 0.41f), size = p.sz(0.46f, 0.075f), cornerRadius = CornerRadius(p.d(0.035f)))
+            for (i in 0 until 5) drawCircle(Color.White, radius = p.d(0.012f), center = p.o(0.32f + i * 0.09f, 0.4475f))
+            drawCircle(Color(0xFFFFD84D), radius = p.d(0.03f), center = p.o(tipX, 0.13f))
+            drawCircle(Color(0xFFB8860B), radius = p.d(0.008f), center = p.o(tipX, 0.14f))
+        }
+        "xstar" -> {
+            val c = p.o(0.5f, 0.17f)
+            val pulse = 1f + sin(phase * 2) * 0.05f
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0x88FFE27A), Color.Transparent), center = c, radius = p.d(0.17f)),
+                radius = p.d(0.17f), center = c,
+            )
+            rotate(sin(phase) * 8f, pivot = c) {
+                val star = Path().apply {
+                    for (i in 0 until 10) {
+                        val a = -PI.toFloat() / 2 + i * PI.toFloat() / 5
+                        val r = (if (i % 2 == 0) 0.10f else 0.042f) * pulse
+                        val x = c.x + cos(a) * p.d(r)
+                        val y = c.y + sin(a) * p.d(r)
+                        if (i == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }
+                drawPath(star, Brush.verticalGradient(listOf(Color(0xFFFFF1A8), Color(0xFFF2B01E)), startY = c.y - p.d(0.1f), endY = c.y + p.d(0.1f)))
+                drawPath(star, Color(0xFFD99A0B), style = Stroke(p.d(0.008f)))
+            }
+        }
+        "rudolph" -> {
+            val glow = 0.35f + 0.25f * ((sin(phase * 2) + 1f) / 2f)
+            val c = p.o(0.5f, 0.655f)
+            drawCircle(
+                Brush.radialGradient(listOf(Color(0xFFFF3B3B).copy(alpha = glow), Color.Transparent), center = c, radius = p.d(0.08f)),
+                radius = p.d(0.08f), center = c,
+            )
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFF6B6B), Color(0xFFC8102E)), center = p.o(0.49f, 0.645f), radius = p.d(0.04f)), radius = p.d(0.032f), center = c)
+            drawCircle(Color.White.copy(alpha = 0.75f), radius = p.d(0.009f), center = p.o(0.49f, 0.643f))
+        }
+        "garland" -> {
+            val p0 = Offset(0.23f, 0.79f)
+            val p1 = Offset(0.35f, 0.89f)
+            val p2 = Offset(0.65f, 0.89f)
+            val p3 = Offset(0.77f, 0.79f)
+            fun at(t: Float): Offset {
+                val m = 1f - t
+                val x = m * m * m * p0.x + 3 * m * m * t * p1.x + 3 * m * t * t * p2.x + t * t * t * p3.x
+                val y = m * m * m * p0.y + 3 * m * m * t * p1.y + 3 * m * t * t * p2.y + t * t * t * p3.y
+                return Offset(x, y)
+            }
+            val wire = Path().apply {
+                moveTo(p.x(p0.x), p.y(p0.y))
+                cubicTo(p.x(p1.x), p.y(p1.y), p.x(p2.x), p.y(p2.y), p.x(p3.x), p.y(p3.y))
+            }
+            drawPath(wire, Color(0xFF1F5E33), style = Stroke(p.d(0.012f), cap = StrokeCap.Round))
+            val colors = listOf(Color(0xFFFF4B55), Color(0xFFFFD84D), Color(0xFF3FCB6B), Color(0xFF4FB8FF), Color(0xFFFF7AD9), Color(0xFFFFA53D))
+            colors.forEachIndexed { i, col ->
+                val pt = at(0.08f + i * 0.168f)
+                val on = 0.35f + 0.65f * ((sin(phase * 2 + i * 1.9f) + 1f) / 2f)
+                val bc = p.o(pt.x, pt.y + 0.022f)
+                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.6f * on), Color.Transparent), center = bc, radius = p.d(0.05f)), radius = p.d(0.05f), center = bc)
+                drawRect(Color(0xFF2E3B30), topLeft = p.o(pt.x - 0.008f, pt.y - 0.004f), size = p.sz(0.016f, 0.014f))
+                drawOval(col.copy(alpha = 0.55f + 0.45f * on), topLeft = p.o(pt.x - 0.017f, pt.y + 0.006f), size = p.sz(0.034f, 0.044f))
+            }
+        }
+        "knit" -> {
+            val red = Color(0xFFD7263D)
+            val green = Color(0xFF1E8C45)
+            drawRoundRect(red, topLeft = p.o(0.25f, 0.78f), size = p.sz(0.50f, 0.08f), cornerRadius = CornerRadius(p.d(0.04f)))
+            drawRect(green, topLeft = p.o(0.27f, 0.785f), size = p.sz(0.46f, 0.012f))
+            drawRect(green, topLeft = p.o(0.27f, 0.843f), size = p.sz(0.46f, 0.012f))
+            for (i in 0 until 6) drawCircle(Color.White, radius = p.d(0.01f), center = p.o(0.31f + i * 0.076f, 0.82f))
+            // hanging end with stripes and fringe
+            drawRoundRect(red, topLeft = p.o(0.33f, 0.83f), size = p.sz(0.085f, 0.14f), cornerRadius = CornerRadius(p.d(0.025f)))
+            drawRect(Color.White, topLeft = p.o(0.33f, 0.88f), size = p.sz(0.085f, 0.016f))
+            drawRect(green, topLeft = p.o(0.33f, 0.91f), size = p.sz(0.085f, 0.014f))
+            for (i in 0 until 4) drawLine(red, p.o(0.34f + i * 0.022f, 0.965f), p.o(0.34f + i * 0.022f, 0.99f), strokeWidth = p.d(0.008f), cap = StrokeCap.Round)
+        }
+        "flowers" -> {
+            val petals = listOf(Color(0xFFFF8FB8), Color(0xFFFFE27A), Color(0xFFFFFFFF), Color(0xFFC9A7FF), Color(0xFFFF8FB8), Color(0xFFFFE27A))
+            for (i in 0 until 5) {
+                val lx = 0.34f + i * 0.08f
+                val ly = 0.45f - sin(PI.toFloat() * (i + 0.5f) / 6f) * 0.045f
+                rotate(-30f + i * 15f, pivot = p.o(lx, ly)) {
+                    drawOval(Color(0xFF3FAE5A), topLeft = p.o(lx - 0.025f, ly - 0.01f), size = p.sz(0.05f, 0.02f))
+                }
+            }
+            petals.forEachIndexed { i, col ->
+                val cx = 0.30f + i * 0.08f
+                val cy = 0.445f - sin(PI.toFloat() * i / 5f) * 0.05f
+                for (k in 0 until 5) {
+                    val a = k * 2 * PI.toFloat() / 5 + i
+                    drawCircle(col, radius = p.d(0.021f), center = p.o(cx + cos(a) * 0.022f, cy + sin(a) * 0.022f))
+                }
+                drawCircle(Color(0xFFFFB020), radius = p.d(0.014f), center = p.o(cx, cy))
+            }
+        }
+        "eyepatch" -> {
+            val dark = Color(0xFF15151C)
+            drawLine(dark, p.o(0.26f, 0.53f), p.o(0.76f, 0.66f), strokeWidth = p.d(0.014f), cap = StrokeCap.Round)
+            drawOval(dark, topLeft = p.o(0.535f, 0.578f), size = p.sz(0.11f, 0.095f))
+            drawOval(Color.White.copy(alpha = 0.12f), topLeft = p.o(0.55f, 0.59f), size = p.sz(0.04f, 0.025f))
+        }
+        "monocle" -> {
+            val gold = Color(0xFFE9A622)
+            val chain = Path().apply {
+                moveTo(p.x(0.64f), p.y(0.67f))
+                quadraticTo(p.x(0.70f), p.y(0.80f), p.x(0.66f), p.y(0.86f))
+            }
+            drawPath(chain, gold.copy(alpha = 0.85f), style = Stroke(p.d(0.008f), cap = StrokeCap.Round))
+            drawCircle(Color.White.copy(alpha = 0.16f), radius = p.d(0.066f), center = p.o(0.59f, 0.625f))
+            drawCircle(gold, radius = p.d(0.07f), center = p.o(0.59f, 0.625f), style = Stroke(p.d(0.013f)))
+            drawLine(Color.White.copy(alpha = 0.6f), p.o(0.555f, 0.6f), p.o(0.575f, 0.585f), strokeWidth = p.d(0.008f), cap = StrokeCap.Round)
         }
         "medal" -> {
             drawLine(Color(0xFF3D6BFF), p.o(0.42f, 0.76f), p.o(0.5f, 0.86f), strokeWidth = p.d(0.03f))

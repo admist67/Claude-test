@@ -8,25 +8,48 @@ import java.time.LocalDateTime
 enum class HabitType { CHECK, TIMER, COUNT }
 
 @Serializable
-enum class Category(val title: String, val emoji: String) {
-    SPORT("Спорт", "🏃"),
-    STUDY("Учёба", "🎓"),
-    HEALTH("Здоровье", "🌿"),
-    MIND("Разум", "🧠"),
-    CREATIVE("Творчество", "🎨"),
-    WORK("Работа", "💼"),
-    OTHER("Другое", "✨"),
+enum class Category(private val t: L, val emoji: String) {
+    SPORT(L("Спорт", "Спорт", "Sport"), "🏃"),
+    STUDY(L("Навчання", "Учёба", "Study"), "🎓"),
+    HEALTH(L("Здоров’я", "Здоровье", "Health"), "🌿"),
+    MIND(L("Розум", "Разум", "Mind"), "🧠"),
+    CREATIVE(L("Творчість", "Творчество", "Creativity"), "🎨"),
+    WORK(L("Робота", "Работа", "Work"), "💼"),
+    OTHER(L("Інше", "Другое", "Other"), "✨"),
+    ;
+
+    val title: String get() = t.s
 }
 
 @Serializable
-enum class StreakRule(val title: String, val hint: String) {
-    ALL("Все задачи", "Стрик растёт, только если выполнены все задачи дня"),
-    HALF("Половина задач", "Достаточно выполнить хотя бы половину задач дня"),
-    ONE("Хотя бы одна", "Достаточно одной выполненной задачи в день"),
+enum class StreakRule(private val t: L, private val h: L) {
+    ALL(
+        L("Усі задачі", "Все задачи", "All tasks"),
+        L("Стрік росте, лише якщо виконано всі задачі дня", "Стрик растёт, только если выполнены все задачи дня", "The streak grows only when all of the day's tasks are done"),
+    ),
+    HALF(
+        L("Половина задач", "Половина задач", "Half of the tasks"),
+        L("Достатньо виконати хоча б половину задач дня", "Достаточно выполнить хотя бы половину задач дня", "Doing at least half of the day's tasks is enough"),
+    ),
+    ONE(
+        L("Хоча б одна", "Хотя бы одна", "At least one"),
+        L("Достатньо однієї виконаної задачі на день", "Достаточно одной выполненной задачи в день", "One completed task a day is enough"),
+    ),
+    ;
+
+    val title: String get() = t.s
+    val hint: String get() = h.s
 }
 
 @Serializable
-enum class ThemeMode(val title: String) { SYSTEM("Как в системе"), DARK("Тёмная"), LIGHT("Светлая") }
+enum class ThemeMode(private val t: L) {
+    SYSTEM(L("Як у системі", "Как в системе", "System")),
+    DARK(L("Темна", "Тёмная", "Dark")),
+    LIGHT(L("Світла", "Светлая", "Light")),
+    ;
+
+    val title: String get() = t.s
+}
 
 @Serializable
 enum class DayStatus { SUCCESS, FROZEN, REST, FAIL }
@@ -39,16 +62,28 @@ data class Habit(
     val emoji: String,
     val colorIndex: Int = 0,
     val type: HabitType = HabitType.CHECK,
-    val target: Int = 1,
+    val target: Double = 1.0,
     val unit: String = "",
+    /** How much one tap adds to a counter: 1, 0.5, 0.1, 2… */
+    val step: Double = 1.0,
     val days: Int = ALL_DAYS,
     val reminderMinute: Int? = null,
     val category: Category = Category.OTHER,
     val createdDay: Long = 0,
     val archived: Boolean = false,
 ) {
-    /** Progress needed to complete the habit for a day. */
-    val goal: Int get() = if (type == HabitType.CHECK) 1 else target.coerceAtLeast(1)
+    /** Progress needed to complete the habit for a day. Minutes for a timer. */
+    val goal: Double get() = when (type) {
+        HabitType.CHECK -> 1.0
+        HabitType.TIMER -> target.coerceAtLeast(1.0)
+        HabitType.COUNT -> target.coerceAtLeast(0.01)
+    }
+
+    /** Whole minutes for a timer habit. */
+    val goalMinutes: Int get() = goal.toInt().coerceAtLeast(1)
+
+    /** The amount one tap adds to a counter. */
+    val tapStep: Double get() = if (step > 0) step else 1.0
 
     companion object {
         const val ALL_DAYS = 0b1111111
@@ -60,7 +95,7 @@ data class Habit(
 /** Progress of one habit on one day. Rewards are remembered so that an undo takes back exactly them. */
 @Serializable
 data class Entry(
-    val progress: Int = 0,
+    val progress: Double = 0.0,
     val done: Boolean = false,
     val doneAt: Int = -1,
     val minutes: Int = 0,
@@ -121,6 +156,7 @@ data class Settings(
     val haptics: Boolean = true,
     val habitReminders: Boolean = true,
     val sounds: Boolean = true,
+    val language: Lang = Lang.UK,
 )
 
 @Serializable

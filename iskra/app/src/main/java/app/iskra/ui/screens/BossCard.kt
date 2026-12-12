@@ -33,7 +33,8 @@ import app.iskra.data.AppState
 import app.iskra.data.Bosses
 import app.iskra.data.Engine
 import app.iskra.data.formatNum
-import app.iskra.data.plural
+import app.iskra.data.daysText
+import app.iskra.data.tr
 import app.iskra.sound.Sfx
 import app.iskra.ui.components.Gap
 import app.iskra.ui.components.GradientButton
@@ -71,7 +72,7 @@ fun BossCard(s: AppState, today: Long) {
         delay(240)
         Sfx.play(if (b.lastCrit) Sfx.S.CRIT else Sfx.S.HIT)
         hitCrit = b.lastCrit
-        hitText = if (b.lastCrit) "-$dmg КРИТ!" else "-$dmg"
+        hitText = if (b.lastCrit) "-$dmg " + tr("КРИТ!", "КРИТ!", "CRIT!") else "-$dmg"
         launch { rise.snapTo(0f); rise.animateTo(1f, tween(1200)) }
         launch { flash.snapTo(1f); flash.animateTo(0f, tween(500)) }
         repeat(5) { shake.animateTo(if (it % 2 == 0) 11f else -11f, tween(50)) }
@@ -135,12 +136,12 @@ fun BossCard(s: AppState, today: Long) {
             HGap(12.dp)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("БОСС НЕДЕЛИ", style = T.tiny, color = color, modifier = Modifier.weight(1f))
+                    Text(tr("БОС ТИЖНЯ", "БОСС НЕДЕЛИ", "WEEKLY BOSS"), style = T.tiny, color = color, modifier = Modifier.weight(1f))
                     Text(
                         when {
-                            b.defeated -> "повержен"
-                            daysLeft <= 1 -> "последний день!"
-                            else -> "ещё $daysLeft ${plural(daysLeft, "день", "дня", "дней")}"
+                            b.defeated -> tr("переможений", "повержен", "defeated")
+                            daysLeft <= 1 -> tr("останній день!", "последний день!", "last day!")
+                            else -> tr("ще ", "ещё ", "") + daysText(daysLeft) + tr("", "", " left")
                         },
                         style = T.tiny,
                         color = if (!b.defeated && daysLeft <= 1) p.danger else p.textFaint,
@@ -150,7 +151,7 @@ fun BossCard(s: AppState, today: Long) {
                 Text(
                     when {
                         b.defeated -> boss.defeat
-                        sleeping -> "Дремлет: на этой неделе нет задач для боя"
+                        sleeping -> tr("Дрімає: цього тижня немає задач для бою", "Дремлет: на этой неделе нет задач для боя", "Asleep: no tasks to fight with this week")
                         else -> "«$taunt»"
                     },
                     style = T.caption,
@@ -174,7 +175,11 @@ fun BossCard(s: AppState, today: Long) {
             Gap(8.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (b.defeated) "Новый босс появится в понедельник" else "Каждая задача — удар. Таймеры бьют сильнее",
+                    if (b.defeated) {
+                        tr("Новий бос з’явиться в понеділок", "Новый босс появится в понедельник", "A new boss arrives on Monday")
+                    } else {
+                        tr("Кожна задача — удар. Таймери б’ють сильніше", "Каждая задача — удар. Таймеры бьют сильнее", "Every task is a hit. Timers hit harder")
+                    },
                     style = T.caption, color = p.textFaint, modifier = Modifier.weight(1f),
                 )
                 if (!b.defeated) Text("+${formatNum(Engine.bossReward(b.maxHp))} ✦", style = T.label, color = p.gold)
@@ -189,18 +194,29 @@ fun BossCard(s: AppState, today: Long) {
             Text(boss.name, style = T.h2, textAlign = TextAlign.Center)
             Gap(10.dp)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Каждую неделю приходит новый босс. Выполненные задачи наносят ему урон:", style = T.body, color = p.textDim)
-                Text("⚔️  обычная задача — 10 урона", style = T.label)
-                Text("⏱  таймер — 10 + 1 за каждые 4 минуты цели (до 40)", style = T.label)
-                Text("💥  15% шанс на крит — урон ×2", style = T.label)
-                Text("💚  отмена задачи лечит босса", style = T.label)
                 Text(
-                    "Здоровье босса — примерно ¾ урона от всех задач недели. Победи до воскресенья: до 600 ✦ и 120 опыта. Не успеешь — босс сбежит.",
+                    tr(
+                        "Щотижня приходить новий бос. Виконані задачі завдають йому шкоди:",
+                        "Каждую неделю приходит новый босс. Выполненные задачи наносят ему урон:",
+                        "A new boss arrives every week. Completed tasks deal damage to it:",
+                    ),
+                    style = T.body, color = p.textDim,
+                )
+                Text("⚔️  " + tr("звичайна задача — 10 шкоди", "обычная задача — 10 урона", "regular task — 10 damage"), style = T.label)
+                Text("⏱  " + tr("таймер — 10 + 1 за кожні 4 хвилини цілі (до 40)", "таймер — 10 + 1 за каждые 4 минуты цели (до 40)", "timer — 10 + 1 per 4 minutes of the goal (up to 40)"), style = T.label)
+                Text("💥  " + tr("15% шанс на крит — шкода ×2", "15% шанс на крит — урон ×2", "15% crit chance — damage ×2"), style = T.label)
+                Text("💚  " + tr("скасування задачі лікує боса", "отмена задачи лечит босса", "undoing a task heals the boss"), style = T.label)
+                Text(
+                    tr(
+                        "Здоров’я боса — приблизно ¾ шкоди від усіх задач тижня. Переможи до неділі: до 600 ✦ і 120 досвіду. Не встигнеш — бос утече.",
+                        "Здоровье босса — примерно ¾ урона от всех задач недели. Победи до воскресенья: до 600 ✦ и 120 опыта. Не успеешь — босс сбежит.",
+                        "The boss has about ¾ of the damage all of the week's tasks can deal. Win by Sunday for up to 600 ✦ and 120 XP. Too slow, and the boss escapes.",
+                    ),
                     style = T.body, color = p.textDim,
                 )
             }
             Spacer(Modifier.size(16.dp))
-            GradientButton("Понятно", Modifier.fillMaxWidth(), brush = Brush.horizontalGradient(listOf(Color(0xFFFF4D6D), color))) { info = false }
+            GradientButton(tr("Зрозуміло", "Понятно", "Got it"), Modifier.fillMaxWidth(), brush = Brush.horizontalGradient(listOf(Color(0xFFFF4D6D), color))) { info = false }
         }
     }
 }

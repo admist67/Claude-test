@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,11 +42,13 @@ import app.iskra.data.Category
 import app.iskra.data.Engine
 import app.iskra.data.Levels
 import app.iskra.data.Now
-import app.iskra.data.RuDate
+import app.iskra.data.Dates
 import app.iskra.data.Stages
 import app.iskra.data.Store
 import app.iskra.data.formatMinutes
 import app.iskra.data.formatNum
+import app.iskra.data.pf
+import app.iskra.data.tr
 import app.iskra.sound.Sfx
 import app.iskra.ui.Nav
 import app.iskra.ui.Screen
@@ -110,7 +113,7 @@ fun ProfileScreen(s: AppState, nav: Nav) {
                     },
                 )
                 Gap(6.dp)
-                Text(s.name.ifBlank { "Без имени" }, style = T.h1, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.name.ifBlank { tr("Без імені", "Без имени", "No name") }, style = T.h1, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${Levels.title(level)} · ${stage.name}", style = T.label, color = Color.White.copy(alpha = 0.8f))
                 Gap(12.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,7 +125,7 @@ fun ProfileScreen(s: AppState, nav: Nav) {
                     Column(Modifier.weight(1f)) {
                         ProgressLine(into.toFloat() / need, Modifier.fillMaxWidth(), track = Color.White.copy(alpha = 0.2f), height = 8.dp)
                         Gap(4.dp)
-                        Text("$into / $need XP до уровня ${level + 1}", style = T.tiny, color = Color.White.copy(alpha = 0.8f))
+                        Text(tr("$into / $need XP до рівня ${level + 1}", "$into / $need XP до уровня ${level + 1}", "$into / $need XP to level ${level + 1}"), style = T.tiny, color = Color.White.copy(alpha = 0.8f))
                     }
                 }
             }
@@ -130,12 +133,12 @@ fun ProfileScreen(s: AppState, nav: Nav) {
 
         Gap(18.dp)
         val stats = listOf(
-            Triple("🔥", "$streak", "текущий стрик"),
-            Triple("🏆", "${maxOf(s.bestStreak, streak)}", "лучший стрик"),
-            Triple("✅", formatNum(Engine.totalCompletions(s)), "выполнено"),
-            Triple("⏱️", formatMinutes(Engine.focusMinutes(s)), "фокуса"),
-            Triple("💎", "${Engine.perfectDays(s, today)}", "идеальных дней"),
-            Triple("📈", "${(Engine.completionRate(s, today) * 100).toInt()}%", "за 30 дней"),
+            Triple("🔥", "$streak", tr("поточний стрік", "текущий стрик", "current streak")),
+            Triple("🏆", "${maxOf(s.bestStreak, streak)}", tr("найкращий стрік", "лучший стрик", "best streak")),
+            Triple("✅", formatNum(Engine.totalCompletions(s)), tr("виконано", "выполнено", "completed")),
+            Triple("⏱️", formatMinutes(Engine.focusMinutes(s)), tr("фокусу", "фокуса", "focus")),
+            Triple("💎", "${Engine.perfectDays(s, today)}", tr("ідеальних днів", "идеальных дней", "perfect days")),
+            Triple("📈", "${(Engine.completionRate(s, today) * 100).toInt()}%", tr("за 30 днів", "за 30 дней", "last 30 days")),
         )
         stats.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -159,7 +162,7 @@ fun ProfileScreen(s: AppState, nav: Nav) {
         }
 
         Gap(12.dp)
-        SectionTitle("Активность")
+        SectionTitle(tr("Активність", "Активность", "Activity"))
         Panel(radius = 24.dp) {
             val weeks = 17
             val monday = today - Engine.dow(today)
@@ -167,30 +170,30 @@ fun ProfileScreen(s: AppState, nav: Nav) {
             Heatmap((0 until weeks * 7).map { Engine.heat(s, start + it, today) }, weeks)
             Gap(10.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("с ${RuDate.short(start)}", style = T.tiny, color = p.textFaint, modifier = Modifier.weight(1f))
-                Text("меньше ", style = T.tiny, color = p.textFaint)
+                Text(tr("з ${Dates.short(start)}", "с ${Dates.short(start)}", "since ${Dates.short(start)}"), style = T.tiny, color = p.textFaint, modifier = Modifier.weight(1f))
+                Text(tr("менше ", "меньше ", "less "), style = T.tiny, color = p.textFaint)
                 listOf(0.0f, 0.3f, 0.6f, 1f).forEach { a ->
                     Box(
                         Modifier.padding(horizontal = 2.dp).size(10.dp).clip(RoundedCornerShape(3.dp))
                             .background(if (a == 0f) p.surface2 else p.primary.copy(alpha = 0.25f + 0.75f * a)),
                     )
                 }
-                Text(" больше", style = T.tiny, color = p.textFaint)
+                Text(tr(" більше", " больше", " more"), style = T.tiny, color = p.textFaint)
                 HGap(8.dp)
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(p.ice))
-                Text(" заморозка", style = T.tiny, color = p.textFaint)
+                Text(tr(" заморозка", " заморозка", " freeze"), style = T.tiny, color = p.textFaint)
             }
         }
 
         Gap(18.dp)
-        SectionTitle("Неделя") {
+        SectionTitle(tr("Тиждень", "Неделя", "Week")) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TagChip("Задачи", !showMinutes) { showMinutes = false }
-                TagChip("Минуты", showMinutes) { showMinutes = true }
+                TagChip(tr("Задачі", "Задачи", "Tasks"), !showMinutes) { showMinutes = false }
+                TagChip(tr("Хвилини", "Минуты", "Minutes"), showMinutes) { showMinutes = true }
             }
         }
         Panel(radius = 24.dp) {
-            val labels = (6 downTo 0).map { RuDate.weekdaysShort[Engine.dow(today - it)] }
+            val labels = (6 downTo 0).map { Dates.weekdaysShort[Engine.dow(today - it)] }
             WeekBars(
                 if (showMinutes) Engine.weekMinutes(s, today) else Engine.weekCompletions(s, today),
                 labels, highlightLast = true,
@@ -200,14 +203,14 @@ fun ProfileScreen(s: AppState, nav: Nav) {
         val cats = Engine.categoryStats(s, today).entries.sortedByDescending { it.value }
         if (cats.isNotEmpty()) {
             Gap(18.dp)
-            SectionTitle("По категориям")
+            SectionTitle(tr("За категоріями", "По категориям", "By category"))
             Panel(radius = 24.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(contentAlignment = Alignment.Center) {
                         Donut(cats.map { (categoryColors[it.key] ?: p.primary) to it.value.toFloat() }, Modifier.size(120.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("${cats.sumOf { it.value }}", style = T.h2)
-                            Text("за 30 дн.", style = T.tiny, color = p.textDim)
+                            Text(tr("за 30 дн.", "за 30 дн.", "30 days"), style = T.tiny, color = p.textDim)
                         }
                     }
                     HGap(18.dp)
@@ -228,7 +231,7 @@ fun ProfileScreen(s: AppState, nav: Nav) {
         val habits = Engine.activeHabits(s)
         if (habits.isNotEmpty()) {
             Gap(18.dp)
-            SectionTitle("Привычки")
+            SectionTitle(tr("Звички", "Привычки", "Habits"))
             Panel(radius = 24.dp, padding = 8.dp) {
                 habits.forEach { h ->
                     val rate = Engine.habitRate(s, h, today)
@@ -257,7 +260,11 @@ fun ProfileScreen(s: AppState, nav: Nav) {
         }
         Gap(12.dp)
         Text(
-            "С Искрой с ${RuDate.short(s.installDay)} · Искорку потыкали ${s.mascotTaps} раз",
+            tr(
+                "З Іскрою з ${Dates.short(s.installDay)} · Іскорку тицьнули ${s.mascotTaps} ${pf(s.mascotTaps, "раз|рази|разів")}",
+                "С Искрой с ${Dates.short(s.installDay)} · Искорку потыкали ${s.mascotTaps} ${pf(s.mascotTaps, "раз|раза|раз")}",
+                "With Iskra since ${Dates.short(s.installDay)} · Sparky was poked ${s.mascotTaps} ${pf(s.mascotTaps, "time|times")}",
+            ),
             style = T.tiny, color = p.textFaint, modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(4.dp))
@@ -275,13 +282,22 @@ fun Stars(id: String, modifier: Modifier) {
     }
     Canvas(modifier) {
         points.forEach { (x, y, k) ->
-            if (id == "bg_ember") {
+            if (id == "bg_snow") {
+                val yy = (y + t * (0.35f + k * 0.5f)) % 1f
+                val xx = x * size.width + sin((t * 2f + k) * 6.28f) * (6f + k * 10f)
+                drawCircle(Color.White.copy(alpha = 0.45f + 0.5f * k), radius = 1.4f + k * 3.4f, center = Offset(xx, yy * size.height))
+            } else if (id == "bg_ember") {
                 val yy = ((y - t * (0.4f + k * 0.6f)) % 1f + 1f) % 1f
                 drawCircle(Color(0xFFFFB347).copy(alpha = 0.5f * yy), radius = 2f + k * 4f, center = Offset(x * size.width + sin((t + k) * 6.28f) * 10f, yy * size.height))
             } else {
                 val a = 0.3f + 0.7f * ((sin((t * 6.28f) * (1f + k) + k * 10f) + 1f) / 2f)
                 drawCircle(Color.White.copy(alpha = a * 0.9f), radius = 1.2f + k * 2.6f, center = Offset(x * size.width, y * size.height))
             }
+        }
+        if (id == "bg_snow") {
+            // soft snowdrifts along the bottom edge
+            drawOval(Color.White.copy(alpha = 0.16f), topLeft = Offset(-size.width * 0.25f, size.height * 0.86f), size = Size(size.width * 0.85f, size.height * 0.36f))
+            drawOval(Color.White.copy(alpha = 0.12f), topLeft = Offset(size.width * 0.38f, size.height * 0.89f), size = Size(size.width * 0.9f, size.height * 0.34f))
         }
     }
 }

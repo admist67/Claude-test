@@ -1,9 +1,11 @@
 package app.iskra.data
 
 import java.time.LocalDate
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.random.Random
 
 /** One user action: the state being changed and the events it produces for the UI. */
@@ -80,7 +82,7 @@ object Engine {
     fun baseCoins(h: Habit): Int = when (h.type) {
         HabitType.CHECK -> 10
         HabitType.COUNT -> 12
-        HabitType.TIMER -> min(40, 6 + h.target / 3)
+        HabitType.TIMER -> min(40, 6 + h.goalMinutes / 3)
     }
 
     fun multiplier(streak: Int): Float = 1f + min(streak, 50) / 50f
@@ -118,7 +120,7 @@ object Engine {
                     status = DayStatus.FROZEN
                 } else {
                     s = s.copy(freezes = min(Shop.MAX_FREEZES, s.freezes + 1))
-                    tx.events += UiEvent.Toast("Заморозка за ${RuDate.short(d)} не понадобилась и вернулась", "🧊")
+                    tx.events += UiEvent.Toast(tr("Заморозка за ${Dates.short(d)} не знадобилася й повернулася", "Заморозка за ${Dates.short(d)} не понадобилась и вернулась", "The freeze for ${Dates.short(d)} wasn't needed and came back"), "🧊")
                 }
             }
             if (status == DayStatus.FAIL) {
@@ -173,15 +175,15 @@ object Engine {
 
     // ------------------------------------------------------------ progress
 
-    fun setProgress(tx: Tx, habitId: String, newProgress: Int, addMinutes: Int = 0) {
+    fun setProgress(tx: Tx, habitId: String, newProgress: Double, addMinutes: Int = 0) {
         var s = tx.s
         val h = habit(s, habitId) ?: return
         val day = tx.today
         val before = dayView(s, day)
         val e = entry(s, day, habitId) ?: Entry()
-        val p = newProgress.coerceIn(0, 9999)
+        val p = (newProgress.coerceIn(0.0, 99_999.0) * 1000).roundToLong() / 1000.0
         val wasDone = e.done
-        val nowDone = p >= h.goal
+        val nowDone = p >= h.goal - 1e-9
         var ne = e.copy(progress = p, minutes = (e.minutes + addMinutes).coerceAtLeast(0))
         if (!wasDone && nowDone) {
             val streak = streakThrough(s, day - 1)
@@ -232,21 +234,27 @@ object Engine {
         val h = habit(tx.s, habitId) ?: return
         val e = entry(tx.s, tx.today, habitId)
         if (e?.done == true) {
-            setProgress(tx, habitId, 0, addMinutes = -(e.minutes))
+            setProgress(tx, habitId, 0.0, addMinutes = -(e.minutes))
         } else {
-            val add = if (h.type == HabitType.TIMER) h.goal - (e?.progress ?: 0) else 0
+            val add = if (h.type == HabitType.TIMER) max(0, (h.goal - (e?.progress ?: 0.0)).roundToInt()) else 0
             setProgress(tx, habitId, h.goal, addMinutes = add)
         }
     }
 
-    fun increment(tx: Tx, habitId: String, delta: Int) {
+    fun increment(tx: Tx, habitId: String, delta: Double) {
         val e = entry(tx.s, tx.today, habitId)
-        setProgress(tx, habitId, (e?.progress ?: 0) + delta)
+        setProgress(tx, habitId, (e?.progress ?: 0.0) + delta)
+    }
+
+    /** One tap on a counter: adds the habit's own step. */
+    fun tapCounter(tx: Tx, habitId: String) {
+        val h = habit(tx.s, habitId) ?: return
+        increment(tx, habitId, h.tapStep)
     }
 
     fun addMinutes(tx: Tx, habitId: String, minutes: Int) {
         val e = entry(tx.s, tx.today, habitId)
-        setProgress(tx, habitId, (e?.progress ?: 0) + minutes, addMinutes = minutes)
+        setProgress(tx, habitId, (e?.progress ?: 0.0) + minutes, addMinutes = minutes)
     }
 
     // ------------------------------------------------------------ focus timer
@@ -276,8 +284,8 @@ object Engine {
     fun timerRemainingMs(s: AppState, today: Long, nowMs: Long): Long {
         val t = s.timer ?: return 0
         val h = habit(s, t.habitId) ?: return 0
-        val left = max(0, h.goal - (entry(s, today, h.id)?.progress ?: 0))
-        return left * 60_000L - t.elapsedMs(nowMs)
+        val left = max(0.0, h.goal - (entry(s, today, h.id)?.progress ?: 0.0))
+        return (left * 60_000L).roundToLong() - t.elapsedMs(nowMs)
     }
 
     /** Ends the timer and credits whole minutes. With [capToGoal] minutes beyond today's goal are dropped. */
@@ -285,8 +293,8 @@ object Engine {
         val t = tx.s.timer ?: return 0
         tx.s = tx.s.copy(timer = null)
         val h = habit(tx.s, t.habitId) ?: return 0
-        val progress = entry(tx.s, tx.today, h.id)?.progress ?: 0
-        val left = max(0, h.goal - progress)
+        val progress = entry(tx.s, tx.today, h.id)?.progress ?: 0.0
+        val left = ceil(max(0.0, h.goal - progress)).toInt()
         var minutes = (t.elapsedMs(nowMs) / 60_000L).toInt()
         if (capToGoal && left > 0) minutes = min(minutes, left)
         if (minutes <= 0) return 0
@@ -324,10 +332,10 @@ object Engine {
         val s = tx.s
         val v = dayView(s, tx.today)
         val msg = when {
-            s.freezes <= 0 -> "Нет заморозок. Их можно купить в магазине"
-            tx.today in s.manualFreezeDays -> "Сегодня уже выходной"
-            v.goalMet -> "Цель дня уже выполнена, стрик в безопасности"
-            v.scheduled == 0 -> "Сегодня и так нет задач"
+            s.freezes <= 0 -> tr("Немає заморозок. Їх можна купити в магазині", "Нет заморозок. Их можно купить в магазине", "No freezes left. You can buy them in the shop")
+            tx.today in s.manualFreezeDays -> tr("Сьогодні вже вихідний", "Сегодня уже выходной", "Today is already a day off")
+            v.goalMet -> tr("Ціль дня вже виконано, стрік у безпеці", "Цель дня уже выполнена, стрик в безопасности", "Today's goal is already done, your streak is safe")
+            v.scheduled == 0 -> tr("Сьогодні й так немає задач", "Сегодня и так нет задач", "There are no tasks today anyway")
             else -> null
         }
         if (msg != null) {
@@ -335,7 +343,7 @@ object Engine {
             return false
         }
         tx.s = s.copy(freezes = s.freezes - 1, manualFreezeDays = s.manualFreezeDays + tx.today)
-        tx.events += UiEvent.Toast("Выходной взят. Стрик заморожен до завтра", "🧊")
+        tx.events += UiEvent.Toast(tr("Вихідний узято. Стрік заморожено до завтра", "Выходной взят. Стрик заморожен до завтра", "Day off taken. Your streak is frozen until tomorrow"), "🧊")
         return true
     }
 
@@ -344,7 +352,7 @@ object Engine {
         if (!canRestore(s, tx.today)) return false
         val cost = restoreCost(s.lostStreak)
         if (s.coins < cost) {
-            tx.events += UiEvent.Toast("Не хватает искр: нужно ${formatNum(cost)} ✦", "😕")
+            tx.events += UiEvent.Toast(tr("Не вистачає іскор: потрібно ${formatNum(cost)} ✦", "Не хватает искр: нужно ${formatNum(cost)} ✦", "Not enough sparks: you need ${formatNum(cost)} ✦"), "😕")
             return false
         }
         val rec = s.records[s.lostStreakDay] ?: return false
@@ -355,7 +363,7 @@ object Engine {
             lostStreak = 0, lostStreakDay = -1, maxLostStreak = s.maxLostPrev,
             lastMilestone = max(s.lastMilestone, s.lostMilestone),
         )
-        tx.events += UiEvent.Toast("Стрик восстановлен: ${restored} ${plural(restored, "день", "дня", "дней")}", "🔥")
+        tx.events += UiEvent.Toast(tr("Стрік відновлено: ", "Стрик восстановлен: ", "Streak restored: ") + daysText(restored), "🔥")
         tx.events += UiEvent.Confetti()
         return true
     }
@@ -406,7 +414,7 @@ object Engine {
             coins = s.coins + def.reward, totalEarned = s.totalEarned + def.reward, xp = s.xp + def.reward,
             claimedChallenges = s.claimedChallenges + index, challengesCompleted = s.challengesCompleted + 1,
         )
-        tx.events += UiEvent.Toast("Испытание «${def.title}» пройдено! +${def.reward} ✦", def.emoji)
+        tx.events += UiEvent.Toast(tr("Випробування «${def.title}» пройдено! +${def.reward} ✦", "Испытание «${def.title}» пройдено! +${def.reward} ✦", "Challenge “${def.title}” complete! +${def.reward} ✦"), def.emoji)
         tx.events += UiEvent.Confetti()
         return true
     }
@@ -423,16 +431,16 @@ object Engine {
         }
         when (itemId) {
             Shop.FREEZE -> if (s.freezes >= Shop.MAX_FREEZES) {
-                tx.events += UiEvent.Toast("Больше ${Shop.MAX_FREEZES} заморозок не унести", "🧊")
+                tx.events += UiEvent.Toast(tr("Більше ${Shop.MAX_FREEZES} заморозок не вмістити", "Больше ${Shop.MAX_FREEZES} заморозок не унести", "You can't hold more than ${Shop.MAX_FREEZES} freezes"), "🧊")
                 return false
             }
             Shop.BOOST -> if (s.boostDay == tx.today) {
-                tx.events += UiEvent.Toast("Буст уже работает сегодня", "⚡")
+                tx.events += UiEvent.Toast(tr("Буст уже працює сьогодні", "Буст уже работает сегодня", "The boost is already on today"), "⚡")
                 return false
             }
         }
         if (s.coins < item.price) {
-            tx.events += UiEvent.Toast("Не хватает ${formatNum(item.price - s.coins)} ✦", "😕")
+            tx.events += UiEvent.Toast(tr("Не вистачає ${formatNum(item.price - s.coins)} ✦", "Не хватает ${formatNum(item.price - s.coins)} ✦", "You need ${formatNum(item.price - s.coins)} ✦ more"), "😕")
             return false
         }
         s = s.copy(coins = s.coins - item.price, purchases = s.purchases + 1)
@@ -441,18 +449,18 @@ object Engine {
             ItemKind.CONSUMABLE -> when (itemId) {
                 Shop.FREEZE -> {
                     tx.s = tx.s.copy(freezes = tx.s.freezes + 1)
-                    tx.events += UiEvent.Toast("Заморозка в запасе: ${tx.s.freezes} из ${Shop.MAX_FREEZES}", "🧊")
+                    tx.events += UiEvent.Toast(tr("Заморозок у запасі: ${tx.s.freezes} з ${Shop.MAX_FREEZES}", "Заморозок в запасе: ${tx.s.freezes} из ${Shop.MAX_FREEZES}", "Freezes in stock: ${tx.s.freezes} of ${Shop.MAX_FREEZES}"), "🧊")
                 }
                 Shop.BOOST -> {
                     tx.s = tx.s.copy(boostDay = tx.today)
-                    tx.events += UiEvent.Toast("Буст ×2 активен до полуночи!", "⚡")
+                    tx.events += UiEvent.Toast(tr("Буст ×2 діє до півночі!", "Буст ×2 активен до полуночи!", "Boost ×2 is on until midnight!"), "⚡")
                 }
                 Shop.CHEST -> openChest(tx)
             }
             else -> {
                 tx.s = tx.s.copy(owned = tx.s.owned + itemId)
                 equip(tx, itemId)
-                tx.events += UiEvent.Toast("«${item.name}» теперь твоё!", item.emoji)
+                tx.events += UiEvent.Toast(tr("«${item.name}» тепер твоє!", "«${item.name}» теперь твоё!", "“${item.name}” is yours now!"), item.emoji)
             }
         }
         tx.events += UiEvent.Confetti()
@@ -483,7 +491,7 @@ object Engine {
         val event: UiEvent.ChestOpened
         fun coins(n: Int): UiEvent.ChestOpened {
             s = s.copy(coins = s.coins + n, totalEarned = s.totalEarned + n)
-            return UiEvent.ChestOpened("✦", "${formatNum(n)} искр", false)
+            return UiEvent.ChestOpened("✦", "${formatNum(n)} " + pl(n, "іскра|іскри|іскор", "искра|искры|искр", "spark|sparks"), false)
         }
         val unowned = Shop.accessories.filter { it.requires == null && it.id !in s.owned }
         event = when {
@@ -491,17 +499,17 @@ object Engine {
             r < 75 -> coins(250 + tx.rnd.nextInt(16) * 10)
             r < 85 -> if (s.freezes < Shop.MAX_FREEZES) {
                 s = s.copy(freezes = s.freezes + 1)
-                UiEvent.ChestOpened("🧊", "Заморозка стрика", false)
+                UiEvent.ChestOpened("🧊", tr("Заморозка стріку", "Заморозка стрика", "Streak freeze"), false)
             } else coins(300)
             r < 95 -> if (unowned.isNotEmpty()) {
                 val item = unowned[tx.rnd.nextInt(unowned.size)]
                 s = s.copy(owned = s.owned + item.id)
-                UiEvent.ChestOpened(item.emoji, "Аксессуар «${item.name}»", false)
+                UiEvent.ChestOpened(item.emoji, tr("Аксесуар «${item.name}»", "Аксессуар «${item.name}»", "Accessory “${item.name}”"), false)
             } else coins(500)
             else -> {
                 tx.extra += "lucky"
                 s = s.copy(coins = s.coins + 1000, totalEarned = s.totalEarned + 1000)
-                UiEvent.ChestOpened("💰", "ДЖЕКПОТ: 1 000 искр", true)
+                UiEvent.ChestOpened("💰", tr("ДЖЕКПОТ: 1 000 іскор", "ДЖЕКПОТ: 1 000 искр", "JACKPOT: 1 000 sparks"), true)
             }
         }
         tx.s = s
@@ -516,7 +524,7 @@ object Engine {
         val habits = templates.mapIndexed { i, t ->
             Habit(
                 id = ids[i], name = t.name, emoji = t.emoji, colorIndex = t.color, type = t.type,
-                target = t.target, unit = t.unit, category = t.category, createdDay = tx.today,
+                target = t.target, unit = t.unit, step = t.step, category = t.category, createdDay = tx.today,
             )
         }
         tx.s = tx.s.copy(
@@ -531,7 +539,7 @@ object Engine {
     fun weekStart(day: Long): Long = day - dow(day)
 
     fun bossDamage(h: Habit): Int = when (h.type) {
-        HabitType.TIMER -> 10 + min(30, h.target / 4)
+        HabitType.TIMER -> 10 + min(30, h.goalMinutes / 4)
         else -> 10
     }
 
@@ -555,7 +563,15 @@ object Engine {
         if (b == null || b.weekStart != ws) {
             if (b != null && b.maxHp > 0 && !b.defeated) {
                 val boss = Bosses.of(b.index)
-                tx.events += UiEvent.Toast("${boss.name} сбегает с ${(b.hpFraction * 100).roundToInt()}% здоровья. Новая неделя — новый враг!", boss.emoji)
+                val pct = (b.hpFraction * 100).roundToInt()
+                tx.events += UiEvent.Toast(
+                    tr(
+                        "${boss.name} тікає з $pct% здоров’я. Новий тиждень — новий ворог!",
+                        "${boss.name} сбегает с $pct% здоровья. Новая неделя — новый враг!",
+                        "${boss.name} escapes with $pct% health. New week, new enemy!",
+                    ),
+                    boss.emoji,
+                )
             }
             val index = ((ws / 7) % Bosses.all.size).toInt()
             val hp = bossHp(expectedDamage(s, tx.today, ws))

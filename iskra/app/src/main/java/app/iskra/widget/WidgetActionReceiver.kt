@@ -7,7 +7,7 @@ import app.iskra.data.Engine
 import app.iskra.data.HabitType
 import app.iskra.data.Store
 
-/** Handles a tap on a task row in the widget: toggles a checkbox task or adds one to a counter. */
+/** Handles a tap on a task row in the widget: toggles a checkbox task or adds one step to a counter. */
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != IskraWidget.ACTION_TAP) return
@@ -17,7 +17,7 @@ class WidgetActionReceiver : BroadcastReceiver() {
         Store.act { tx ->
             when (h.type) {
                 HabitType.CHECK -> Engine.toggleCheck(tx, id)
-                HabitType.COUNT -> Engine.increment(tx, id, 1)
+                HabitType.COUNT -> Engine.tapCounter(tx, id)
                 HabitType.TIMER -> Unit
             }
         }

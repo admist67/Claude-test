@@ -39,6 +39,8 @@ import app.iskra.data.Slot
 import app.iskra.data.Stages
 import app.iskra.data.Store
 import app.iskra.data.formatNum
+import app.iskra.data.mascotName
+import app.iskra.data.tr
 import app.iskra.sound.Sfx
 import app.iskra.ui.components.Gap
 import app.iskra.ui.components.GhostButton
@@ -64,27 +66,40 @@ fun ShopScreen(s: AppState) {
         Page {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Магазин", style = T.h1)
-                    Text("Трать искры на полезное и красивое", style = T.caption, color = p.textDim)
+                    Text(tr("Магазин", "Магазин", "Shop"), style = T.h1)
+                    Text(tr("Витрачай іскри на корисне й красиве", "Трать искры на полезное и красивое", "Spend sparks on useful and pretty things"), style = T.caption, color = p.textDim)
                 }
                 StatPill("✦", s.coins, color = p.gold.copy(alpha = 0.15f), textColor = p.gold)
             }
 
             Gap(18.dp)
-            SectionTitle("Полезное")
+            SectionTitle(tr("Корисне", "Полезное", "Useful"))
             Shop.consumables.forEach { item ->
                 ConsumableRow(s, item, today) { selected = item }
                 Gap(10.dp)
             }
 
             Gap(14.dp)
-            SectionTitle("Гардероб Искорки")
+            SectionTitle(tr("Новорічна колекція ❄️", "Новогодняя коллекция ❄️", "Holiday collection ❄️"))
+            Text(
+                tr(
+                    "Шапки, роги, гірлянда й сніжний фон — свято для Іскорки",
+                    "Шапки, рога, гирлянда и снежный фон — праздник для Искорки",
+                    "Hats, antlers, fairy lights and a snowy background for $mascotName",
+                ),
+                style = T.caption, color = p.textDim,
+            )
+            Gap(8.dp)
+            ItemGrid(Shop.all.filter { it.seasonal }, s) { selected = it }
+
+            Gap(14.dp)
+            SectionTitle(tr("Гардероб", "Гардероб", "Wardrobe") + " · $mascotName")
             Panel(radius = 26.dp, brush = Brush.verticalGradient(listOf(p.primary.copy(alpha = 0.2f), p.surface))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Mascot(stage, s.equipped.accessories, Modifier.size(110.dp), mood = Engine.mood(s, Now.current()))
                     HGap(12.dp)
                     Column(Modifier.weight(1f)) {
-                        Text("Надето", style = T.caption, color = p.textDim)
+                        Text(tr("Вдягнено", "Надето", "Wearing"), style = T.caption, color = p.textDim)
                         Slot.entries.forEach { slot ->
                             val id = when (slot) {
                                 Slot.HEAD -> s.equipped.head
@@ -98,15 +113,15 @@ fun ShopScreen(s: AppState) {
                 }
             }
             Gap(12.dp)
-            ItemGrid(Shop.accessories, s) { selected = it }
+            ItemGrid(Shop.accessories.filter { !it.seasonal }, s) { selected = it }
 
             Gap(14.dp)
-            SectionTitle("Темы оформления")
+            SectionTitle(tr("Теми оформлення", "Темы оформления", "Themes"))
             ItemGrid(Shop.themes, s) { selected = it }
 
             Gap(14.dp)
-            SectionTitle("Фон профиля")
-            ItemGrid(Shop.backgrounds, s) { selected = it }
+            SectionTitle(tr("Фон профілю", "Фон профиля", "Profile background"))
+            ItemGrid(Shop.backgrounds.filter { !it.seasonal }, s) { selected = it }
         }
 
         selected?.let { item -> ItemDialog(s, item, stage) { selected = null } }
@@ -117,8 +132,8 @@ fun ShopScreen(s: AppState) {
 private fun ConsumableRow(s: AppState, item: ShopItem, today: Long, onClick: () -> Unit) {
     val p = pal
     val extra = when (item.id) {
-        Shop.FREEZE -> "В запасе: ${s.freezes} из ${Shop.MAX_FREEZES}"
-        Shop.BOOST -> if (s.boostDay == today) "Активен сегодня" else item.description
+        Shop.FREEZE -> tr("У запасі: ${s.freezes} з ${Shop.MAX_FREEZES}", "В запасе: ${s.freezes} из ${Shop.MAX_FREEZES}", "In stock: ${s.freezes} of ${Shop.MAX_FREEZES}")
+        Shop.BOOST -> if (s.boostDay == today) tr("Активний сьогодні", "Активен сегодня", "Active today") else item.description
         else -> item.description
     }
     Row(
@@ -204,9 +219,9 @@ private fun ItemCard(item: ShopItem, s: AppState, modifier: Modifier, onClick: (
         Text(item.name, style = T.tiny, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.height(26.dp))
         Gap(4.dp)
         when {
-            equipped -> Text("Надето", style = T.tiny, color = p.primary)
-            owned -> Text("Есть", style = T.tiny, color = p.success)
-            locked -> Text("🔒 Эксклюзив", style = T.tiny, color = p.textFaint)
+            equipped -> Text(tr("Вдягнено", "Надето", "On"), style = T.tiny, color = p.primary)
+            owned -> Text(tr("Є", "Есть", "Owned"), style = T.tiny, color = p.success)
+            locked -> Text(tr("🔒 Ексклюзив", "🔒 Эксклюзив", "🔒 Exclusive"), style = T.tiny, color = p.textFaint)
             else -> Text("${formatNum(item.price)} ✦", style = T.tiny, color = if (s.coins >= item.price) p.gold else p.textFaint)
         }
     }
@@ -240,24 +255,24 @@ private fun ItemDialog(s: AppState, item: ShopItem, stage: Int, onDismiss: () ->
             Gap(4.dp)
             Text(item.description, style = T.body, color = p.textDim, textAlign = TextAlign.Center)
         }
-        if (item.slot != null) Text("Слот: ${item.slot.title}", style = T.caption, color = p.textFaint)
+        if (item.slot != null) Text(tr("Слот", "Слот", "Slot") + ": ${item.slot.title}", style = T.caption, color = p.textFaint)
         Gap(18.dp)
         when {
             item.kind == ItemKind.CONSUMABLE -> {
-                GradientButton("Купить за ${formatNum(item.price)} ✦", Modifier.fillMaxWidth(), enabled = s.coins >= item.price) {
+                GradientButton(tr("Купити за", "Купить за", "Buy for") + " ${formatNum(item.price)} ✦", Modifier.fillMaxWidth(), enabled = s.coins >= item.price) {
                     if (Store.act { Engine.buy(it, item.id) }.s.coins < s.coins) Sfx.play(Sfx.S.COIN)
                     onDismiss()
                 }
             }
             owned && item.kind == ItemKind.ACCESSORY -> {
-                GradientButton(if (equipped) "Снять" else "Надеть", Modifier.fillMaxWidth()) {
+                GradientButton(if (equipped) tr("Зняти", "Снять", "Take off") else tr("Вдягнути", "Надеть", "Put on"), Modifier.fillMaxWidth()) {
                     Sfx.play(Sfx.S.POP)
                     Store.act { Engine.equip(it, item.id) }
                     onDismiss()
                 }
             }
             owned -> {
-                GradientButton(if (equipped) "Уже применено" else "Применить", Modifier.fillMaxWidth(), enabled = !equipped) {
+                GradientButton(if (equipped) tr("Вже застосовано", "Уже применено", "Already applied") else tr("Застосувати", "Применить", "Apply"), Modifier.fillMaxWidth(), enabled = !equipped) {
                     Sfx.play(Sfx.S.POP)
                     Store.act { Engine.equip(it, item.id) }
                     onDismiss()
@@ -266,23 +281,30 @@ private fun ItemDialog(s: AppState, item: ShopItem, stage: Int, onDismiss: () ->
             item.requires != null -> {
                 val a = Achievements.get(item.requires)
                 Panel(color = p.surface2, radius = 18.dp, padding = 14.dp) {
-                    Text("🔒 Эксклюзив. Нельзя купить", style = T.label)
-                    Text("Откроется за достижение «${a?.title}»: ${a?.description}", style = T.caption, color = p.textDim)
+                    Text(tr("🔒 Ексклюзив. Купити не можна", "🔒 Эксклюзив. Нельзя купить", "🔒 Exclusive. Can't be bought"), style = T.label)
+                    Text(
+                        tr(
+                            "Відкриється за досягнення «${a?.title}»: ${a?.description}",
+                            "Откроется за достижение «${a?.title}»: ${a?.description}",
+                            "Unlocks with the achievement “${a?.title}”: ${a?.description}",
+                        ),
+                        style = T.caption, color = p.textDim,
+                    )
                 }
             }
             else -> {
-                GradientButton("Купить за ${formatNum(item.price)} ✦", Modifier.fillMaxWidth(), enabled = s.coins >= item.price) {
+                GradientButton(tr("Купити за", "Купить за", "Buy for") + " ${formatNum(item.price)} ✦", Modifier.fillMaxWidth(), enabled = s.coins >= item.price) {
                     if (Store.act { Engine.buy(it, item.id) }.s.coins < s.coins) Sfx.play(Sfx.S.COIN)
                     onDismiss()
                 }
                 if (s.coins < item.price) {
                     Gap(6.dp)
-                    Text("Не хватает ${formatNum(item.price - s.coins)} ✦", style = T.caption, color = p.textDim)
+                    Text(tr("Не вистачає", "Не хватает", "You need") + " ${formatNum(item.price - s.coins)} ✦" + tr("", "", " more"), style = T.caption, color = p.textDim)
                 }
             }
         }
         Gap(8.dp)
-        GhostButton("Закрыть", Modifier.fillMaxWidth(), height = 46.dp) { onDismiss() }
+        GhostButton(tr("Закрити", "Закрыть", "Close"), Modifier.fillMaxWidth(), height = 46.dp) { onDismiss() }
     }
 }
 
@@ -295,10 +317,11 @@ fun ProfileBackground(id: String, modifier: Modifier) {
         "bg_aurora" -> Brush.linearGradient(listOf(Color(0xFF0B2B3A), Color(0xFF1FC7A0), Color(0xFF6B5CFF), Color(0xFF0B1A2E)))
         "bg_cosmos" -> Brush.radialGradient(listOf(Color(0xFF3A2470), Color(0xFF120A2A), Color(0xFF05030D)))
         "bg_ember" -> Brush.verticalGradient(listOf(Color(0xFF1A0C08), Color(0xFF5A1A0C), Color(0xFFFF6B2B)))
+        "bg_snow" -> Brush.verticalGradient(listOf(Color(0xFF0A1430), Color(0xFF1C3566), Color(0xFF6E93C8)))
         else -> Brush.linearGradient(listOf(p.primary.copy(alpha = 0.55f), p.secondary.copy(alpha = 0.35f), p.surface))
     }
     Box(modifier.background(brush)) {
-        if (id == "bg_cosmos" || id == "bg_aurora" || id == "bg_ember") {
+        if (id == "bg_cosmos" || id == "bg_aurora" || id == "bg_ember" || id == "bg_snow") {
             Stars(id, Modifier.fillMaxSize())
         }
     }

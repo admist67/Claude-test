@@ -55,6 +55,8 @@ import app.iskra.data.AppState
 import app.iskra.data.Engine
 import app.iskra.data.Now
 import app.iskra.data.Store
+import app.iskra.data.formatMinutes
+import app.iskra.data.tr
 import app.iskra.sound.Sfx
 import app.iskra.ui.Nav
 import app.iskra.ui.components.Gap
@@ -91,7 +93,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
     val timer = s.timer?.takeIf { it.habitId == h.id }
     val otherTimer = s.timer?.takeIf { it.habitId != h.id }
     val entry = Engine.entry(s, today, h.id)
-    val doneMin = entry?.progress ?: 0
+    val doneMin: Double = entry?.progress ?: 0.0
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var celebrate by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
@@ -102,7 +104,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
             val st = Store.state.value
             val t = st.timer
             if (t != null && t.running && t.habitId == h.id) {
-                val goalLeft = h.goal - (Engine.entry(st, Now.current().day, h.id)?.progress ?: 0)
+                val goalLeft = h.goal - (Engine.entry(st, Now.current().day, h.id)?.progress ?: 0.0)
                 if (goalLeft > 0 && Engine.timerRemainingMs(st, Now.current().day, nowMs) <= 0) {
                     Store.act { Engine.finishTimer(it, nowMs, capToGoal = true) }
                     Sfx.play(Sfx.S.TIMER_END)
@@ -117,8 +119,8 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
     }
 
     val elapsed = timer?.elapsedMs(nowMs) ?: 0L
-    val goalMs = h.goal * 60_000L
-    val doneMs = doneMin * 60_000L + elapsed
+    val goalMs = (h.goal * 60_000.0).toLong()
+    val doneMs = (doneMin * 60_000.0).toLong() + elapsed
     val remaining = goalMs - doneMs
     val progress = (doneMs.toFloat() / goalMs).coerceIn(0f, 1f)
     val running = timer?.running == true
@@ -139,11 +141,11 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                 .padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TopBar("Фокус", onClose = { nav.close() })
+            TopBar(tr("Фокус", "Фокус", "Focus"), onClose = { nav.close() })
             Gap(12.dp)
             Text(h.emoji, fontSize = 44.sp)
             Text(h.name, style = T.h1, textAlign = TextAlign.Center)
-            Text("Сегодня: $doneMin из ${h.goal} мин", style = T.label, color = p.textDim)
+            Text(tr("Сьогодні", "Сегодня", "Today") + ": ${doneMin.toInt()} / ${formatMinutes(h.goalMinutes)}", style = T.label, color = p.textDim)
             Spacer(Modifier.weight(1f))
 
             Box(Modifier.size(290.dp), contentAlignment = Alignment.Center) {
@@ -171,16 +173,16 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                     )
                     Text(
                         when {
-                            remaining <= 0 -> "цель выполнена"
-                            running -> "осталось"
-                            timer != null -> "пауза"
-                            else -> "до цели"
+                            remaining <= 0 -> tr("ціль виконано", "цель выполнена", "goal reached")
+                            running -> tr("залишилось", "осталось", "left")
+                            timer != null -> tr("пауза", "пауза", "paused")
+                            else -> tr("до цілі", "до цели", "to go")
                         },
                         style = T.label, color = p.textDim,
                     )
                     if (timer != null && elapsed > 0) {
                         Gap(4.dp)
-                        Text("сессия ${clock(elapsed)}", style = T.caption, color = p.textFaint)
+                        Text(tr("сесія", "сессия", "session") + " ${clock(elapsed)}", style = T.caption, color = p.textFaint)
                     }
                 }
             }
@@ -188,19 +190,25 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
             Spacer(Modifier.weight(1f))
             if (otherTimer != null) {
                 val other = Engine.habit(s, otherTimer.habitId)
-                Text("Сейчас идёт таймер «${other?.name ?: ""}». Завершите его, чтобы начать этот.", style = T.caption, color = p.danger, textAlign = TextAlign.Center)
+                Text(
+                    tr(
+                        "Зараз іде таймер «${other?.name ?: ""}». Заверши його, щоб почати цей.",
+                        "Сейчас идёт таймер «${other?.name ?: ""}». Завершите его, чтобы начать этот.",
+                        "The “${other?.name ?: ""}” timer is running. Finish it to start this one.",
+                    ),
+                    style = T.caption, color = p.danger, textAlign = TextAlign.Center)
                 Gap(12.dp)
             }
             AnimatedContent(celebrate, transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.9f)) togetherWith fadeOut() }, label = "focusEnd") { done ->
                 if (done) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Отличная работа! 💪", style = T.h2)
+                        Text(tr("Чудова робота! 💪", "Отличная работа! 💪", "Great work! 💪"), style = T.h2)
                         Gap(12.dp)
-                        GradientButton("Готово", Modifier.fillMaxWidth()) { nav.close() }
+                        GradientButton(tr("Готово", "Готово", "Done"), Modifier.fillMaxWidth()) { nav.close() }
                     }
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        SmallRound(enabled = timer != null, label = "Сброс") {
+                        SmallRound(enabled = timer != null, label = tr("Скинути", "Сброс", "Reset")) {
                             Store.act { Engine.cancelTimer(it) }
                         }
                         Box(
@@ -218,7 +226,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                         ) {
                             if (running) PauseGlyph(Color.White, 30.dp) else PlayGlyph(Color.White, 30.dp)
                         }
-                        SmallRound(enabled = timer != null && elapsed >= 60_000, label = "Финиш") {
+                        SmallRound(enabled = timer != null && elapsed >= 60_000, label = tr("Фініш", "Финиш", "Finish"), stop = true) {
                             val ms = System.currentTimeMillis()
                             var credited = 0
                             Store.act { credited = Engine.finishTimer(it, ms, capToGoal = false) }
@@ -233,15 +241,16 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
             }
             Gap(18.dp)
             Text(
-                if (manual) "Скрыть" else "Занимался без телефона? Добавь минуты вручную",
+                if (manual) tr("Сховати", "Скрыть", "Hide")
+                else tr("Займався без телефона? Додай хвилини вручну", "Занимался без телефона? Добавь минуты вручную", "Worked without your phone? Add minutes manually"),
                 style = T.caption,
                 color = p.primary,
                 modifier = Modifier.clip(RoundedCornerShape(10.dp)).bounceClick { manual = !manual }.padding(8.dp),
             )
             if (manual) {
-                var minutes by remember { mutableFloatStateOf(max(5, h.goal - doneMin).coerceAtMost(180).toFloat()) }
+                var minutes by remember { mutableFloatStateOf(max(5, h.goalMinutes - doneMin.toInt()).coerceAtMost(180).toFloat()) }
                 Gap(6.dp)
-                Text("+${minutes.toInt()} мин", style = T.title)
+                Text("+" + formatMinutes(minutes.toInt()), style = T.title)
                 Slider(
                     value = minutes,
                     onValueChange = { minutes = it },
@@ -249,7 +258,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                     steps = 34,
                     colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = color.copy(alpha = 0.2f)),
                 )
-                GradientButton("Добавить", Modifier.fillMaxWidth(), height = 48.dp) {
+                GradientButton(tr("Додати", "Добавить", "Add"), Modifier.fillMaxWidth(), height = 48.dp) {
                     Sfx.play(Sfx.S.COIN)
                     Store.act { Engine.addMinutes(it, h.id, minutes.toInt()) }
                     manual = false
@@ -261,7 +270,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
 }
 
 @Composable
-private fun SmallRound(enabled: Boolean, label: String, onClick: () -> Unit) {
+private fun SmallRound(enabled: Boolean, label: String, stop: Boolean = false, onClick: () -> Unit) {
     val p = pal
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -273,7 +282,7 @@ private fun SmallRound(enabled: Boolean, label: String, onClick: () -> Unit) {
                 .bounceClick(enabled = enabled, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            if (label == "Финиш") StopGlyph(p.text, 18.dp) else Text("↺", style = T.h2, color = p.text)
+            if (stop) StopGlyph(p.text, 18.dp) else Text("↺", style = T.h2, color = p.text)
         }
         Gap(6.dp)
         Text(label, style = T.caption, color = p.textDim)

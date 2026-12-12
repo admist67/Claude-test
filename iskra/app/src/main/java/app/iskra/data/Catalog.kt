@@ -2,31 +2,43 @@ package app.iskra.data
 
 // ---------------------------------------------------------------- achievements
 
-enum class Tier(val title: String, val coins: Int) {
-    BRONZE("Бронза", 25), SILVER("Серебро", 75), GOLD("Золото", 200), PLATINUM("Платина", 500), SECRET("Секрет", 150)
+enum class Tier(private val t: L, val coins: Int) {
+    BRONZE(L("Бронза", "Бронза", "Bronze"), 25),
+    SILVER(L("Срібло", "Серебро", "Silver"), 75),
+    GOLD(L("Золото", "Золото", "Gold"), 200),
+    PLATINUM(L("Платина", "Платина", "Platinum"), 500),
+    SECRET(L("Секрет", "Секрет", "Secret"), 150),
+    ;
+
+    val title: String get() = t.s
 }
 
 enum class Metric { BEST_STREAK, COMPLETIONS, FOCUS_MINUTES, PERFECT_DAYS, LEVEL, CHALLENGES, EARNED, HABITS_CREATED, BOSSES }
 
-data class Family(
+class Family(
     val key: String,
-    val title: String,
+    val titleL: L,
     val emoji: String,
     val metric: Metric,
     val thresholds: List<Int>,
-    val describe: (Int) -> String,
-)
+    val describe: (Int) -> L,
+) {
+    val title: String get() = titleL.s
+}
 
-data class Achievement(
+class Achievement(
     val id: String,
-    val title: String,
-    val description: String,
+    private val t: L,
+    private val d: L,
     val emoji: String,
     val tier: Tier,
     val family: String? = null,
     val threshold: Int = 0,
-    val hint: String = "",
+    private val h: L? = null,
 ) {
+    val title: String get() = t.s
+    val description: String get() = d.s
+    val hint: String get() = h?.s ?: ""
     val secret: Boolean get() = tier == Tier.SECRET
 }
 
@@ -34,42 +46,147 @@ object Achievements {
     private val tiers = listOf(Tier.BRONZE, Tier.SILVER, Tier.GOLD, Tier.PLATINUM)
 
     val families = listOf(
-        Family("streak", "Без пропусков", "🔥", Metric.BEST_STREAK, listOf(3, 7, 30, 100)) { "Стрик $it ${plural(it, "день", "дня", "дней")}" },
-        Family("done", "Человек дела", "✅", Metric.COMPLETIONS, listOf(10, 50, 250, 1000)) { "Выполни $it ${plural(it, "задачу", "задачи", "задач")}" },
-        Family("focus", "Глубокий фокус", "⏱️", Metric.FOCUS_MINUTES, listOf(60, 600, 3000, 12000)) { "Набери ${it / 60} ${plural(it / 60, "час", "часа", "часов")} фокуса" },
-        Family("perfect", "Идеальные дни", "💎", Metric.PERFECT_DAYS, listOf(1, 7, 30, 100)) { "$it ${plural(it, "идеальный день", "идеальных дня", "идеальных дней")}" },
-        Family("level", "Рост", "🚀", Metric.LEVEL, listOf(5, 10, 20, 30)) { "Достигни $it уровня" },
-        Family("challenge", "Испытатель", "🎯", Metric.CHALLENGES, listOf(5, 25, 100, 300)) { "Пройди $it ${plural(it, "испытание", "испытания", "испытаний")}" },
-        Family("earned", "Копилка", "🪙", Metric.EARNED, listOf(500, 2500, 10000, 50000)) { "Заработай ${formatNum(it)} ✦ за всё время" },
-        Family("habits", "Архитектор", "🧱", Metric.HABITS_CREATED, listOf(1, 3, 7, 15)) { "Создай $it ${plural(it, "привычку", "привычки", "привычек")}" },
-        Family("boss", "Охотник на боссов", "🗡️", Metric.BOSSES, listOf(1, 5, 15, 40)) { "Победи $it ${plural(it, "босса", "боссов", "боссов")} недели" },
+        Family("streak", L("Без пропусків", "Без пропусков", "No skips"), "🔥", Metric.BEST_STREAK, listOf(3, 7, 30, 100)) {
+            L("Стрік $it ${pf(it, "день|дні|днів")}", "Стрик $it ${pf(it, "день|дня|дней")}", "A $it-day streak")
+        },
+        Family("done", L("Людина справи", "Человек дела", "Doer"), "✅", Metric.COMPLETIONS, listOf(10, 50, 250, 1000)) {
+            L("Виконай $it ${pf(it, "задачу|задачі|задач")}", "Выполни $it ${pf(it, "задачу|задачи|задач")}", "Complete $it ${pf(it, "task|tasks")}")
+        },
+        Family("focus", L("Глибокий фокус", "Глубокий фокус", "Deep focus"), "⏱️", Metric.FOCUS_MINUTES, listOf(60, 600, 3000, 12000)) {
+            val h = it / 60
+            L("Набери $h ${pf(h, "годину|години|годин")} фокусу", "Набери $h ${pf(h, "час|часа|часов")} фокуса", "Reach $h ${pf(h, "hour|hours")} of focus")
+        },
+        Family("perfect", L("Ідеальні дні", "Идеальные дни", "Perfect days"), "💎", Metric.PERFECT_DAYS, listOf(1, 7, 30, 100)) {
+            L(
+                "$it ${pf(it, "ідеальний день|ідеальні дні|ідеальних днів")}",
+                "$it ${pf(it, "идеальный день|идеальных дня|идеальных дней")}",
+                "$it perfect ${pf(it, "day|days")}",
+            )
+        },
+        Family("level", L("Ріст", "Рост", "Growth"), "🚀", Metric.LEVEL, listOf(5, 10, 20, 30)) {
+            L("Досягни $it рівня", "Достигни $it уровня", "Reach level $it")
+        },
+        Family("challenge", L("Випробувач", "Испытатель", "Challenger"), "🎯", Metric.CHALLENGES, listOf(5, 25, 100, 300)) {
+            L(
+                "Пройди $it ${pf(it, "випробування|випробування|випробувань")}",
+                "Пройди $it ${pf(it, "испытание|испытания|испытаний")}",
+                "Complete $it ${pf(it, "challenge|challenges")}",
+            )
+        },
+        Family("earned", L("Скарбничка", "Копилка", "Piggy bank"), "🪙", Metric.EARNED, listOf(500, 2500, 10000, 50000)) {
+            L("Зароби ${formatNum(it)} ✦ за весь час", "Заработай ${formatNum(it)} ✦ за всё время", "Earn ${formatNum(it)} ✦ in total")
+        },
+        Family("habits", L("Архітектор", "Архитектор", "Architect"), "🧱", Metric.HABITS_CREATED, listOf(1, 3, 7, 15)) {
+            L("Створи $it ${pf(it, "звичку|звички|звичок")}", "Создай $it ${pf(it, "привычку|привычки|привычек")}", "Create $it ${pf(it, "habit|habits")}")
+        },
+        Family("boss", L("Мисливець на босів", "Охотник на боссов", "Boss hunter"), "🗡️", Metric.BOSSES, listOf(1, 5, 15, 40)) {
+            L(
+                "Переможи $it ${pf(it, "боса|босів|босів")} тижня",
+                "Победи $it ${pf(it, "босса|боссов|боссов")} недели",
+                "Defeat $it weekly ${pf(it, "boss|bosses")}",
+            )
+        },
     )
 
     val tiered: List<Achievement> = families.flatMap { f ->
         f.thresholds.mapIndexed { i, t ->
-            Achievement("${f.key}_${i + 1}", f.title, f.describe(t), f.emoji, tiers[i], f.key, t)
+            Achievement("${f.key}_${i + 1}", f.titleL, f.describe(t), f.emoji, tiers[i], f.key, t)
         }
     }
 
+    private fun secret(id: String, emoji: String, title: L, desc: L, hint: L) = Achievement(id, title, desc, emoji, Tier.SECRET, h = hint)
+
     val secrets = listOf(
-        Achievement("night_owl", "Ночная сова", "Выполни задачу между полуночью и 4 утра", "🦉", Tier.SECRET, hint = "Некоторые подвиги совершаются, когда все спят"),
-        Achievement("early_bird", "Жаворонок", "Выполни задачу между 4 и 6 утра", "🐦", Tier.SECRET, hint = "Кто рано встаёт…"),
-        Achievement("marathon", "Марафонец", "Проведи одну фокус-сессию длиной от 90 минут", "🏃", Tier.SECRET, hint = "Длинная дистанция требует терпения"),
-        Achievement("phoenix", "Феникс", "Потеряй стрик от 5 дней и снова дойди до 7", "🦅", Tier.SECRET, hint = "Из пепла…"),
-        Achievement("perfectionist", "Перфекционист", "7 идеальных дней подряд", "💠", Tier.SECRET, hint = "Безупречность — тоже привычка"),
-        Achievement("weekend", "Воин выходных", "Идеальные суббота и воскресенье подряд", "⚔️", Tier.SECRET, hint = "Выходные — не повод сдаваться"),
-        Achievement("shopaholic", "Шопоголик", "Соверши 10 покупок в магазине", "🛍️", Tier.SECRET, hint = "Магазин скучает по тебе"),
-        Achievement("hoarder", "Дракон на золоте", "Накопи 2 000 ✦ одновременно", "🐉", Tier.SECRET, hint = "Драконы любят копить"),
-        Achievement("friday13", "Пятница, 13-е", "Выполни задачу в пятницу 13-го", "🐈", Tier.SECRET, hint = "Суеверия — не для тебя"),
-        Achievement("new_year", "Новогоднее чудо", "Выполни задачу 1 января", "🎄", Tier.SECRET, hint = "Новый год — новые…"),
-        Achievement("tapper", "Не трогай огонь!", "Потыкай в Искорку 50 раз", "👆", Tier.SECRET, hint = "Искорка боится щекотки"),
-        Achievement("ice_age", "Ледниковый период", "Держи 5 заморозок одновременно", "🧊", Tier.SECRET, hint = "Холодный расчёт"),
-        Achievement("comeback", "Возвращение", "Вернись после недели перерыва и выполни задачу", "🔄", Tier.SECRET, hint = "Никогда не поздно начать снова"),
-        Achievement("juggler", "Жонглёр", "Выполни 6 разных задач за один день", "🤹", Tier.SECRET, hint = "Много дел — не проблема"),
-        Achievement("dawn", "Рассвет", "Закрой все задачи дня до 9 утра", "🌅", Tier.SECRET, hint = "Весь день впереди"),
-        Achievement("fashion", "Модник", "Надень на Искорку 3 аксессуара сразу", "🎩", Tier.SECRET, hint = "Искорка хочет приодеться"),
-        Achievement("lucky", "Счастливчик", "Выбей джекпот из сундука удачи", "🍀", Tier.SECRET, hint = "Удача любит смелых"),
-        Achievement("blitz", "Блицкриг", "Победи босса недели до четверга", "⚡", Tier.SECRET, hint = "Зачем ждать воскресенья?"),
+        secret(
+            "night_owl", "🦉", L("Нічна сова", "Ночная сова", "Night owl"),
+            L("Виконай задачу між північчю та 4 ранку", "Выполни задачу между полуночью и 4 утра", "Complete a task between midnight and 4 AM"),
+            L("Деякі подвиги стаються, коли всі сплять", "Некоторые подвиги совершаются, когда все спят", "Some feats happen while everyone sleeps"),
+        ),
+        secret(
+            "early_bird", "🐦", L("Жайворонок", "Жаворонок", "Early bird"),
+            L("Виконай задачу між 4 і 6 ранку", "Выполни задачу между 4 и 6 утра", "Complete a task between 4 and 6 AM"),
+            L("Хто рано встає…", "Кто рано встаёт…", "The early bird…"),
+        ),
+        secret(
+            "marathon", "🏃", L("Марафонець", "Марафонец", "Marathoner"),
+            L("Проведи одну фокус-сесію від 90 хвилин", "Проведи одну фокус-сессию длиной от 90 минут", "Do a single focus session of 90+ minutes"),
+            L("Довга дистанція потребує терпіння", "Длинная дистанция требует терпения", "A long distance takes patience"),
+        ),
+        secret(
+            "phoenix", "🦅", L("Фенікс", "Феникс", "Phoenix"),
+            L("Втрать стрік від 5 днів і знову дійди до 7", "Потеряй стрик от 5 дней и снова дойди до 7", "Lose a 5+ day streak and get back to 7"),
+            L("З попелу…", "Из пепла…", "From the ashes…"),
+        ),
+        secret(
+            "perfectionist", "💠", L("Перфекціоніст", "Перфекционист", "Perfectionist"),
+            L("7 ідеальних днів поспіль", "7 идеальных дней подряд", "7 perfect days in a row"),
+            L("Бездоганність — теж звичка", "Безупречность — тоже привычка", "Flawlessness is a habit too"),
+        ),
+        secret(
+            "weekend", "⚔️", L("Воїн вихідних", "Воин выходных", "Weekend warrior"),
+            L("Ідеальні субота й неділя поспіль", "Идеальные суббота и воскресенье подряд", "A perfect Saturday and Sunday in a row"),
+            L("Вихідні — не привід здаватися", "Выходные — не повод сдаваться", "Weekends are no reason to give up"),
+        ),
+        secret(
+            "shopaholic", "🛍️", L("Шопоголік", "Шопоголик", "Shopaholic"),
+            L("Зроби 10 покупок у магазині", "Соверши 10 покупок в магазине", "Make 10 purchases in the shop"),
+            L("Магазин сумує за тобою", "Магазин скучает по тебе", "The shop misses you"),
+        ),
+        secret(
+            "hoarder", "🐉", L("Дракон на золоті", "Дракон на золоте", "Dragon on gold"),
+            L("Накопич 2 000 ✦ одночасно", "Накопи 2 000 ✦ одновременно", "Hold 2 000 ✦ at once"),
+            L("Дракони люблять накопичувати", "Драконы любят копить", "Dragons love to hoard"),
+        ),
+        secret(
+            "friday13", "🐈", L("П’ятниця, 13-те", "Пятница, 13-е", "Friday the 13th"),
+            L("Виконай задачу в п’ятницю 13-го", "Выполни задачу в пятницу 13-го", "Complete a task on Friday the 13th"),
+            L("Забобони — не для тебе", "Суеверия — не для тебя", "Superstitions aren't for you"),
+        ),
+        secret(
+            "new_year", "🎄", L("Новорічне диво", "Новогоднее чудо", "New Year miracle"),
+            L("Виконай задачу 1 січня", "Выполни задачу 1 января", "Complete a task on January 1"),
+            L("Новий рік — нові…", "Новый год — новые…", "New year, new…"),
+        ),
+        secret(
+            "tapper", "👆", L("Не чіпай вогонь!", "Не трогай огонь!", "Don't touch the fire!"),
+            L("Потицяй в Іскорку 50 разів", "Потыкай в Искорку 50 раз", "Poke Sparky 50 times"),
+            L("Іскорка боїться лоскоту", "Искорка боится щекотки", "Sparky is ticklish"),
+        ),
+        secret(
+            "ice_age", "🧊", L("Льодовиковий період", "Ледниковый период", "Ice age"),
+            L("Тримай 5 заморозок одночасно", "Держи 5 заморозок одновременно", "Hold 5 freezes at once"),
+            L("Холодний розрахунок", "Холодный расчёт", "Cold calculation"),
+        ),
+        secret(
+            "comeback", "🔄", L("Повернення", "Возвращение", "Comeback"),
+            L("Повернися після тижня перерви й виконай задачу", "Вернись после недели перерыва и выполни задачу", "Come back after a week off and complete a task"),
+            L("Ніколи не пізно почати знову", "Никогда не поздно начать снова", "It's never too late to start again"),
+        ),
+        secret(
+            "juggler", "🤹", L("Жонглер", "Жонглёр", "Juggler"),
+            L("Виконай 6 різних задач за один день", "Выполни 6 разных задач за один день", "Complete 6 different tasks in one day"),
+            L("Багато справ — не проблема", "Много дел — не проблема", "Lots to do? No problem"),
+        ),
+        secret(
+            "dawn", "🌅", L("Світанок", "Рассвет", "Dawn"),
+            L("Закрий усі задачі дня до 9 ранку", "Закрой все задачи дня до 9 утра", "Finish all of the day's tasks before 9 AM"),
+            L("Увесь день попереду", "Весь день впереди", "The whole day ahead"),
+        ),
+        secret(
+            "fashion", "🎩", L("Модник", "Модник", "Fashionista"),
+            L("Вдягни на Іскорку 3 аксесуари одразу", "Надень на Искорку 3 аксессуара сразу", "Put 3 accessories on Sparky at once"),
+            L("Іскорка хоче причепуритися", "Искорка хочет приодеться", "Sparky wants to dress up"),
+        ),
+        secret(
+            "lucky", "🍀", L("Щасливчик", "Счастливчик", "Lucky one"),
+            L("Вибий джекпот зі скрині удачі", "Выбей джекпот из сундука удачи", "Hit the jackpot in a lucky chest"),
+            L("Удача любить сміливих", "Удача любит смелых", "Fortune favours the bold"),
+        ),
+        secret(
+            "blitz", "⚡", L("Бліцкриг", "Блицкриг", "Blitz"),
+            L("Переможи боса тижня до четверга", "Победи босса недели до четверга", "Defeat the weekly boss before Thursday"),
+            L("Навіщо чекати неділі?", "Зачем ждать воскресенья?", "Why wait for Sunday?"),
+        ),
     )
 
     val all: List<Achievement> = tiered + secrets
@@ -80,18 +197,31 @@ object Achievements {
 // ---------------------------------------------------------------- shop
 
 enum class ItemKind { CONSUMABLE, ACCESSORY, THEME, BACKGROUND }
-enum class Slot(val title: String) { HEAD("Голова"), FACE("Лицо"), NECK("Шея") }
 
-data class ShopItem(
+enum class Slot(private val t: L) {
+    HEAD(L("Голова", "Голова", "Head")),
+    FACE(L("Обличчя", "Лицо", "Face")),
+    NECK(L("Шия", "Шея", "Neck")),
+    ;
+
+    val title: String get() = t.s
+}
+
+class ShopItem(
     val id: String,
-    val name: String,
+    private val n: L,
     val emoji: String,
     val price: Int,
     val kind: ItemKind,
     val slot: Slot? = null,
     val requires: String? = null,
-    val description: String = "",
-)
+    private val d: L? = null,
+    /** Part of the New Year collection. */
+    val seasonal: Boolean = false,
+) {
+    val name: String get() = n.s
+    val description: String get() = d?.s ?: ""
+}
 
 data class ThemeColors(val primary: Long, val secondary: Long)
 
@@ -102,39 +232,63 @@ object Shop {
     const val MAX_FREEZES = 5
 
     val consumables = listOf(
-        ShopItem(FREEZE, "Заморозка стрика", "🧊", 200, ItemKind.CONSUMABLE, description = "Сохранит стрик, если пропустишь день. Срабатывает сама"),
-        ShopItem(BOOST, "Буст ×2", "⚡", 300, ItemKind.CONSUMABLE, description = "Двойные искры за задачи до конца дня"),
-        ShopItem(CHEST, "Сундук удачи", "🎁", 250, ItemKind.CONSUMABLE, description = "Искры, заморозка или аксессуар. А может, джекпот?"),
+        ShopItem(
+            FREEZE, L("Заморозка стріку", "Заморозка стрика", "Streak freeze"), "🧊", 200, ItemKind.CONSUMABLE,
+            d = L("Збереже стрік, якщо пропустиш день. Спрацьовує сама", "Сохранит стрик, если пропустишь день. Срабатывает сама", "Saves your streak if you miss a day. Works on its own"),
+        ),
+        ShopItem(
+            BOOST, L("Буст ×2", "Буст ×2", "Boost ×2"), "⚡", 300, ItemKind.CONSUMABLE,
+            d = L("Подвійні іскри за задачі до кінця дня", "Двойные искры за задачи до конца дня", "Double sparks for tasks until the end of the day"),
+        ),
+        ShopItem(
+            CHEST, L("Скриня удачі", "Сундук удачи", "Lucky chest"), "🎁", 250, ItemKind.CONSUMABLE,
+            d = L("Іскри, заморозка чи аксесуар. А може, джекпот?", "Искры, заморозка или аксессуар. А может, джекпот?", "Sparks, a freeze or an accessory. Or maybe a jackpot?"),
+        ),
     )
 
+    private fun acc(id: String, n: L, emoji: String, price: Int, slot: Slot, requires: String? = null, seasonal: Boolean = false) =
+        ShopItem(id, n, emoji, price, ItemKind.ACCESSORY, slot, requires, seasonal = seasonal)
+
     val accessories = listOf(
-        ShopItem("blush", "Румянец", "😊", 150, ItemKind.ACCESSORY, Slot.FACE),
-        ShopItem("glasses", "Очки", "👓", 250, ItemKind.ACCESSORY, Slot.FACE),
-        ShopItem("cap", "Кепка", "🧢", 300, ItemKind.ACCESSORY, Slot.HEAD),
-        ShopItem("bowtie", "Бабочка", "🎀", 300, ItemKind.ACCESSORY, Slot.NECK),
-        ShopItem("beanie", "Шапка с помпоном", "🧶", 400, ItemKind.ACCESSORY, Slot.HEAD),
-        ShopItem("scarf", "Шарф", "🧣", 400, ItemKind.ACCESSORY, Slot.NECK),
-        ShopItem("shades", "Тёмные очки", "🕶️", 450, ItemKind.ACCESSORY, Slot.FACE),
-        ShopItem("headphones", "Наушники", "🎧", 500, ItemKind.ACCESSORY, Slot.HEAD),
-        ShopItem("tophat", "Цилиндр", "🎩", 650, ItemKind.ACCESSORY, Slot.HEAD),
-        ShopItem("mask", "Маска героя", "🦸", 650, ItemKind.ACCESSORY, Slot.FACE),
-        ShopItem("horns", "Рожки", "😈", 700, ItemKind.ACCESSORY, Slot.HEAD),
-        ShopItem("halo", "Нимб", "😇", 900, ItemKind.ACCESSORY, Slot.HEAD),
-        ShopItem("crown", "Корона", "👑", 1500, ItemKind.ACCESSORY, Slot.HEAD),
-        ShopItem("laurel", "Лавровый венок", "🌿", 0, ItemKind.ACCESSORY, Slot.HEAD, requires = "streak_3"),
-        ShopItem("medal", "Золотая медаль", "🥇", 0, ItemKind.ACCESSORY, Slot.NECK, requires = "perfect_3"),
-        ShopItem("wizard", "Шляпа мудреца", "🧙", 0, ItemKind.ACCESSORY, Slot.HEAD, requires = "focus_3"),
+        acc("blush", L("Рум’янець", "Румянец", "Blush"), "😊", 150, Slot.FACE),
+        acc("glasses", L("Окуляри", "Очки", "Glasses"), "👓", 250, Slot.FACE),
+        acc("cap", L("Кепка", "Кепка", "Cap"), "🧢", 300, Slot.HEAD),
+        acc("bowtie", L("Метелик", "Бабочка", "Bow tie"), "🎀", 300, Slot.NECK),
+        acc("eyepatch", L("Пов’язка пірата", "Повязка пирата", "Pirate eyepatch"), "🏴‍☠️", 350, Slot.FACE),
+        acc("beanie", L("Шапка з помпоном", "Шапка с помпоном", "Pom-pom beanie"), "🧶", 400, Slot.HEAD),
+        acc("scarf", L("Шарф", "Шарф", "Scarf"), "🧣", 400, Slot.NECK),
+        acc("flowers", L("Вінок із квітів", "Венок из цветов", "Flower crown"), "🌼", 400, Slot.HEAD),
+        acc("monocle", L("Монокль", "Монокль", "Monocle"), "🧐", 400, Slot.FACE),
+        acc("shades", L("Темні окуляри", "Тёмные очки", "Sunglasses"), "🕶️", 450, Slot.FACE),
+        acc("headphones", L("Навушники", "Наушники", "Headphones"), "🎧", 500, Slot.HEAD),
+        acc("tophat", L("Циліндр", "Цилиндр", "Top hat"), "🎩", 650, Slot.HEAD),
+        acc("mask", L("Маска героя", "Маска героя", "Hero mask"), "🦸", 650, Slot.FACE),
+        acc("horns", L("Ріжки", "Рожки", "Horns"), "😈", 700, Slot.HEAD),
+        acc("halo", L("Німб", "Нимб", "Halo"), "😇", 900, Slot.HEAD),
+        acc("crown", L("Корона", "Корона", "Crown"), "👑", 1500, Slot.HEAD),
+        // the New Year collection
+        acc("santa", L("Шапка Санти", "Шапка Деда Мороза", "Santa hat"), "🎅", 500, Slot.HEAD, seasonal = true),
+        acc("antlers", L("Оленячі роги", "Оленьи рога", "Reindeer antlers"), "🦌", 450, Slot.HEAD, seasonal = true),
+        acc("elf", L("Шапка ельфа", "Шапка эльфа", "Elf hat"), "🧝", 450, Slot.HEAD, seasonal = true),
+        acc("xstar", L("Різдвяна зірка", "Рождественская звезда", "Christmas star"), "⭐", 600, Slot.HEAD, seasonal = true),
+        acc("rudolph", L("Червоний носик", "Красный носик", "Red nose"), "🔴", 250, Slot.FACE, seasonal = true),
+        acc("garland", L("Гірлянда", "Гирлянда", "Fairy lights"), "💡", 400, Slot.NECK, seasonal = true),
+        acc("knit", L("Новорічний шарф", "Новогодний шарф", "Holiday scarf"), "❄️", 350, Slot.NECK, seasonal = true),
+        // exclusives, unlocked by achievements
+        acc("laurel", L("Лавровий вінок", "Лавровый венок", "Laurel wreath"), "🌿", 0, Slot.HEAD, requires = "streak_3"),
+        acc("medal", L("Золота медаль", "Золотая медаль", "Gold medal"), "🥇", 0, Slot.NECK, requires = "perfect_3"),
+        acc("wizard", L("Капелюх мудреця", "Шляпа мудреца", "Wizard hat"), "🧙", 0, Slot.HEAD, requires = "focus_3"),
     )
 
     val themes = listOf(
-        ShopItem("violet", "Фиалка", "🟣", 0, ItemKind.THEME),
-        ShopItem("mint", "Мята", "🟢", 300, ItemKind.THEME),
-        ShopItem("sunset", "Закат", "🟠", 400, ItemKind.THEME),
-        ShopItem("ocean", "Океан", "🔵", 400, ItemKind.THEME),
-        ShopItem("rose", "Роза", "🌸", 500, ItemKind.THEME),
-        ShopItem("lime", "Лайм", "🍋", 500, ItemKind.THEME),
-        ShopItem("neon", "Неон", "💜", 1200, ItemKind.THEME),
-        ShopItem("gold", "Золото", "✨", 0, ItemKind.THEME, requires = "level_2"),
+        ShopItem("violet", L("Фіалка", "Фиалка", "Violet"), "🟣", 0, ItemKind.THEME),
+        ShopItem("mint", L("М’ята", "Мята", "Mint"), "🟢", 300, ItemKind.THEME),
+        ShopItem("sunset", L("Захід сонця", "Закат", "Sunset"), "🟠", 400, ItemKind.THEME),
+        ShopItem("ocean", L("Океан", "Океан", "Ocean"), "🔵", 400, ItemKind.THEME),
+        ShopItem("rose", L("Троянда", "Роза", "Rose"), "🌸", 500, ItemKind.THEME),
+        ShopItem("lime", L("Лайм", "Лайм", "Lime"), "🍋", 500, ItemKind.THEME),
+        ShopItem("neon", L("Неон", "Неон", "Neon"), "💜", 1200, ItemKind.THEME),
+        ShopItem("gold", L("Золото", "Золото", "Gold"), "✨", 0, ItemKind.THEME, requires = "level_2"),
     )
 
     val themeColors = mapOf(
@@ -149,11 +303,12 @@ object Shop {
     )
 
     val backgrounds = listOf(
-        ShopItem("bg_default", "Классика", "⬛", 0, ItemKind.BACKGROUND),
-        ShopItem("bg_dusk", "Сумерки", "🌆", 300, ItemKind.BACKGROUND),
-        ShopItem("bg_aurora", "Северное сияние", "🌌", 700, ItemKind.BACKGROUND),
-        ShopItem("bg_cosmos", "Космос", "🪐", 900, ItemKind.BACKGROUND),
-        ShopItem("bg_ember", "Тлеющие угли", "🔥", 0, ItemKind.BACKGROUND, requires = "streak_2"),
+        ShopItem("bg_default", L("Класика", "Классика", "Classic"), "⬛", 0, ItemKind.BACKGROUND),
+        ShopItem("bg_dusk", L("Сутінки", "Сумерки", "Dusk"), "🌆", 300, ItemKind.BACKGROUND),
+        ShopItem("bg_snow", L("Сніжна ніч", "Снежная ночь", "Snowy night"), "❄️", 500, ItemKind.BACKGROUND, seasonal = true),
+        ShopItem("bg_aurora", L("Північне сяйво", "Северное сияние", "Aurora"), "🌌", 700, ItemKind.BACKGROUND),
+        ShopItem("bg_cosmos", L("Космос", "Космос", "Cosmos"), "🪐", 900, ItemKind.BACKGROUND),
+        ShopItem("bg_ember", L("Тліюче вугілля", "Тлеющие угли", "Embers"), "🔥", 0, ItemKind.BACKGROUND, requires = "streak_2"),
     )
 
     val all = consumables + accessories + themes + backgrounds
@@ -163,28 +318,35 @@ object Shop {
 
 // ---------------------------------------------------------------- daily challenges
 
-data class ChallengeDef(
+class ChallengeDef(
     val kind: String,
-    val title: String,
-    val description: String,
+    private val t: L,
+    private val d: L,
     val emoji: String,
     val reward: Int,
     val needsTimer: Boolean = false,
     val minScheduled: Int = 1,
-)
+) {
+    val title: String get() = t.s
+    val description: String get() = d.s
+}
 
 object Challenges {
     val all = listOf(
-        ChallengeDef("first", "Разогрев", "Выполни первую задачу дня", "🌱", 15),
-        ChallengeDef("three", "Тройной удар", "Выполни 3 задачи", "🎯", 30, minScheduled = 3),
-        ChallengeDef("noon", "Утренний старт", "Выполни задачу до 12:00", "☀️", 25),
-        ChallengeDef("two15", "Продуктивное утро", "Выполни 2 задачи до 15:00", "⚡", 30, minScheduled = 2),
-        ChallengeDef("focus30", "Фокус", "Набери 30 минут фокуса", "⏱️", 25, needsTimer = true),
-        ChallengeDef("focus60", "Глубокое погружение", "Набери 60 минут фокуса", "🌊", 45, needsTimer = true),
-        ChallengeDef("session25", "Помидор", "Проведи сессию таймера от 25 минут без остановки", "🍅", 30, needsTimer = true),
-        ChallengeDef("all", "Полный день", "Выполни все задачи на сегодня", "🏆", 40, minScheduled = 2),
-        ChallengeDef("evening", "Вечерний рывок", "Выполни задачу после 18:00", "🌙", 20),
-        ChallengeDef("goal", "Огонь не гаснет", "Выполни цель дня для стрика", "🔥", 25),
+        ChallengeDef("first", L("Розминка", "Разогрев", "Warm-up"), L("Виконай першу задачу дня", "Выполни первую задачу дня", "Complete your first task of the day"), "🌱", 15),
+        ChallengeDef("three", L("Потрійний удар", "Тройной удар", "Triple strike"), L("Виконай 3 задачі", "Выполни 3 задачи", "Complete 3 tasks"), "🎯", 30, minScheduled = 3),
+        ChallengeDef("noon", L("Ранковий старт", "Утренний старт", "Morning start"), L("Виконай задачу до 12:00", "Выполни задачу до 12:00", "Complete a task before 12:00"), "☀️", 25),
+        ChallengeDef("two15", L("Продуктивний ранок", "Продуктивное утро", "Productive morning"), L("Виконай 2 задачі до 15:00", "Выполни 2 задачи до 15:00", "Complete 2 tasks before 15:00"), "⚡", 30, minScheduled = 2),
+        ChallengeDef("focus30", L("Фокус", "Фокус", "Focus"), L("Набери 30 хвилин фокусу", "Набери 30 минут фокуса", "Get 30 minutes of focus"), "⏱️", 25, needsTimer = true),
+        ChallengeDef("focus60", L("Глибоке занурення", "Глубокое погружение", "Deep dive"), L("Набери 60 хвилин фокусу", "Набери 60 минут фокуса", "Get 60 minutes of focus"), "🌊", 45, needsTimer = true),
+        ChallengeDef(
+            "session25", L("Помідор", "Помидор", "Pomodoro"),
+            L("Проведи сесію таймера від 25 хвилин без зупинки", "Проведи сессию таймера от 25 минут без остановки", "Run a timer session of 25+ minutes without stopping"),
+            "🍅", 30, needsTimer = true,
+        ),
+        ChallengeDef("all", L("Повний день", "Полный день", "Full day"), L("Виконай усі задачі на сьогодні", "Выполни все задачи на сегодня", "Complete all of today's tasks"), "🏆", 40, minScheduled = 2),
+        ChallengeDef("evening", L("Вечірній ривок", "Вечерний рывок", "Evening push"), L("Виконай задачу після 18:00", "Выполни задачу после 18:00", "Complete a task after 18:00"), "🌙", 20),
+        ChallengeDef("goal", L("Вогонь не гасне", "Огонь не гаснет", "Keep the fire"), L("Виконай ціль дня для стріку", "Выполни цель дня для стрика", "Reach the daily goal for your streak"), "🔥", 25),
     )
     private val byKind = all.associateBy { it.kind }
     fun get(kind: String): ChallengeDef? = byKind[kind]
@@ -192,18 +354,86 @@ object Challenges {
 
 // ---------------------------------------------------------------- weekly bosses
 
-data class Boss(val name: String, val emoji: String, val color: Long, val taunts: List<String>, val defeat: String)
+class Boss(private val n: L, val emoji: String, val color: Long, private val t: List<L>, private val d: L) {
+    val name: String get() = n.s
+    val taunts: List<String> get() = t.map { it.s }
+    val defeat: String get() = d.s
+}
 
 object Bosses {
     val all = listOf(
-        Boss("Лень", "🦥", 0xFF9AA5B8, listOf("Может, завтра?", "Полежи ещё пять минут…", "Зачем стараться?"), "Лень повержена. Ты сильнее, чем думал!"),
-        Boss("Прокрастинация", "🐌", 0xFF2ED47A, listOf("Сначала ещё одно видео", "Дедлайн ещё далеко…", "Начнёшь с понедельника"), "Прокрастинация больше не тормозит тебя!"),
-        Boss("Диванный монстр", "🛋️", 0xFFB86BFF, listOf("Диван такой мягкий…", "Никуда не ходи", "Сядь, отдохни"), "Диван побеждён. Встал и пошёл!"),
-        Boss("Скролл-гидра", "📱", 0xFF3D8BFF, listOf("Ещё одна лента — и всё", "Уведомления зовут!", "Глянь, что там нового"), "Гидра больше не отвлекает!"),
-        Boss("Сонный дракон", "🐲", 0xFFFF6B3D, listOf("Зевни… и сдайся", "Сон важнее всего", "Будильник подождёт"), "Дракон уснул навсегда!"),
-        Boss("Хаос", "🌀", 0xFFFF5CA8, listOf("Всё равно ничего не успеешь", "Планы — это скучно", "Делай что попало"), "Хаос упорядочен!"),
-        Boss("Сладкоежка", "🍩", 0xFFFFC83D, listOf("Один пончик не повредит", "Сахар — это энергия!", "Заслужил вкусняшку"), "Сладкоежка съеден!"),
-        Boss("Отговорка", "🦎", 0xFF1FC7C7, listOf("У тебя есть оправдание", "Сегодня не твой день", "Это слишком сложно"), "Отговорок больше нет!"),
+        Boss(
+            L("Лінь", "Лень", "Sloth"), "🦥", 0xFF9AA5B8,
+            listOf(
+                L("Може, завтра?", "Может, завтра?", "Maybe tomorrow?"),
+                L("Полеж ще п’ять хвилин…", "Полежи ещё пять минут…", "Five more minutes in bed…"),
+                L("Навіщо старатися?", "Зачем стараться?", "Why even try?"),
+            ),
+            L("Лінь переможено. Ти сильніший, ніж думав!", "Лень повержена. Ты сильнее, чем думал!", "Sloth is beaten. You're stronger than you thought!"),
+        ),
+        Boss(
+            L("Прокрастинація", "Прокрастинация", "Procrastination"), "🐌", 0xFF2ED47A,
+            listOf(
+                L("Спершу ще одне відео", "Сначала ещё одно видео", "Just one more video first"),
+                L("Дедлайн ще далеко…", "Дедлайн ещё далеко…", "The deadline is still far away…"),
+                L("Почнеш з понеділка", "Начнёшь с понедельника", "Start on Monday"),
+            ),
+            L("Прокрастинація більше тебе не гальмує!", "Прокрастинация больше не тормозит тебя!", "Procrastination no longer slows you down!"),
+        ),
+        Boss(
+            L("Диванний монстр", "Диванный монстр", "Couch monster"), "🛋️", 0xFFB86BFF,
+            listOf(
+                L("Диван такий м’який…", "Диван такой мягкий…", "The couch is so soft…"),
+                L("Нікуди не йди", "Никуда не ходи", "Don't go anywhere"),
+                L("Сядь, відпочинь", "Сядь, отдохни", "Sit down, relax"),
+            ),
+            L("Диван переможено. Встав і пішов!", "Диван побеждён. Встал и пошёл!", "The couch is beaten. Up and away!"),
+        ),
+        Boss(
+            L("Скрол-гідра", "Скролл-гидра", "Scroll hydra"), "📱", 0xFF3D8BFF,
+            listOf(
+                L("Ще одна стрічка — і все", "Ещё одна лента — и всё", "One more feed and that's it"),
+                L("Сповіщення кличуть!", "Уведомления зовут!", "Notifications are calling!"),
+                L("Глянь, що там нового", "Глянь, что там нового", "See what's new"),
+            ),
+            L("Гідра більше не відволікає!", "Гидра больше не отвлекает!", "The hydra no longer distracts you!"),
+        ),
+        Boss(
+            L("Сонний дракон", "Сонный дракон", "Sleepy dragon"), "🐲", 0xFFFF6B3D,
+            listOf(
+                L("Позіхни… і здайся", "Зевни… и сдайся", "Yawn… and give up"),
+                L("Сон важливіший за все", "Сон важнее всего", "Sleep matters most"),
+                L("Будильник почекає", "Будильник подождёт", "The alarm can wait"),
+            ),
+            L("Дракон заснув назавжди!", "Дракон уснул навсегда!", "The dragon is asleep for good!"),
+        ),
+        Boss(
+            L("Хаос", "Хаос", "Chaos"), "🌀", 0xFFFF5CA8,
+            listOf(
+                L("Однаково нічого не встигнеш", "Всё равно ничего не успеешь", "You won't make it anyway"),
+                L("Плани — це нудно", "Планы — это скучно", "Plans are boring"),
+                L("Роби що завгодно", "Делай что попало", "Just do whatever"),
+            ),
+            L("Хаос упорядковано!", "Хаос упорядочен!", "Chaos is in order now!"),
+        ),
+        Boss(
+            L("Ласун", "Сладкоежка", "Sweet tooth"), "🍩", 0xFFFFC83D,
+            listOf(
+                L("Один пончик не зашкодить", "Один пончик не повредит", "One donut won't hurt"),
+                L("Цукор — це енергія!", "Сахар — это энергия!", "Sugar is energy!"),
+                L("Заслужив смаколик", "Заслужил вкусняшку", "You deserve a treat"),
+            ),
+            L("Ласуна з’їдено!", "Сладкоежка съеден!", "Sweet tooth got eaten!"),
+        ),
+        Boss(
+            L("Відмовка", "Отговорка", "Excuse"), "🦎", 0xFF1FC7C7,
+            listOf(
+                L("У тебе є виправдання", "У тебя есть оправдание", "You have an excuse"),
+                L("Сьогодні не твій день", "Сегодня не твой день", "It's not your day"),
+                L("Це занадто складно", "Это слишком сложно", "It's too hard"),
+            ),
+            L("Відмовок більше немає!", "Отговорок больше нет!", "No more excuses!"),
+        ),
     )
 
     fun of(index: Int): Boss = all[index.mod(all.size)]
@@ -247,14 +477,14 @@ object Levels {
     }
 
     fun title(level: Int): String = when {
-        level < 3 -> "Новичок"
-        level < 5 -> "Искатель"
-        level < 8 -> "Практик"
-        level < 12 -> "Упорный"
-        level < 16 -> "Мастер привычек"
-        level < 21 -> "Наставник"
-        level < 30 -> "Легенда"
-        else -> "Вечное пламя"
+        level < 3 -> tr("Новачок", "Новичок", "Newbie")
+        level < 5 -> tr("Шукач", "Искатель", "Seeker")
+        level < 8 -> tr("Практик", "Практик", "Practitioner")
+        level < 12 -> tr("Наполегливий", "Упорный", "Persistent")
+        level < 16 -> tr("Майстер звичок", "Мастер привычек", "Habit master")
+        level < 21 -> tr("Наставник", "Наставник", "Mentor")
+        level < 30 -> tr("Легенда", "Легенда", "Legend")
+        else -> tr("Вічне полум’я", "Вечное пламя", "Eternal flame")
     }
 
     fun reward(level: Int): Int = 50 + level * 10
@@ -262,25 +492,42 @@ object Levels {
 
 // ---------------------------------------------------------------- mascot stages
 
-data class Stage(val index: Int, val name: String, val from: Int)
+class Stage(val index: Int, private val n: L, val from: Int) {
+    val name: String get() = n.s
+}
 
 object Stages {
     val all = listOf(
-        Stage(0, "Уголёк", 0),
-        Stage(1, "Искорка", 1),
-        Stage(2, "Огонёк", 3),
-        Stage(3, "Пламя", 7),
-        Stage(4, "Синее пламя", 30),
-        Stage(5, "Звёздное пламя", 100),
+        Stage(0, L("Вуглик", "Уголёк", "Ember"), 0),
+        Stage(1, L("Іскорка", "Искорка", "Spark"), 1),
+        Stage(2, L("Вогник", "Огонёк", "Flicker"), 3),
+        Stage(3, L("Полум’я", "Пламя", "Flame"), 7),
+        Stage(4, L("Синє полум’я", "Синее пламя", "Blue flame"), 30),
+        Stage(5, L("Зоряне полум’я", "Звёздное пламя", "Star flame"), 100),
     )
 
     fun of(streak: Int): Stage = all.last { streak >= it.from }
     fun next(streak: Int): Stage? = all.firstOrNull { it.from > streak }
 }
 
+/** The mascot's name in the current language. */
+val mascotName: String get() = tr("Іскорка", "Искорка", "Sparky")
+
 // ---------------------------------------------------------------- content
 
-data class Template(val name: String, val emoji: String, val type: HabitType, val target: Int, val unit: String, val category: Category, val color: Int)
+class Template(
+    private val n: L,
+    val emoji: String,
+    val type: HabitType,
+    val target: Double,
+    private val u: L?,
+    val category: Category,
+    val color: Int,
+    val step: Double = 1.0,
+) {
+    val name: String get() = n.s
+    val unit: String get() = u?.s ?: ""
+}
 
 object Content {
     val habitColors = listOf(
@@ -297,103 +544,68 @@ object Content {
     )
 
     val templates = listOf(
-        Template("Тренировка", "🏋️", HabitType.TIMER, 30, "", Category.SPORT, 1),
-        Template("Чтение", "📚", HabitType.TIMER, 20, "", Category.MIND, 6),
-        Template("Учёба", "🎓", HabitType.TIMER, 60, "", Category.STUDY, 0),
-        Template("Медитация", "🧘", HabitType.TIMER, 10, "", Category.HEALTH, 7),
-        Template("Вода", "💧", HabitType.COUNT, 8, "стаканов", Category.HEALTH, 5),
-        Template("Прогулка", "🚶", HabitType.TIMER, 30, "", Category.HEALTH, 4),
-        Template("Ранний подъём", "🌅", HabitType.CHECK, 1, "", Category.HEALTH, 3),
-        Template("Без сладкого", "🍏", HabitType.CHECK, 1, "", Category.HEALTH, 4),
-        Template("Иностранный язык", "🌍", HabitType.TIMER, 15, "", Category.STUDY, 6),
-        Template("Дневник", "📝", HabitType.CHECK, 1, "", Category.MIND, 2),
-        Template("Отжимания", "💪", HabitType.COUNT, 50, "раз", Category.SPORT, 1),
-        Template("Без телефона час", "📵", HabitType.CHECK, 1, "", Category.MIND, 9),
+        Template(L("Тренування", "Тренировка", "Workout"), "🏋️", HabitType.TIMER, 30.0, null, Category.SPORT, 1),
+        Template(L("Читання", "Чтение", "Reading"), "📚", HabitType.TIMER, 20.0, null, Category.MIND, 6),
+        Template(L("Навчання", "Учёба", "Study"), "🎓", HabitType.TIMER, 60.0, null, Category.STUDY, 0),
+        Template(L("Медитація", "Медитация", "Meditation"), "🧘", HabitType.TIMER, 10.0, null, Category.HEALTH, 7),
+        Template(L("Вода", "Вода", "Water"), "💧", HabitType.COUNT, 8.0, L("склянок", "стаканов", "glasses"), Category.HEALTH, 5),
+        Template(L("Прогулянка", "Прогулка", "Walk"), "🚶", HabitType.TIMER, 30.0, null, Category.HEALTH, 4),
+        Template(L("Ранній підйом", "Ранний подъём", "Early rise"), "🌅", HabitType.CHECK, 1.0, null, Category.HEALTH, 3),
+        Template(L("Без солодкого", "Без сладкого", "No sweets"), "🍏", HabitType.CHECK, 1.0, null, Category.HEALTH, 4),
+        Template(L("Іноземна мова", "Иностранный язык", "Foreign language"), "🌍", HabitType.TIMER, 15.0, null, Category.STUDY, 6),
+        Template(L("Щоденник", "Дневник", "Journal"), "📝", HabitType.CHECK, 1.0, null, Category.MIND, 2),
+        Template(L("Віджимання", "Отжимания", "Push-ups"), "💪", HabitType.COUNT, 50.0, L("разів", "раз", "reps"), Category.SPORT, 1, step = 10.0),
+        Template(L("Година без телефону", "Час без телефона", "Phone-free hour"), "📵", HabitType.CHECK, 1.0, null, Category.MIND, 9),
+        Template(L("Пробіжка", "Пробежка", "Run"), "🏃", HabitType.COUNT, 3.0, L("км", "км", "km"), Category.SPORT, 2, step = 0.5),
     )
 
-    val quotes = listOf(
-        "Маленький шаг каждый день сильнее большого рывка раз в месяц.",
-        "Дисциплина — это помнить, чего ты хочешь.",
-        "Не жди мотивации. Начни — и она догонит.",
-        "Сегодняшнее усилие — это завтрашняя лёгкость.",
-        "Ты не обязан быть лучшим. Достаточно быть лучше, чем вчера.",
-        "Привычки решают больше, чем цели.",
-        "Пять минут — тоже прогресс. Ноль минут — нет.",
-        "Огонь горит, пока в него подкладывают дрова.",
-        "Самая трудная часть — начать. Остальное — инерция.",
-        "Сила не в том, чтобы не падать, а в том, чтобы вставать.",
-        "Каждый выполненный пункт — голос за того, кем ты хочешь стать.",
-        "Медленно — тоже движение.",
-        "Не разрывай цепочку. Даже маленькое звено держит её целой.",
-        "Ты сильнее своих отговорок.",
-        "Устал — отдохни. Но не сдавайся.",
-        "Результат — это сумма скучных повторений.",
-        "Через год ты скажешь себе спасибо за сегодня.",
-        "Лучшее время начать было вчера. Следующее лучшее — сейчас.",
-        "Фокус — это суперсила, которую можно натренировать.",
-        "Великие дела складываются из обычных дней.",
-        "Сделай сегодня то, о чём завтра будешь рад вспомнить.",
-        "Неважно, как медленно ты идёшь, главное — не останавливаться.",
-        "Мотивация заводит, привычка везёт.",
-        "Одна задача за раз. Одна победа за раз.",
-        "Твоё будущее строится из того, что ты делаешь сегодня.",
-        "Если трудно — значит, ты растёшь.",
-        "Отдых — часть плана, а не отказ от него.",
-        "Каждый день — новая попытка.",
-        "Хороший день начинается с одного выполненного дела.",
-        "Будь тем, кто держит слово, данное себе.",
+    private val quoteTexts = listOf(
+        L("Маленький крок щодня сильніший за великий ривок раз на місяць.", "Маленький шаг каждый день сильнее большого рывка раз в месяц.", "A small step every day beats a big leap once a month."),
+        L("Дисципліна — це пам’ятати, чого ти хочеш.", "Дисциплина — это помнить, чего ты хочешь.", "Discipline is remembering what you want."),
+        L("Не чекай мотивації. Почни — і вона наздожене.", "Не жди мотивации. Начни — и она догонит.", "Don't wait for motivation. Start, and it will catch up."),
+        L("Сьогоднішнє зусилля — це завтрашня легкість.", "Сегодняшнее усилие — это завтрашняя лёгкость.", "Today's effort is tomorrow's ease."),
+        L("Ти не мусиш бути найкращим. Досить бути кращим, ніж учора.", "Ты не обязан быть лучшим. Достаточно быть лучше, чем вчера.", "You don't have to be the best. Just better than yesterday."),
+        L("Звички вирішують більше, ніж цілі.", "Привычки решают больше, чем цели.", "Habits matter more than goals."),
+        L("П’ять хвилин — теж прогрес. Нуль хвилин — ні.", "Пять минут — тоже прогресс. Ноль минут — нет.", "Five minutes is progress. Zero minutes isn't."),
+        L("Вогонь горить, поки в нього підкладають дрова.", "Огонь горит, пока в него подкладывают дрова.", "A fire burns as long as you feed it wood."),
+        L("Найважче — почати. Решта — інерція.", "Самая трудная часть — начать. Остальное — инерция.", "The hardest part is starting. The rest is momentum."),
+        L("Сила не в тому, щоб не падати, а в тому, щоб підніматися.", "Сила не в том, чтобы не падать, а в том, чтобы вставать.", "Strength isn't never falling. It's getting back up."),
+        L("Кожен виконаний пункт — голос за того, ким ти хочеш стати.", "Каждый выполненный пункт — голос за того, кем ты хочешь стать.", "Every task you finish is a vote for who you want to become."),
+        L("Повільно — теж рух.", "Медленно — тоже движение.", "Slow is still moving."),
+        L("Не розривай ланцюжок. Навіть маленька ланка тримає його цілим.", "Не разрывай цепочку. Даже маленькое звено держит её целой.", "Don't break the chain. Even a small link holds it together."),
+        L("Ти сильніший за свої відмовки.", "Ты сильнее своих отговорок.", "You're stronger than your excuses."),
+        L("Втомився — відпочинь. Але не здавайся.", "Устал — отдохни. Но не сдавайся.", "Tired? Rest. But don't quit."),
+        L("Результат — це сума нудних повторень.", "Результат — это сумма скучных повторений.", "Results are the sum of boring repetitions."),
+        L("За рік ти скажеш собі дякую за сьогодні.", "Через год ты скажешь себе спасибо за сегодня.", "A year from now you'll thank yourself for today."),
+        L("Найкращий час почати був учора. Наступний найкращий — зараз.", "Лучшее время начать было вчера. Следующее лучшее — сейчас.", "The best time to start was yesterday. The next best is now."),
+        L("Фокус — це суперсила, яку можна натренувати.", "Фокус — это суперсила, которую можно натренировать.", "Focus is a superpower you can train."),
+        L("Великі справи складаються зі звичайних днів.", "Великие дела складываются из обычных дней.", "Great things are made of ordinary days."),
+        L("Зроби сьогодні те, що завтра радітимеш згадати.", "Сделай сегодня то, о чём завтра будешь рад вспомнить.", "Do something today you'll be glad to remember tomorrow."),
+        L("Неважливо, як повільно ти йдеш, головне — не зупинятися.", "Неважно, как медленно ты идёшь, главное — не останавливаться.", "It doesn't matter how slowly you go, as long as you don't stop."),
+        L("Мотивація заводить, звичка везе.", "Мотивация заводит, привычка везёт.", "Motivation gets you going, habit keeps you going."),
+        L("Одна задача за раз. Одна перемога за раз.", "Одна задача за раз. Одна победа за раз.", "One task at a time. One win at a time."),
+        L("Твоє майбутнє будується з того, що ти робиш сьогодні.", "Твоё будущее строится из того, что ты делаешь сегодня.", "Your future is built from what you do today."),
+        L("Якщо важко — отже, ти ростеш.", "Если трудно — значит, ты растёшь.", "If it's hard, you're growing."),
+        L("Відпочинок — частина плану, а не відмова від нього.", "Отдых — часть плана, а не отказ от него.", "Rest is part of the plan, not a break from it."),
+        L("Кожен день — нова спроба.", "Каждый день — новая попытка.", "Every day is a new try."),
+        L("Добрий день починається з однієї виконаної справи.", "Хороший день начинается с одного выполненного дела.", "A good day starts with one thing done."),
+        L("Будь тим, хто тримає слово, дане собі.", "Будь тем, кто держит слово, данное себе.", "Be someone who keeps the promises made to yourself."),
     )
 
-    val mascotPhrases = listOf(
-        "Горим! 🔥", "Ещё чуть-чуть!", "Хи-хи, щекотно!", "Ты справишься!", "Я в тебя верю ✨",
-        "Не туши меня!", "Вперёд, к рекорду!", "Мы — команда!", "Ай!", "Ещё одну задачку?",
+    val quotes: List<String> get() = quoteTexts.map { it.s }
+
+    private val phrases = listOf(
+        L("Горимо! 🔥", "Горим! 🔥", "We're on fire! 🔥"),
+        L("Ще трішки!", "Ещё чуть-чуть!", "Almost there!"),
+        L("Хі-хі, лоскотно!", "Хи-хи, щекотно!", "Hee-hee, that tickles!"),
+        L("Ти впораєшся!", "Ты справишься!", "You've got this!"),
+        L("Я в тебе вірю ✨", "Я в тебя верю ✨", "I believe in you ✨"),
+        L("Не гаси мене!", "Не туши меня!", "Don't put me out!"),
+        L("Вперед, до рекорду!", "Вперёд, к рекорду!", "On to a new record!"),
+        L("Ми — команда!", "Мы — команда!", "We're a team!"),
+        L("Ай!", "Ай!", "Ouch!"),
+        L("Ще одну задачку?", "Ещё одну задачку?", "One more task?"),
     )
-}
 
-// ---------------------------------------------------------------- text helpers
-
-fun plural(n: Int, one: String, few: String, many: String): String {
-    val a = kotlin.math.abs(n) % 100
-    val b = a % 10
-    return when {
-        a in 11..19 -> many
-        b == 1 -> one
-        b in 2..4 -> few
-        else -> many
-    }
-}
-
-fun formatNum(n: Int): String {
-    val s = kotlin.math.abs(n).toString()
-    val sb = StringBuilder()
-    s.forEachIndexed { i, c ->
-        if (i > 0 && (s.length - i) % 3 == 0) sb.append(' ')
-        sb.append(c)
-    }
-    return (if (n < 0) "-" else "") + sb.toString()
-}
-
-fun formatMinutes(min: Int): String = when {
-    min < 60 -> "$min мин"
-    min % 60 == 0 -> "${min / 60} ч"
-    else -> "${min / 60} ч ${min % 60} мин"
-}
-
-object RuDate {
-    val weekdaysShort = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-    val weekdays = listOf("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
-    val monthsGen = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
-    val monthsShort = listOf("янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
-
-    fun long(day: Long): String {
-        val d = java.time.LocalDate.ofEpochDay(day)
-        return "${weekdays[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${monthsGen[d.monthValue - 1]}"
-    }
-
-    fun short(day: Long): String {
-        val d = java.time.LocalDate.ofEpochDay(day)
-        return "${d.dayOfMonth} ${monthsGen[d.monthValue - 1]}"
-    }
-
-    fun time(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
+    val mascotPhrases: List<String> get() = phrases.map { it.s }
 }

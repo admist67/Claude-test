@@ -1,5 +1,6 @@
 package app.iskra.notify
 
+import app.iskra.data.tr
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -39,13 +40,13 @@ object Notifier {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CH_REMIND, "Напоминания", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Напоминания о привычках и стрике"
+            NotificationChannel(CH_REMIND, tr("Нагадування", "Напоминания", "Reminders"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("Нагадування про звички та стрік", "Напоминания о привычках и стрике", "Habit and streak reminders")
             },
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_TIMER, "Таймер фокуса", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Сигнал об окончании фокус-сессии"
+            NotificationChannel(CH_TIMER, tr("Таймер фокусу", "Таймер фокуса", "Focus timer"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("Сигнал про завершення фокус-сесії", "Сигнал об окончании фокус-сессии", "Alert when a focus session ends")
             },
         )
     }

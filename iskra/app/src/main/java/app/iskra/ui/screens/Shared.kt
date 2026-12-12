@@ -59,6 +59,8 @@ import app.iskra.data.Content
 import app.iskra.data.Entry
 import app.iskra.data.Habit
 import app.iskra.data.HabitType
+import app.iskra.data.formatQty
+import app.iskra.data.tr
 import app.iskra.ui.components.LocalConfetti
 import app.iskra.ui.components.RingProgress
 import app.iskra.ui.components.RoundIconButton
@@ -101,9 +103,9 @@ fun TopBar(title: String, onClose: () -> Unit, trailing: @Composable () -> Unit 
 
 fun habitSubtitle(h: Habit, e: Entry?, streak: Int): String {
     val main = when (h.type) {
-        HabitType.CHECK -> if (e?.done == true) "Выполнено" else "Отметка"
-        HabitType.TIMER -> "${e?.progress ?: 0} / ${h.goal} мин"
-        HabitType.COUNT -> "${e?.progress ?: 0} / ${h.goal}${if (h.unit.isNotBlank()) " " + h.unit else ""}"
+        HabitType.CHECK -> if (e?.done == true) tr("Виконано", "Выполнено", "Done") else tr("Позначка", "Отметка", "Check-off")
+        HabitType.TIMER -> "${formatQty(e?.progress ?: 0.0)} / ${h.goalMinutes} ${tr("хв", "мин", "min")}"
+        HabitType.COUNT -> "${formatQty(e?.progress ?: 0.0)} / ${formatQty(h.goal)}${if (h.unit.isNotBlank()) " " + h.unit else ""}"
     }
     return if (streak > 0) "$main · 🔥 $streak" else main
 }
@@ -121,7 +123,7 @@ fun HabitCard(
     val p = pal
     val color = habitColor(h)
     val done = e?.done == true
-    val progress = if (done) 1f else (e?.progress ?: 0).toFloat() / h.goal
+    val progress = if (done) 1f else ((e?.progress ?: 0.0) / h.goal).toFloat()
     val bg by animateColorAsState(if (done) color.copy(alpha = if (p.dark) 0.16f else 0.12f) else p.surface, tween(400), label = "cardBg")
     val confetti = LocalConfetti.current
     var buttonCenter by remember { mutableStateOf(Offset.Zero) }
@@ -196,7 +198,10 @@ private fun ActionButton(h: Habit, done: Boolean, timerRunning: Boolean, color: 
         when {
             done -> Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(24.dp))
             h.type == HabitType.TIMER -> if (timerRunning) PauseGlyph(color, 16.dp) else PlayGlyph(color, 16.dp)
-            h.type == HabitType.COUNT -> Text("+1", style = T.label, color = color)
+            h.type == HabitType.COUNT -> {
+                val step = "+" + formatQty(h.tapStep)
+                Text(step, style = if (step.length > 3) T.tiny else T.label, color = color, maxLines = 1)
+            }
             else -> Unit
         }
     }

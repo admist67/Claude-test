@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.iskra.data.AppState
+import app.iskra.data.L
 import app.iskra.data.Now
 import app.iskra.data.Store
 import app.iskra.ui.components.ConfettiLayer
@@ -205,13 +206,15 @@ private fun MainScaffold(s: AppState) {
     }
 }
 
-private data class TabItem(val title: String, val icon: ImageVector)
+private class TabItem(val label: L, val icon: ImageVector) {
+    val title: String get() = label.s
+}
 
 private val tabs = listOf(
-    TabItem("Сегодня", Icons.Rounded.Home),
-    TabItem("Награды", Icons.Rounded.Star),
-    TabItem("Магазин", Icons.Rounded.ShoppingCart),
-    TabItem("Профиль", Icons.Rounded.Person),
+    TabItem(L("Сьогодні", "Сегодня", "Today"), Icons.Rounded.Home),
+    TabItem(L("Нагороди", "Награды", "Awards"), Icons.Rounded.Star),
+    TabItem(L("Магазин", "Магазин", "Shop"), Icons.Rounded.ShoppingCart),
+    TabItem(L("Профіль", "Профиль", "Profile"), Icons.Rounded.Person),
 )
 
 @Composable

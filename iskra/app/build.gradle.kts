@@ -20,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("ISKRA_VERSION_CODE") ?: "1").toInt()
-        versionName = "1.0"
+        versionName = "1.2"
     }
 
     signingConfigs {

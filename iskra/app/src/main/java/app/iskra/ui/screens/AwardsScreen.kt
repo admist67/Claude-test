@@ -40,9 +40,10 @@ import app.iskra.data.AppState
 import app.iskra.data.Engine
 import app.iskra.data.Family
 import app.iskra.data.Now
-import app.iskra.data.RuDate
+import app.iskra.data.Dates
 import app.iskra.data.Store
 import app.iskra.data.formatNum
+import app.iskra.data.tr
 import app.iskra.ui.components.Gap
 import app.iskra.ui.components.GradientButton
 import app.iskra.ui.components.HGap
@@ -69,15 +70,15 @@ fun AwardsScreen(s: AppState) {
 
     Box(Modifier.fillMaxSize()) {
         Page {
-            Text("Награды", style = T.h1)
+            Text(tr("Нагороди", "Награды", "Awards"), style = T.h1)
             Gap(4.dp)
-            Text("Медали за упорство и секреты, о которых никто не рассказывает", style = T.caption, color = p.textDim)
+            Text(tr("Медалі за наполегливість і секрети, про які ніхто не розповідає", "Медали за упорство и секреты, о которых никто не рассказывает", "Medals for persistence and secrets nobody talks about"), style = T.caption, color = p.textDim)
             Gap(16.dp)
             Panel(brush = Brush.linearGradient(listOf(p.primary.copy(alpha = 0.35f), p.secondary.copy(alpha = 0.18f))), radius = 26.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("$got из $total", style = T.h1)
-                        Text("достижений открыто", style = T.caption, color = p.textDim)
+                        Text(tr("$got з $total", "$got из $total", "$got of $total"), style = T.h1)
+                        Text(tr("досягнень відкрито", "достижений открыто", "achievements unlocked"), style = T.caption, color = p.textDim)
                     }
                     Text("🏅", style = T.display)
                 }
@@ -86,7 +87,7 @@ fun AwardsScreen(s: AppState) {
             }
 
             Gap(22.dp)
-            SectionTitle("Медали")
+            SectionTitle(tr("Медалі", "Медали", "Medals"))
             Achievements.families.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { f -> FamilyCard(s, f, today, Modifier.weight(1f)) { openFamily = f } }
@@ -96,10 +97,10 @@ fun AwardsScreen(s: AppState) {
             }
 
             Gap(10.dp)
-            SectionTitle("Секретные") {
+            SectionTitle(tr("Секретні", "Секретные", "Secret")) {
                 Text("$secretsGot / ${Achievements.secrets.size}", style = T.label, color = p.textDim)
             }
-            Text("Условия скрыты. Есть только намёки 🤫", style = T.caption, color = p.textDim)
+            Text(tr("Умови приховані. Є лише натяки 🤫", "Условия скрыты. Есть только намёки 🤫", "The conditions are hidden. Only hints 🤫"), style = T.caption, color = p.textDim)
             Gap(12.dp)
             Achievements.secrets.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -135,7 +136,7 @@ private fun FamilyCard(s: AppState, f: Family, today: Long, modifier: Modifier, 
         Medal(best?.tier, f.emoji, best != null, size = 64.dp)
         Gap(10.dp)
         Text(f.title, style = T.label, textAlign = TextAlign.Center)
-        Text(best?.tier?.title ?: "Не открыто", style = T.tiny, color = if (best != null) p.primary else p.textFaint)
+        Text(best?.tier?.title ?: tr("Не відкрито", "Не открыто", "Locked"), style = T.tiny, color = if (best != null) p.primary else p.textFaint)
         Gap(8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             tiers.forEachIndexed { i, _ ->
@@ -149,7 +150,7 @@ private fun FamilyCard(s: AppState, f: Family, today: Long, modifier: Modifier, 
         }
         Gap(6.dp)
         Text(
-            if (next != null) "${formatNum(minOf(value, next.threshold))} / ${formatNum(next.threshold)}" else "Максимум!",
+            if (next != null) "${formatNum(minOf(value, next.threshold))} / ${formatNum(next.threshold)}" else tr("Максимум!", "Максимум!", "Maxed out!"),
             style = T.tiny, color = p.textDim,
         )
     }
@@ -207,7 +208,7 @@ private fun FamilyDialog(s: AppState, f: Family, today: Long, onDismiss: () -> U
             }
         }
         Gap(14.dp)
-        GradientButton("Понятно", Modifier.fillMaxWidth(), height = 48.dp) { onDismiss() }
+        GradientButton(tr("Зрозуміло", "Понятно", "Got it"), Modifier.fillMaxWidth(), height = 48.dp) { onDismiss() }
     }
 }
 
@@ -218,17 +219,17 @@ private fun SecretDialog(s: AppState, a: Achievement, onDismiss: () -> Unit) {
     DialogShell(onDismiss) {
         Medal(a.tier, a.emoji, got, size = 90.dp)
         Gap(12.dp)
-        Text(if (got) a.title else "Секретное достижение", style = T.h2, textAlign = TextAlign.Center)
+        Text(if (got) a.title else tr("Секретне досягнення", "Секретное достижение", "Secret achievement"), style = T.h2, textAlign = TextAlign.Center)
         Gap(6.dp)
-        Text(if (got) a.description else "Намёк: ${a.hint}", style = T.body, color = p.textDim, textAlign = TextAlign.Center)
+        Text(if (got) a.description else tr("Натяк", "Намёк", "Hint") + ": ${a.hint}", style = T.body, color = p.textDim, textAlign = TextAlign.Center)
         if (got) {
             Gap(6.dp)
-            Text("Открыто ${RuDate.short(s.unlocked[a.id] ?: 0)}", style = T.caption, color = p.primary)
+            Text(tr("Відкрито", "Открыто", "Unlocked") + " ${Dates.short(s.unlocked[a.id] ?: 0)}", style = T.caption, color = p.primary)
         } else {
             Gap(6.dp)
-            Text("Награда: +${a.tier.coins} ✦", style = T.caption, color = p.gold)
+            Text(tr("Нагорода", "Награда", "Reward") + ": +${a.tier.coins} ✦", style = T.caption, color = p.gold)
         }
         Gap(16.dp)
-        GradientButton("Ок", Modifier.fillMaxWidth(), height = 48.dp) { onDismiss() }
+        GradientButton(tr("Ок", "Ок", "OK"), Modifier.fillMaxWidth(), height = 48.dp) { onDismiss() }
     }
 }
