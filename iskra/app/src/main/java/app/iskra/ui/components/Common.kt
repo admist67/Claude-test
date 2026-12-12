@@ -90,6 +90,7 @@ fun rememberHaptic(): (Boolean) -> Unit {
             view.performHapticFeedback(
                 if (strong) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.KEYBOARD_TAP,
             )
+            Unit
         }
     }
 }

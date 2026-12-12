@@ -241,7 +241,7 @@ private fun BottomBar(tab: Int, badge: Int, modifier: Modifier = Modifier, onSel
                             modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale },
                         )
                         if (i == 1 && badge > 0) {
-                            AnimatedVisibility(visible = true, enter = scaleIn(), modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp)) {
+                            androidx.compose.animation.AnimatedVisibility(visible = true, enter = scaleIn(), modifier = Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-4).dp)) {
                                 Box(
                                     Modifier.size(16.dp).clip(CircleShape).background(p.danger),
                                     contentAlignment = Alignment.Center,
