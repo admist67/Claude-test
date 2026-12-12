@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Іскра</string>
-    <string name="widget_desc">Іскорка, стрік, ціль дня, бос тижня й задачі на сьогодні. Познач виконання просто з робочого столу</string>
+    <string name="widget_desc">Іскорка, стрік, бос тижня й задачі на сьогодні. Познач виконання просто з робочого столу</string>
 </resources>

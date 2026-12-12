@@ -3,14 +3,14 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape android:shape="rectangle">
-            <corners android:radius="3dp" />
+            <corners android:radius="2.5dp" />
             <solid android:color="#26FFFFFF" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
             <shape android:shape="rectangle">
-                <corners android:radius="3dp" />
+                <corners android:radius="2.5dp" />
                 <gradient android:angle="0" android:startColor="#FFFF5E7E" android:endColor="#FFFF9A5C" />
             </shape>
         </clip>

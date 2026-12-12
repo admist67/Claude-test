@@ -21,14 +21,13 @@ import app.iskra.data.Now
 import app.iskra.data.Store
 import app.iskra.data.Stages
 import app.iskra.data.daysWord
-import app.iskra.data.formatMinutes
 import app.iskra.data.formatQty
 import app.iskra.data.tr
 import app.iskra.ui.components.mascotBitmap
 import java.time.LocalDate
 import java.time.ZoneId
 
-/** Home-screen widget: the mascot with the streak, goal of the day, weekly boss and today's tasks, with one-tap check-off. */
+/** Home-screen widget: the mascot with the streak, the weekly boss and today's tasks as tiles, with one-tap check-off. */
 class IskraWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -53,13 +52,23 @@ class IskraWidget : AppWidgetProvider() {
         const val ACTION_TAP = "app.iskra.widget.TAP"
         const val ACTION_REFRESH = "app.iskra.widget.REFRESH"
         const val EXTRA_HABIT = "habit"
-        private const val ROWS = 5
+        private const val PER_ROW = 5
+        private const val TILES = 10
 
-        private val rowIds = intArrayOf(R.id.r0, R.id.r1, R.id.r2, R.id.r3, R.id.r4)
-        private val emojiIds = intArrayOf(R.id.r0_emoji, R.id.r1_emoji, R.id.r2_emoji, R.id.r3_emoji, R.id.r4_emoji)
-        private val nameIds = intArrayOf(R.id.r0_name, R.id.r1_name, R.id.r2_name, R.id.r3_name, R.id.r4_name)
-        private val progIds = intArrayOf(R.id.r0_prog, R.id.r1_prog, R.id.r2_prog, R.id.r3_prog, R.id.r4_prog)
-        private val checkIds = intArrayOf(R.id.r0_check, R.id.r1_check, R.id.r2_check, R.id.r3_check, R.id.r4_check)
+        private val tileRowIds = intArrayOf(R.id.w_row0, R.id.w_row1)
+        private val tileIds = intArrayOf(R.id.c0, R.id.c1, R.id.c2, R.id.c3, R.id.c4, R.id.c5, R.id.c6, R.id.c7, R.id.c8, R.id.c9)
+        private val emojiIds = intArrayOf(
+            R.id.c0_emoji, R.id.c1_emoji, R.id.c2_emoji, R.id.c3_emoji, R.id.c4_emoji,
+            R.id.c5_emoji, R.id.c6_emoji, R.id.c7_emoji, R.id.c8_emoji, R.id.c9_emoji,
+        )
+        private val progIds = intArrayOf(
+            R.id.c0_prog, R.id.c1_prog, R.id.c2_prog, R.id.c3_prog, R.id.c4_prog,
+            R.id.c5_prog, R.id.c6_prog, R.id.c7_prog, R.id.c8_prog, R.id.c9_prog,
+        )
+        private val iconIds = intArrayOf(
+            R.id.c0_icon, R.id.c1_icon, R.id.c2_icon, R.id.c3_icon, R.id.c4_icon,
+            R.id.c5_icon, R.id.c6_icon, R.id.c7_icon, R.id.c8_icon, R.id.c9_icon,
+        )
 
         /** Redraws every placed widget. Safe to call from any thread. */
         fun updateAll(context: Context) {
@@ -111,9 +120,8 @@ class IskraWidget : AppWidgetProvider() {
                 mascot(context, 2, emptyList(), Mood.CALM)?.let { v.setImageViewBitmap(R.id.w_mascot, it) }
                 v.setTextViewText(R.id.w_streak, tr("Іскра", "Искра", "Iskra"))
                 v.setTextViewText(R.id.w_streak_label, tr("Відкрий застосунок, щоб почати", "Открой приложение, чтобы начать", "Open the app to begin"))
-                v.setViewVisibility(R.id.w_goal, View.GONE)
                 v.setViewVisibility(R.id.w_boss, View.GONE)
-                rowIds.forEach { v.setViewVisibility(it, View.GONE) }
+                tileRowIds.forEach { v.setViewVisibility(it, View.GONE) }
                 v.setViewVisibility(R.id.w_more, View.GONE)
                 v.setTextViewText(R.id.w_empty, tr("Створи першу звичку 🌱", "Создай первую привычку 🌱", "Create your first habit 🌱"))
                 v.setViewVisibility(R.id.w_empty, View.VISIBLE)
@@ -123,7 +131,6 @@ class IskraWidget : AppWidgetProvider() {
             val now = Now.current()
             val today = now.day
             val streak = Engine.currentStreak(s, today)
-            val day = Engine.dayView(s, today)
 
             mascot(context, Stages.of(streak).index, s.equipped.accessories, Engine.mood(s, now))
                 ?.let { v.setImageViewBitmap(R.id.w_mascot, it) }
@@ -133,19 +140,6 @@ class IskraWidget : AppWidgetProvider() {
                 R.id.w_streak_label,
                 if (streak > 0) daysWord(streak) + tr(" поспіль", " подряд", " in a row") else tr("запали стрік сьогодні", "зажги стрик сегодня", "light a streak today"),
             )
-            if (day.scheduled > 0) {
-                val met = day.goalMet
-                v.setTextViewText(R.id.w_goal, (if (met) "✓ " else "") + "${minOf(day.done, day.required)}/${day.required}")
-                v.setTextColor(R.id.w_goal, if (met) 0xFF4ADE80.toInt() else 0xE6FFFFFF.toInt())
-                v.setInt(R.id.w_goal, "setBackgroundResource", if (met) R.drawable.widget_pill_done_bg else R.drawable.widget_pill_bg)
-                v.setViewVisibility(R.id.w_goal, View.VISIBLE)
-            } else {
-                v.setTextViewText(R.id.w_goal, if (today in s.manualFreezeDays) "🧊" else "🌴")
-                v.setTextColor(R.id.w_goal, 0xE6FFFFFF.toInt())
-                v.setInt(R.id.w_goal, "setBackgroundResource", R.drawable.widget_pill_bg)
-                v.setViewVisibility(R.id.w_goal, View.VISIBLE)
-            }
-
             val b = s.boss
             if (b != null && b.weekStart == Engine.weekStart(today) && (b.maxHp > 0 || b.defeated)) {
                 val boss = Bosses.of(b.index)
@@ -164,48 +158,48 @@ class IskraWidget : AppWidgetProvider() {
                 v.setViewVisibility(R.id.w_boss, View.GONE)
             }
 
-            // undone tasks first, so the ones still to do are always visible
-            val habits = Engine.scheduled(s, today).sortedBy { Engine.isDone(s, today, it.id) }
-            for (i in 0 until ROWS) {
+            // tiles keep the list order; only when some do not fit, the ones still to do go first
+            val scheduled = Engine.scheduled(s, today)
+            val habits = if (scheduled.size > TILES) scheduled.sortedBy { Engine.isDone(s, today, it.id) } else scheduled
+            tileRowIds.forEachIndexed { r, id -> v.setViewVisibility(id, if (habits.size > r * PER_ROW) View.VISIBLE else View.GONE) }
+            for (i in 0 until TILES) {
                 val h = habits.getOrNull(i)
                 if (h == null) {
-                    v.setViewVisibility(rowIds[i], View.GONE)
+                    // keep the empty slot's width so the tiles stay square-ish and aligned
+                    v.setViewVisibility(tileIds[i], View.INVISIBLE)
                     continue
                 }
                 val e = Engine.entry(s, today, h.id)
                 val done = e?.done == true
                 val progress = e?.progress ?: 0.0
-                v.setViewVisibility(rowIds[i], View.VISIBLE)
+                v.setViewVisibility(tileIds[i], View.VISIBLE)
                 v.setTextViewText(emojiIds[i], h.emoji)
-                v.setTextViewText(nameIds[i], h.name)
-                v.setTextColor(nameIds[i], if (done) 0x99FFFFFF.toInt() else 0xFFFFFFFF.toInt())
-                val color = Content.habitColors[h.colorIndex.mod(Content.habitColors.size)].toInt()
-                val sub = when (h.type) {
-                    HabitType.CHECK -> ""
-                    HabitType.COUNT -> "${formatQty(progress)} / ${formatQty(h.goal)} ${h.unit}".trim()
-                    HabitType.TIMER -> "${progress.toInt()} / ${formatMinutes(h.goalMinutes)}"
+                v.setContentDescription(tileIds[i], h.name)
+                v.setInt(tileIds[i], "setBackgroundResource", if (done) R.drawable.widget_tile_done_bg else R.drawable.widget_tile_bg)
+                val text = when {
+                    done -> ""
+                    h.type == HabitType.COUNT -> "${formatQty(progress)} / ${formatQty(h.goal)}"
+                    h.type == HabitType.TIMER -> "${progress.toInt()} / ${h.goalMinutes}"
+                    else -> ""
                 }
-                v.setTextViewText(progIds[i], sub)
-                v.setViewVisibility(progIds[i], if (sub.isEmpty()) View.GONE else View.VISIBLE)
-                v.setTextColor(progIds[i], if (done) 0x80FFFFFF.toInt() else color)
-                v.setImageViewResource(
-                    checkIds[i],
-                    when {
-                        done -> R.drawable.widget_check_on
-                        h.type == HabitType.TIMER -> R.drawable.widget_play
-                        h.type == HabitType.COUNT -> R.drawable.widget_plus
-                        else -> R.drawable.widget_check_off
-                    },
-                )
-                v.setInt(rowIds[i], "setBackgroundResource", if (done) R.drawable.widget_row_done_bg else R.drawable.widget_row_bg)
+                if (text.isEmpty()) {
+                    v.setViewVisibility(progIds[i], View.GONE)
+                    v.setImageViewResource(iconIds[i], if (done) R.drawable.widget_check_on else R.drawable.widget_check_off)
+                    v.setViewVisibility(iconIds[i], View.VISIBLE)
+                } else {
+                    v.setTextViewText(progIds[i], text)
+                    v.setTextColor(progIds[i], Content.habitColors[h.colorIndex.mod(Content.habitColors.size)].toInt())
+                    v.setViewVisibility(progIds[i], View.VISIBLE)
+                    v.setViewVisibility(iconIds[i], View.GONE)
+                }
                 val action = when {
                     h.type == HabitType.TIMER -> openApp(context, 200 + i, h.id)
                     h.type == HabitType.COUNT && done -> openApp(context, 200 + i)
                     else -> tap(context, 100 + i, h.id)
                 }
-                v.setOnClickPendingIntent(rowIds[i], action)
+                v.setOnClickPendingIntent(tileIds[i], action)
             }
-            val extra = habits.size - ROWS
+            val extra = habits.size - TILES
             if (extra > 0) {
                 v.setTextViewText(R.id.w_more, tr("і ще $extra", "и ещё $extra", "and $extra more"))
                 v.setViewVisibility(R.id.w_more, View.VISIBLE)
