@@ -1,0 +1,63 @@
+# Builds the "Iskra" Android app (iskra/) and publishes the APK as a GitHub release.
+name: Iskra APK
+
+on:
+  push:
+    paths:
+      - 'iskra/**'
+      - '.github/workflows/iskra-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iskra-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: iskra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test and build APK
+        env:
+          ISKRA_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease 2>&1 | tee build.log
+
+      - name: Report build errors as annotations
+        if: failure()
+        run: |
+          # Kotlin/Gradle errors, grouped so that they fit into the annotation limit.
+          grep -E '^e: |error:|What went wrong|FAILED|Exception' build.log | grep -v '^w: ' | head -120 > errors.txt || true
+          [ -s errors.txt ] || tail -60 build.log > errors.txt
+          split -l 12 errors.txt chunk_
+          for f in chunk_*; do
+            msg=$(sed -e 's/%/%25/g' -e 's#file:///home/runner/work/[^/]*/[^/]*/iskra/##' "$f" | awk '{printf "%s%%0A", $0}')
+            echo "::error title=build::${msg}"
+          done
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/iskra-build-$N.apk"
+          gh release create "iskra-build-$N" "$RUNNER_TEMP/iskra-build-$N.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Искра · сборка $N" \
+            --notes "APK приложения «Искра». Ветка ${GITHUB_REF_NAME}, коммит ${GITHUB_SHA::7}. Установка: скачать файл на телефон и открыть."

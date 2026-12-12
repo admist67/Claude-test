@@ -1,0 +1,349 @@
+package app.iskra.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private class FlameColors(val top: Color, val mid: Color, val bottom: Color, val core: Color, val glow: Color)
+
+private fun flameColors(stage: Int): FlameColors = when (stage) {
+    0 -> FlameColors(Color(0xFF8E7F78), Color(0xFF6E5E58), Color(0xFF4A3D39), Color(0xFFFF8A4C), Color(0x33FF8A4C))
+    1 -> FlameColors(Color(0xFFFFE07A), Color(0xFFFFA53D), Color(0xFFFF6A3D), Color(0xFFFFF3C4), Color(0x66FFA53D))
+    2 -> FlameColors(Color(0xFFFFD25E), Color(0xFFFF8A2B), Color(0xFFFF4D3D), Color(0xFFFFE8A8), Color(0x77FF8A2B))
+    3 -> FlameColors(Color(0xFFFFC44D), Color(0xFFFF6B2B), Color(0xFFE8364F), Color(0xFFFFE08A), Color(0x88FF6B2B))
+    4 -> FlameColors(Color(0xFFC8F6FF), Color(0xFF4FB8FF), Color(0xFF3D5BFF), Color(0xFFEAFBFF), Color(0x884FB8FF))
+    else -> FlameColors(Color(0xFFFFD6FF), Color(0xFFB86BFF), Color(0xFF5B3DFF), Color(0xFFFFF0FF), Color(0x99B86BFF))
+}
+
+private fun stageScale(stage: Int): Float = when (stage) {
+    0 -> 0.80f
+    1 -> 0.84f
+    2 -> 0.90f
+    3 -> 0.96f
+    else -> 1f
+}
+
+/**
+ * Iskorka, the flame mascot. Grows and changes colour with the streak stage and wears accessories.
+ * Drawn entirely on a canvas so it stays crisp at any size.
+ */
+@Composable
+fun Mascot(
+    stage: Int,
+    accessories: List<String>,
+    modifier: Modifier = Modifier,
+    animate: Boolean = true,
+    onTap: (() -> Unit)? = null,
+) {
+    val inf = rememberInfiniteTransition(label = "mascot")
+    val t by inf.animateFloat(
+        0f, (2 * PI).toFloat(),
+        infiniteRepeatable(tween(if (stage == 0) 4200 else 2200, easing = LinearEasing)),
+        label = "t",
+    )
+    val blinkT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "blink")
+    val blink = when {
+        blinkT < 0.92f -> 1f
+        blinkT < 0.95f -> 1f - (blinkT - 0.92f) / 0.03f * 0.9f
+        blinkT < 0.98f -> 0.1f + (blinkT - 0.95f) / 0.03f * 0.9f
+        else -> 1f
+    }
+    val bob by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "bob")
+    val squash = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val phase = if (animate) t else 0f
+
+    Canvas(
+        modifier
+            .graphicsLayer {
+                scaleX = 2f - squash.value
+                scaleY = squash.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.95f)
+            }
+            .then(
+                if (onTap != null) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures {
+                            onTap()
+                            scope.launch {
+                                squash.snapTo(0.82f)
+                                squash.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessMedium))
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        val u = size.minDimension
+        val ox = (size.width - u) / 2
+        val oy = (size.height - u) / 2
+        val sc = stageScale(stage)
+        val c = flameColors(stage)
+        val lift = if (animate) bob * u * 0.015f else 0f
+
+        // glow
+        drawCircle(
+            Brush.radialGradient(listOf(c.glow, Color.Transparent), center = Offset(ox + u * 0.5f, oy + u * 0.62f), radius = u * 0.5f),
+            radius = u * 0.5f,
+            center = Offset(ox + u * 0.5f, oy + u * 0.62f),
+        )
+
+        scale(sc, pivot = Offset(ox + u * 0.5f, oy + u * 0.95f)) {
+            val p = P(ox, oy - lift, u)
+            if (stage >= 5) drawSparkles(p, phase)
+            if ("halo" in accessories) drawHalo(p, phase)
+            drawBody(p, c, phase, stage)
+            drawFace(p, stage, blink, accessories)
+            accessories.forEach { drawAccessory(p, it, phase) }
+        }
+    }
+}
+
+/** Maps unit coordinates (0..1) of the mascot box to canvas pixels. */
+private class P(val ox: Float, val oy: Float, val u: Float) {
+    fun o(x: Float, y: Float) = Offset(ox + x * u, oy + y * u)
+    fun x(v: Float) = ox + v * u
+    fun y(v: Float) = oy + v * u
+    fun d(v: Float) = v * u
+    fun sz(w: Float, h: Float) = Size(w * u, h * u)
+}
+
+private fun flamePath(p: P, phase: Float, inset: Float = 0f, scaleY: Float = 1f, top: Float = 0.12f): Path {
+    val sway = sin(phase) * 0.035f
+    val tipY = top + sin(phase * 2) * 0.015f + inset * 0.9f
+    val w1 = sin(phase + 1.3f) * 0.012f
+    val w2 = cos(phase + 0.6f) * 0.012f
+    fun yy(v: Float) = 0.92f - (0.92f - v) * scaleY
+    return Path().apply {
+        moveTo(p.x(0.5f), p.y(0.92f - inset * 0.2f))
+        cubicTo(p.x(0.80f - inset + w1), p.y(yy(0.92f)), p.x(0.85f - inset + w1), p.y(yy(0.64f)), p.x(0.75f - inset), p.y(yy(0.50f)))
+        cubicTo(p.x(0.68f - inset * 0.5f + w2), p.y(yy(0.38f)), p.x(0.60f + sway), p.y(yy(0.30f)), p.x(0.5f + sway * 1.6f), p.y(yy(tipY)))
+        cubicTo(p.x(0.42f + sway), p.y(yy(0.28f)), p.x(0.30f + inset * 0.5f - w2), p.y(yy(0.36f)), p.x(0.25f + inset), p.y(yy(0.50f)))
+        cubicTo(p.x(0.15f + inset - w1), p.y(yy(0.64f)), p.x(0.20f + inset - w1), p.y(yy(0.92f)), p.x(0.5f), p.y(0.92f - inset * 0.2f))
+        close()
+    }
+}
+
+private fun DrawScope.drawBody(p: P, c: FlameColors, phase: Float, stage: Int) {
+    val outer = flamePath(p, phase)
+    drawPath(outer, Brush.verticalGradient(listOf(c.top, c.mid, c.bottom), startY = p.y(0.1f), endY = p.y(0.92f)))
+    val inner = flamePath(p, phase + 0.8f, inset = 0.13f, scaleY = 0.62f, top = 0.2f)
+    drawPath(inner, Brush.verticalGradient(listOf(c.core.copy(alpha = if (stage == 0) 0.45f else 0.9f), c.core.copy(alpha = 0.0f)), startY = p.y(0.4f), endY = p.y(0.95f)))
+    // soft highlight
+    drawOval(Color.White.copy(alpha = 0.18f), topLeft = p.o(0.31f, 0.52f), size = p.sz(0.08f, 0.14f))
+}
+
+private fun DrawScope.drawFace(p: P, stage: Int, blink: Float, acc: List<String>) {
+    val eyeColor = Color(0xFF2A1A12)
+    if ("blush" in acc) {
+        drawOval(Color(0xFFFF6FA0).copy(alpha = 0.55f), topLeft = p.o(0.31f, 0.68f), size = p.sz(0.09f, 0.05f))
+        drawOval(Color(0xFFFF6FA0).copy(alpha = 0.55f), topLeft = p.o(0.60f, 0.68f), size = p.sz(0.09f, 0.05f))
+    }
+    if ("mask" in acc) {
+        val mask = Path().apply {
+            moveTo(p.x(0.24f), p.y(0.60f))
+            quadraticTo(p.x(0.5f), p.y(0.54f), p.x(0.76f), p.y(0.60f))
+            lineTo(p.x(0.74f), p.y(0.68f))
+            quadraticTo(p.x(0.5f), p.y(0.64f), p.x(0.26f), p.y(0.68f))
+            close()
+        }
+        drawPath(mask, Color(0xFFE53950))
+    }
+    if (stage == 0) {
+        // sleepy closed eyes
+        val st = Stroke(p.d(0.018f), cap = StrokeCap.Round)
+        drawArc(eyeColor, 20f, 140f, false, topLeft = p.o(0.36f, 0.58f), size = p.sz(0.09f, 0.06f), style = st)
+        drawArc(eyeColor, 20f, 140f, false, topLeft = p.o(0.55f, 0.58f), size = p.sz(0.09f, 0.06f), style = st)
+    } else {
+        val eh = 0.085f * blink
+        val ew = 0.06f
+        listOf(0.41f, 0.59f).forEach { cx ->
+            drawOval(eyeColor, topLeft = p.o(cx - ew / 2, 0.625f - eh / 2), size = p.sz(ew, eh))
+            if (blink > 0.5f) drawCircle(Color.White, radius = p.d(0.013f), center = p.o(cx + 0.01f, 0.61f))
+        }
+    }
+    // mouth
+    drawArc(
+        eyeColor, 20f, 140f, false,
+        topLeft = p.o(0.455f, 0.67f), size = p.sz(0.09f, if (stage == 0) 0.03f else 0.055f),
+        style = Stroke(p.d(0.016f), cap = StrokeCap.Round),
+    )
+    if ("glasses" in acc) {
+        val st = Stroke(p.d(0.014f))
+        val frame = Color(0xFF1E1E28)
+        drawCircle(frame, radius = p.d(0.065f), center = p.o(0.41f, 0.625f), style = st)
+        drawCircle(frame, radius = p.d(0.065f), center = p.o(0.59f, 0.625f), style = st)
+        drawLine(frame, p.o(0.475f, 0.62f), p.o(0.525f, 0.62f), strokeWidth = p.d(0.014f))
+        drawCircle(Color.White.copy(alpha = 0.18f), radius = p.d(0.058f), center = p.o(0.41f, 0.625f))
+        drawCircle(Color.White.copy(alpha = 0.18f), radius = p.d(0.058f), center = p.o(0.59f, 0.625f))
+    }
+    if ("shades" in acc) {
+        val dark = Color(0xFF111118)
+        drawRoundRect(dark, topLeft = p.o(0.33f, 0.585f), size = p.sz(0.15f, 0.08f), cornerRadius = CornerRadius(p.d(0.03f)))
+        drawRoundRect(dark, topLeft = p.o(0.52f, 0.585f), size = p.sz(0.15f, 0.08f), cornerRadius = CornerRadius(p.d(0.03f)))
+        drawLine(dark, p.o(0.47f, 0.60f), p.o(0.53f, 0.60f), strokeWidth = p.d(0.016f))
+        drawLine(Color.White.copy(alpha = 0.5f), p.o(0.35f, 0.60f), p.o(0.39f, 0.60f), strokeWidth = p.d(0.01f), cap = StrokeCap.Round)
+        drawLine(Color.White.copy(alpha = 0.5f), p.o(0.54f, 0.60f), p.o(0.58f, 0.60f), strokeWidth = p.d(0.01f), cap = StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.drawHalo(p: P, phase: Float) {
+    val y = 0.035f + sin(phase) * 0.012f
+    drawOval(Color(0x55FFE27A), topLeft = p.o(0.32f, y - 0.02f), size = p.sz(0.36f, 0.11f))
+    drawOval(Color(0xFFFFD84D), topLeft = p.o(0.35f, y), size = p.sz(0.30f, 0.07f), style = Stroke(p.d(0.022f)))
+}
+
+private fun DrawScope.drawSparkles(p: P, phase: Float) {
+    for (i in 0 until 6) {
+        val a = phase + i * (PI.toFloat() / 3f)
+        val r = 0.42f
+        val cx = 0.5f + cos(a) * r
+        val cy = 0.55f + sin(a) * r * 0.8f
+        val s = 0.012f + 0.008f * ((sin(phase * 3 + i) + 1f) / 2f)
+        drawCircle(Color.White.copy(alpha = 0.8f), radius = p.d(s), center = p.o(cx, cy))
+    }
+}
+
+private fun DrawScope.drawAccessory(p: P, id: String, phase: Float) {
+    when (id) {
+        "cap" -> {
+            val red = Color(0xFFE5484D)
+            drawArc(red, 180f, 180f, true, topLeft = p.o(0.30f, 0.33f), size = p.sz(0.40f, 0.26f))
+            drawRoundRect(Color(0xFFC23439), topLeft = p.o(0.46f, 0.445f), size = p.sz(0.38f, 0.05f), cornerRadius = CornerRadius(p.d(0.025f)))
+            drawCircle(Color(0xFFFFFFFF), radius = p.d(0.018f), center = p.o(0.5f, 0.335f))
+        }
+        "beanie" -> {
+            val teal = Color(0xFF2BB5A3)
+            drawArc(teal, 180f, 180f, true, topLeft = p.o(0.29f, 0.26f), size = p.sz(0.42f, 0.42f))
+            drawRoundRect(Color(0xFF6FE0D0), topLeft = p.o(0.27f, 0.43f), size = p.sz(0.46f, 0.07f), cornerRadius = CornerRadius(p.d(0.03f)))
+            for (i in 0..3) drawLine(Color(0xFF239A8B), p.o(0.36f + i * 0.09f, 0.32f), p.o(0.36f + i * 0.09f, 0.43f), strokeWidth = p.d(0.012f))
+            drawCircle(Color.White, radius = p.d(0.045f), center = p.o(0.5f, 0.255f))
+        }
+        "headphones" -> {
+            val band = Color(0xFF2B2B36)
+            drawArc(band, 190f, 160f, false, topLeft = p.o(0.24f, 0.33f), size = p.sz(0.52f, 0.50f), style = Stroke(p.d(0.035f), cap = StrokeCap.Round))
+            drawRoundRect(band, topLeft = p.o(0.19f, 0.52f), size = p.sz(0.09f, 0.15f), cornerRadius = CornerRadius(p.d(0.04f)))
+            drawRoundRect(band, topLeft = p.o(0.72f, 0.52f), size = p.sz(0.09f, 0.15f), cornerRadius = CornerRadius(p.d(0.04f)))
+            drawRoundRect(Color(0xFFFF5CA8), topLeft = p.o(0.205f, 0.545f), size = p.sz(0.06f, 0.10f), cornerRadius = CornerRadius(p.d(0.03f)))
+            drawRoundRect(Color(0xFFFF5CA8), topLeft = p.o(0.735f, 0.545f), size = p.sz(0.06f, 0.10f), cornerRadius = CornerRadius(p.d(0.03f)))
+        }
+        "tophat" -> {
+            val black = Color(0xFF1B1B22)
+            drawOval(black, topLeft = p.o(0.28f, 0.40f), size = p.sz(0.44f, 0.08f))
+            drawRect(black, topLeft = p.o(0.36f, 0.16f), size = p.sz(0.28f, 0.28f))
+            drawOval(Color(0xFF2A2A33), topLeft = p.o(0.36f, 0.14f), size = p.sz(0.28f, 0.05f))
+            drawRect(Color(0xFFE5484D), topLeft = p.o(0.36f, 0.37f), size = p.sz(0.28f, 0.045f))
+        }
+        "horns" -> {
+            val red = Color(0xFFD7263D)
+            listOf(-1f, 1f).forEach { s ->
+                val bx = 0.5f + s * 0.13f
+                val path = Path().apply {
+                    moveTo(p.x(bx - 0.05f), p.y(0.42f))
+                    quadraticTo(p.x(bx + s * 0.02f), p.y(0.36f), p.x(bx + s * 0.08f), p.y(0.25f))
+                    quadraticTo(p.x(bx + s * 0.05f), p.y(0.37f), p.x(bx + 0.05f), p.y(0.44f))
+                    close()
+                }
+                drawPath(path, red)
+            }
+        }
+        "crown" -> {
+            val gold = Brush.verticalGradient(listOf(Color(0xFFFFE27A), Color(0xFFE9A622)), startY = p.y(0.26f), endY = p.y(0.44f))
+            val path = Path().apply {
+                moveTo(p.x(0.33f), p.y(0.44f))
+                lineTo(p.x(0.31f), p.y(0.29f))
+                lineTo(p.x(0.41f), p.y(0.36f))
+                lineTo(p.x(0.5f), p.y(0.25f))
+                lineTo(p.x(0.59f), p.y(0.36f))
+                lineTo(p.x(0.69f), p.y(0.29f))
+                lineTo(p.x(0.67f), p.y(0.44f))
+                close()
+            }
+            drawPath(path, gold)
+            drawCircle(Color(0xFFE5484D), radius = p.d(0.02f), center = p.o(0.5f, 0.39f))
+            drawCircle(Color(0xFF4FB8FF), radius = p.d(0.015f), center = p.o(0.40f, 0.405f))
+            drawCircle(Color(0xFF2ED47A), radius = p.d(0.015f), center = p.o(0.60f, 0.405f))
+        }
+        "laurel" -> {
+            val green = Color(0xFF3FAE5A)
+            for (side in listOf(-1f, 1f)) {
+                for (i in 0 until 5) {
+                    val a = (200f + i * 22f) * (PI.toFloat() / 180f)
+                    val cx = 0.5f + side * cos(a) * -0.24f
+                    val cy = 0.50f + sin(a) * 0.16f
+                    rotate(side * (i * 22f - 30f), pivot = p.o(cx, cy)) {
+                        drawOval(green, topLeft = p.o(cx - 0.035f, cy - 0.018f), size = p.sz(0.07f, 0.036f))
+                    }
+                }
+            }
+        }
+        "wizard" -> {
+            val purple = Color(0xFF5B3DC8)
+            val tip = 0.06f + sin(phase) * 0.01f
+            val path = Path().apply {
+                moveTo(p.x(0.31f), p.y(0.45f))
+                quadraticTo(p.x(0.45f), p.y(0.25f), p.x(0.60f), p.y(tip))
+                quadraticTo(p.x(0.58f), p.y(0.28f), p.x(0.69f), p.y(0.45f))
+                close()
+            }
+            drawPath(path, purple)
+            drawOval(Color(0xFF4A2FB0), topLeft = p.o(0.25f, 0.42f), size = p.sz(0.50f, 0.07f))
+            drawCircle(Color(0xFFFFD84D), radius = p.d(0.016f), center = p.o(0.49f, 0.33f))
+            drawCircle(Color(0xFFFFD84D), radius = p.d(0.011f), center = p.o(0.56f, 0.22f))
+        }
+        "bowtie" -> {
+            val c = Color(0xFFE5484D)
+            val l = Path().apply { moveTo(p.x(0.5f), p.y(0.83f)); lineTo(p.x(0.40f), p.y(0.78f)); lineTo(p.x(0.40f), p.y(0.88f)); close() }
+            val r = Path().apply { moveTo(p.x(0.5f), p.y(0.83f)); lineTo(p.x(0.60f), p.y(0.78f)); lineTo(p.x(0.60f), p.y(0.88f)); close() }
+            drawPath(l, c)
+            drawPath(r, c)
+            drawCircle(Color(0xFFB8323A), radius = p.d(0.022f), center = p.o(0.5f, 0.83f))
+        }
+        "scarf" -> {
+            val c1 = Color(0xFF3D8BFF)
+            val c2 = Color(0xFFEAF2FF)
+            drawRoundRect(c1, topLeft = p.o(0.25f, 0.78f), size = p.sz(0.50f, 0.075f), cornerRadius = CornerRadius(p.d(0.035f)))
+            drawRoundRect(c1, topLeft = p.o(0.56f, 0.82f), size = p.sz(0.08f, 0.15f), cornerRadius = CornerRadius(p.d(0.03f)))
+            for (i in 0..3) drawRect(c2, topLeft = p.o(0.30f + i * 0.12f, 0.78f), size = p.sz(0.03f, 0.075f))
+            drawRect(c2, topLeft = p.o(0.56f, 0.90f), size = p.sz(0.08f, 0.02f))
+        }
+        "medal" -> {
+            drawLine(Color(0xFF3D6BFF), p.o(0.42f, 0.76f), p.o(0.5f, 0.86f), strokeWidth = p.d(0.03f))
+            drawLine(Color(0xFFE5484D), p.o(0.58f, 0.76f), p.o(0.5f, 0.86f), strokeWidth = p.d(0.03f))
+            drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE27A), Color(0xFFE9A622)), center = p.o(0.49f, 0.88f), radius = p.d(0.06f)), radius = p.d(0.052f), center = p.o(0.5f, 0.885f))
+            drawCircle(Color(0xFFB8860B), radius = p.d(0.052f), center = p.o(0.5f, 0.885f), style = Stroke(p.d(0.008f)))
+        }
+    }
+}

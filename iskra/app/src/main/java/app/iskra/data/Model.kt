@@ -1,0 +1,186 @@
+package app.iskra.data
+
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+@Serializable
+enum class HabitType { CHECK, TIMER, COUNT }
+
+@Serializable
+enum class Category(val title: String, val emoji: String) {
+    SPORT("Спорт", "🏃"),
+    STUDY("Учёба", "🎓"),
+    HEALTH("Здоровье", "🌿"),
+    MIND("Разум", "🧠"),
+    CREATIVE("Творчество", "🎨"),
+    WORK("Работа", "💼"),
+    OTHER("Другое", "✨"),
+}
+
+@Serializable
+enum class StreakRule(val title: String, val hint: String) {
+    ALL("Все задачи", "Стрик растёт, только если выполнены все задачи дня"),
+    HALF("Половина задач", "Достаточно выполнить хотя бы половину задач дня"),
+    ONE("Хотя бы одна", "Достаточно одной выполненной задачи в день"),
+}
+
+@Serializable
+enum class ThemeMode(val title: String) { SYSTEM("Как в системе"), DARK("Тёмная"), LIGHT("Светлая") }
+
+@Serializable
+enum class DayStatus { SUCCESS, FROZEN, REST, FAIL }
+
+/** A habit or task the user tracks. [days] is a bitmask: bit 0 = Monday … bit 6 = Sunday. */
+@Serializable
+data class Habit(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val colorIndex: Int = 0,
+    val type: HabitType = HabitType.CHECK,
+    val target: Int = 1,
+    val unit: String = "",
+    val days: Int = ALL_DAYS,
+    val reminderMinute: Int? = null,
+    val category: Category = Category.OTHER,
+    val createdDay: Long = 0,
+    val archived: Boolean = false,
+) {
+    /** Progress needed to complete the habit for a day. */
+    val goal: Int get() = if (type == HabitType.CHECK) 1 else target.coerceAtLeast(1)
+
+    companion object {
+        const val ALL_DAYS = 0b1111111
+        const val WEEKDAYS = 0b0011111
+        const val WEEKEND = 0b1100000
+    }
+}
+
+/** Progress of one habit on one day. Rewards are remembered so that an undo takes back exactly them. */
+@Serializable
+data class Entry(
+    val progress: Int = 0,
+    val done: Boolean = false,
+    val doneAt: Int = -1,
+    val minutes: Int = 0,
+    val coins: Int = 0,
+    val xp: Int = 0,
+)
+
+/** The settled outcome of a past day. Recorded once the day is over and never recomputed. */
+@Serializable
+data class DayRecord(
+    val status: DayStatus,
+    val scheduled: Int = 0,
+    val done: Int = 0,
+    val perfect: Boolean = false,
+)
+
+@Serializable
+data class FocusSession(val day: Long, val habitId: String, val minutes: Int, val startMinute: Int)
+
+@Serializable
+data class ActiveTimer(
+    val habitId: String,
+    val startedAt: Long = 0,
+    val accumulatedMs: Long = 0,
+    val running: Boolean = false,
+    val startMinute: Int = 0,
+) {
+    fun elapsedMs(nowMs: Long): Long = accumulatedMs + if (running) (nowMs - startedAt).coerceAtLeast(0) else 0
+}
+
+@Serializable
+data class Settings(
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val streakRule: StreakRule = StreakRule.ALL,
+    val eveningReminder: Boolean = true,
+    val eveningMinute: Int = 20 * 60 + 30,
+    val haptics: Boolean = true,
+    val habitReminders: Boolean = true,
+)
+
+@Serializable
+data class Equipped(
+    val head: String? = null,
+    val face: String? = null,
+    val neck: String? = null,
+    val theme: String = "violet",
+    val background: String = "bg_default",
+) {
+    val accessories: List<String> get() = listOfNotNull(head, face, neck)
+}
+
+@Serializable
+data class AppState(
+    val version: Int = 1,
+    val onboarded: Boolean = false,
+    val name: String = "",
+    val installDay: Long = 0,
+    val habits: List<Habit> = emptyList(),
+    val habitsCreated: Int = 0,
+    val logs: Map<Long, Map<String, Entry>> = emptyMap(),
+    val records: Map<Long, DayRecord> = emptyMap(),
+    val sessions: List<FocusSession> = emptyList(),
+    val timer: ActiveTimer? = null,
+    val coins: Int = 0,
+    val totalEarned: Int = 0,
+    val xp: Int = 0,
+    val freezes: Int = 0,
+    val manualFreezeDays: Set<Long> = emptySet(),
+    val processedUpTo: Long = -1,
+    val bestStreak: Int = 0,
+    val lostStreak: Int = 0,
+    val lostStreakDay: Long = -1,
+    val maxLostStreak: Int = 0,
+    val maxLostPrev: Int = 0,
+    val levelRewarded: Int = 1,
+    val lastDoneDay: Long = -1,
+    val perfectBonusDays: Set<Long> = emptySet(),
+    val celebratedDays: Set<Long> = emptySet(),
+    val unlocked: Map<String, Long> = emptyMap(),
+    val seenAchievements: Set<String> = emptySet(),
+    val challengeDay: Long = -1,
+    val challengeKinds: List<String> = emptyList(),
+    val claimedChallenges: Set<Int> = emptySet(),
+    val challengesCompleted: Int = 0,
+    val owned: Set<String> = setOf("violet", "bg_default"),
+    val equipped: Equipped = Equipped(),
+    val purchases: Int = 0,
+    val boostDay: Long = -1,
+    val mascotTaps: Int = 0,
+    val settings: Settings = Settings(),
+)
+
+/** The moment an action happens: local day and minute of the day. */
+data class Now(val day: Long, val minute: Int) {
+    val date: LocalDate get() = LocalDate.ofEpochDay(day)
+
+    companion object {
+        fun current(): Now {
+            val t = LocalDateTime.now()
+            return Now(t.toLocalDate().toEpochDay(), t.hour * 60 + t.minute)
+        }
+    }
+}
+
+/** Something the UI should show once: a banner, a celebration, a dialog. */
+sealed class UiEvent {
+    val id: Long = nextId++
+
+    data class AchievementUnlocked(val achievementId: String) : UiEvent()
+    data class LevelUp(val level: Int, val coins: Int) : UiEvent()
+    data class DayComplete(val streak: Int) : UiEvent()
+    data class PerfectDay(val coins: Int) : UiEvent()
+    data class FreezesUsed(val count: Int, val streak: Int, val left: Int) : UiEvent()
+    data class StreakLost(val streak: Int, val canRestore: Boolean, val cost: Int) : UiEvent()
+    data class ItemUnlocked(val itemId: String) : UiEvent()
+    data class ChestOpened(val emoji: String, val title: String, val jackpot: Boolean) : UiEvent()
+    data class Toast(val text: String, val emoji: String = "✨") : UiEvent()
+    data class Confetti(val strong: Boolean = false) : UiEvent()
+
+    companion object {
+        private var nextId = 1L
+    }
+}
