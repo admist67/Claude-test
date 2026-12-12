@@ -28,13 +28,24 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import app.iskra.data.Mood
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private class FlameColors(val top: Color, val mid: Color, val bottom: Color, val core: Color, val glow: Color)
+private class FlameColors(val top: Color, val mid: Color, val bottom: Color, val core: Color, val glow: Color) {
+    /** Washes the colours out towards grey: a worried or sad flame burns duller. */
+    fun dull(f: Float): FlameColors = if (f <= 0f) this else FlameColors(top.dull(f), mid.dull(f), bottom.dull(f), core.dull(f), glow.dull(f))
+    fun brighter(): FlameColors = FlameColors(top, mid, bottom, core, glow.copy(alpha = (glow.alpha * 1.7f).coerceAtMost(1f)))
+}
+
+private fun Color.dull(f: Float): Color {
+    val l = 0.299f * red + 0.587f * green + 0.114f * blue
+    return lerp(this, Color(l, l, l, alpha), f)
+}
 
 private fun flameColors(stage: Int): FlameColors = when (stage) {
     0 -> FlameColors(Color(0xFF8E7F78), Color(0xFF6E5E58), Color(0xFF4A3D39), Color(0xFFFF8A4C), Color(0x33FF8A4C))
@@ -63,12 +74,19 @@ fun Mascot(
     accessories: List<String>,
     modifier: Modifier = Modifier,
     animate: Boolean = true,
+    mood: Mood = Mood.CALM,
     onTap: (() -> Unit)? = null,
 ) {
     val inf = rememberInfiniteTransition(label = "mascot")
+    val period = when {
+        stage == 0 || mood == Mood.SLEEPY -> 4200
+        mood == Mood.SAD -> 3600
+        mood == Mood.HAPPY -> 1700
+        else -> 2200
+    }
     val t by inf.animateFloat(
         0f, (2 * PI).toFloat(),
-        infiniteRepeatable(tween(if (stage == 0) 4200 else 2200, easing = LinearEasing)),
+        infiniteRepeatable(tween(period, easing = LinearEasing)),
         label = "t",
     )
     val blinkT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing)), label = "blink")
@@ -110,8 +128,15 @@ fun Mascot(
         val ox = (size.width - u) / 2
         val oy = (size.height - u) / 2
         val sc = stageScale(stage)
-        val c = flameColors(stage)
-        val lift = if (animate) bob * u * 0.015f else 0f
+        val base = flameColors(stage)
+        val c = when (mood) {
+            Mood.HAPPY -> base.brighter()
+            Mood.WORRIED -> base.dull(0.22f)
+            Mood.SAD -> base.dull(0.45f)
+            else -> base
+        }
+        val droop = if (mood == Mood.SAD) 0.9f else 1f
+        val lift = if (animate) bob * u * (if (mood == Mood.HAPPY) 0.03f else 0.015f) else 0f
 
         // glow
         drawCircle(
@@ -124,9 +149,10 @@ fun Mascot(
             val p = P(ox, oy - lift, u)
             if (stage >= 5) drawSparkles(p, phase)
             if ("halo" in accessories) drawHalo(p, phase)
-            drawBody(p, c, phase, stage)
-            drawFace(p, stage, blink, accessories)
+            drawBody(p, c, phase, stage, droop)
+            drawFace(p, stage, blink, accessories, mood, phase)
             accessories.forEach { drawAccessory(p, it, phase) }
+            if (mood == Mood.SLEEPY) drawSnore(p, phase)
         }
     }
 }
@@ -156,8 +182,8 @@ private fun flamePath(p: P, phase: Float, inset: Float = 0f, scaleY: Float = 1f,
     }
 }
 
-private fun DrawScope.drawBody(p: P, c: FlameColors, phase: Float, stage: Int) {
-    val outer = flamePath(p, phase)
+private fun DrawScope.drawBody(p: P, c: FlameColors, phase: Float, stage: Int, droop: Float) {
+    val outer = flamePath(p, phase, scaleY = droop)
     drawPath(outer, Brush.verticalGradient(listOf(c.top, c.mid, c.bottom), startY = p.y(0.1f), endY = p.y(0.92f)))
     val inner = flamePath(p, phase + 0.8f, inset = 0.13f, scaleY = 0.62f, top = 0.2f)
     drawPath(inner, Brush.verticalGradient(listOf(c.core.copy(alpha = if (stage == 0) 0.45f else 0.9f), c.core.copy(alpha = 0.0f)), startY = p.y(0.4f), endY = p.y(0.95f)))
@@ -165,7 +191,7 @@ private fun DrawScope.drawBody(p: P, c: FlameColors, phase: Float, stage: Int) {
     drawOval(Color.White.copy(alpha = 0.18f), topLeft = p.o(0.31f, 0.52f), size = p.sz(0.08f, 0.14f))
 }
 
-private fun DrawScope.drawFace(p: P, stage: Int, blink: Float, acc: List<String>) {
+private fun DrawScope.drawFace(p: P, stage: Int, blink: Float, acc: List<String>, mood: Mood, phase: Float) {
     val eyeColor = Color(0xFF2A1A12)
     if ("blush" in acc) {
         drawOval(Color(0xFFFF6FA0).copy(alpha = 0.55f), topLeft = p.o(0.31f, 0.68f), size = p.sz(0.09f, 0.05f))
@@ -181,25 +207,70 @@ private fun DrawScope.drawFace(p: P, stage: Int, blink: Float, acc: List<String>
         }
         drawPath(mask, Color(0xFFE53950))
     }
-    if (stage == 0) {
-        // sleepy closed eyes
-        val st = Stroke(p.d(0.018f), cap = StrokeCap.Round)
-        drawArc(eyeColor, 20f, 140f, false, topLeft = p.o(0.36f, 0.58f), size = p.sz(0.09f, 0.06f), style = st)
-        drawArc(eyeColor, 20f, 140f, false, topLeft = p.o(0.55f, 0.58f), size = p.sz(0.09f, 0.06f), style = st)
-    } else {
-        val eh = 0.085f * blink
-        val ew = 0.06f
-        listOf(0.41f, 0.59f).forEach { cx ->
-            drawOval(eyeColor, topLeft = p.o(cx - ew / 2, 0.625f - eh / 2), size = p.sz(ew, eh))
-            if (blink > 0.5f) drawCircle(Color.White, radius = p.d(0.013f), center = p.o(cx + 0.01f, 0.61f))
+    val line = Stroke(p.d(0.018f), cap = StrokeCap.Round)
+    val closed = mood == Mood.SLEEPY || (stage == 0 && mood == Mood.CALM)
+    when {
+        closed -> {
+            // closed, drowsy eyes
+            drawArc(eyeColor, 20f, 140f, false, topLeft = p.o(0.36f, 0.58f), size = p.sz(0.09f, 0.06f), style = line)
+            drawArc(eyeColor, 20f, 140f, false, topLeft = p.o(0.55f, 0.58f), size = p.sz(0.09f, 0.06f), style = line)
+        }
+        mood == Mood.HAPPY -> {
+            // ^ ^ smiling eyes
+            drawArc(eyeColor, 200f, 140f, false, topLeft = p.o(0.36f, 0.60f), size = p.sz(0.10f, 0.07f), style = line)
+            drawArc(eyeColor, 200f, 140f, false, topLeft = p.o(0.54f, 0.60f), size = p.sz(0.10f, 0.07f), style = line)
+        }
+        else -> {
+            val eh = (if (mood == Mood.SAD) 0.07f else 0.085f) * blink
+            val ew = 0.06f
+            listOf(0.41f, 0.59f).forEach { cx ->
+                drawOval(eyeColor, topLeft = p.o(cx - ew / 2, 0.63f - eh / 2), size = p.sz(ew, eh))
+                if (blink > 0.5f) drawCircle(Color.White, radius = p.d(0.013f), center = p.o(cx + 0.01f, 0.615f))
+            }
         }
     }
+    if (mood == Mood.WORRIED || mood == Mood.SAD) {
+        // brows raised at the inner ends
+        val lift = if (mood == Mood.SAD) 0.03f else 0.02f
+        val bs = Stroke(p.d(0.014f), cap = StrokeCap.Round)
+        drawLine(eyeColor, p.o(0.36f, 0.555f), p.o(0.45f, 0.555f - lift), strokeWidth = bs.width, cap = StrokeCap.Round)
+        drawLine(eyeColor, p.o(0.55f, 0.555f - lift), p.o(0.64f, 0.555f), strokeWidth = bs.width, cap = StrokeCap.Round)
+    }
+    if (mood == Mood.SAD) {
+        // a tear that slides down and fades
+        val k = ((phase / (2 * PI.toFloat())) * 1.5f) % 1f
+        val ty = 0.665f + k * 0.12f
+        val tear = Path().apply {
+            moveTo(p.x(0.385f), p.y(ty - 0.03f))
+            cubicTo(p.x(0.405f), p.y(ty), p.x(0.405f), p.y(ty + 0.02f), p.x(0.385f), p.y(ty + 0.02f))
+            cubicTo(p.x(0.365f), p.y(ty + 0.02f), p.x(0.365f), p.y(ty), p.x(0.385f), p.y(ty - 0.03f))
+            close()
+        }
+        drawPath(tear, Color(0xFF8FD3FF).copy(alpha = 0.9f * (1f - k)))
+    }
     // mouth
-    drawArc(
-        eyeColor, 20f, 140f, false,
-        topLeft = p.o(0.455f, 0.67f), size = p.sz(0.09f, if (stage == 0) 0.03f else 0.055f),
-        style = Stroke(p.d(0.016f), cap = StrokeCap.Round),
-    )
+    val ms = Stroke(p.d(0.016f), cap = StrokeCap.Round)
+    when {
+        mood == Mood.HAPPY -> {
+            drawArc(eyeColor, 0f, 180f, true, topLeft = p.o(0.445f, 0.655f), size = p.sz(0.11f, 0.08f))
+            drawOval(Color(0xFFFF7A8A), topLeft = p.o(0.475f, 0.70f), size = p.sz(0.05f, 0.025f))
+        }
+        mood == Mood.SAD -> drawArc(eyeColor, 200f, 140f, false, topLeft = p.o(0.455f, 0.69f), size = p.sz(0.09f, 0.05f), style = ms)
+        mood == Mood.WORRIED -> {
+            val w = Path().apply {
+                moveTo(p.x(0.455f), p.y(0.70f))
+                quadraticTo(p.x(0.4775f), p.y(0.685f), p.x(0.50f), p.y(0.70f))
+                quadraticTo(p.x(0.5225f), p.y(0.715f), p.x(0.545f), p.y(0.70f))
+            }
+            drawPath(w, eyeColor, style = ms)
+        }
+        mood == Mood.SLEEPY -> drawOval(eyeColor, topLeft = p.o(0.48f, 0.68f), size = p.sz(0.04f, 0.035f), style = Stroke(p.d(0.013f)))
+        else -> drawArc(
+            eyeColor, 20f, 140f, false,
+            topLeft = p.o(0.455f, 0.67f), size = p.sz(0.09f, if (stage == 0) 0.03f else 0.055f),
+            style = ms,
+        )
+    }
     if ("glasses" in acc) {
         val st = Stroke(p.d(0.014f))
         val frame = Color(0xFF1E1E28)
@@ -216,6 +287,25 @@ private fun DrawScope.drawFace(p: P, stage: Int, blink: Float, acc: List<String>
         drawLine(dark, p.o(0.47f, 0.60f), p.o(0.53f, 0.60f), strokeWidth = p.d(0.016f))
         drawLine(Color.White.copy(alpha = 0.5f), p.o(0.35f, 0.60f), p.o(0.39f, 0.60f), strokeWidth = p.d(0.01f), cap = StrokeCap.Round)
         drawLine(Color.White.copy(alpha = 0.5f), p.o(0.54f, 0.60f), p.o(0.58f, 0.60f), strokeWidth = p.d(0.01f), cap = StrokeCap.Round)
+    }
+}
+
+/** Little "z" letters drifting up from a sleepy flame. */
+private fun DrawScope.drawSnore(p: P, phase: Float) {
+    val base = phase / (2 * PI.toFloat())
+    for (i in 0 until 3) {
+        val k = (base + i / 3f) % 1f
+        val sz = 0.035f + k * 0.035f
+        val x = 0.68f + k * 0.14f
+        val y = 0.42f - k * 0.30f
+        val z = Path().apply {
+            moveTo(p.x(x), p.y(y))
+            lineTo(p.x(x + sz), p.y(y))
+            lineTo(p.x(x), p.y(y + sz))
+            lineTo(p.x(x + sz), p.y(y + sz))
+        }
+        val a = if (k < 0.2f) k / 0.2f else 1f - (k - 0.2f) / 0.8f
+        drawPath(z, Color.White.copy(alpha = 0.85f * a), style = Stroke(p.d(0.012f), cap = StrokeCap.Round))
     }
 }
 

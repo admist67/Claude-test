@@ -46,6 +46,7 @@ import app.iskra.data.Stages
 import app.iskra.data.Store
 import app.iskra.data.formatMinutes
 import app.iskra.data.formatNum
+import app.iskra.sound.Sfx
 import app.iskra.ui.Nav
 import app.iskra.ui.Screen
 import app.iskra.ui.components.Donut
@@ -101,8 +102,10 @@ fun ProfileScreen(s: AppState, nav: Nav) {
                 }
                 Mascot(
                     stage.index, s.equipped.accessories, Modifier.size(150.dp),
+                    mood = Engine.mood(s, Now.current()),
                     onTap = {
                         if (s.settings.haptics) haptic(false)
+                        Sfx.play(Sfx.S.TAP, 0.85f + kotlin.random.Random.nextFloat() * 0.5f)
                         Store.act { Engine.tapMascot(it) }
                     },
                 )

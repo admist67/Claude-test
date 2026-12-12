@@ -39,6 +39,7 @@ import app.iskra.data.Slot
 import app.iskra.data.Stages
 import app.iskra.data.Store
 import app.iskra.data.formatNum
+import app.iskra.sound.Sfx
 import app.iskra.ui.components.Gap
 import app.iskra.ui.components.GhostButton
 import app.iskra.ui.components.GradientButton
@@ -80,7 +81,7 @@ fun ShopScreen(s: AppState) {
             SectionTitle("Гардероб Искорки")
             Panel(radius = 26.dp, brush = Brush.verticalGradient(listOf(p.primary.copy(alpha = 0.2f), p.surface))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Mascot(stage, s.equipped.accessories, Modifier.size(110.dp))
+                    Mascot(stage, s.equipped.accessories, Modifier.size(110.dp), mood = Engine.mood(s, Now.current()))
                     HGap(12.dp)
                     Column(Modifier.weight(1f)) {
                         Text("Надето", style = T.caption, color = p.textDim)
@@ -220,7 +221,7 @@ private fun ItemDialog(s: AppState, item: ShopItem, stage: Int, onDismiss: () ->
         when (item.kind) {
             ItemKind.ACCESSORY -> {
                 val preview = s.equipped.accessories.filter { id -> Shop.get(id)?.slot != item.slot } + item.id
-                Mascot(stage, preview, Modifier.size(150.dp))
+                Mascot(stage, preview, Modifier.size(150.dp), mood = app.iskra.data.Mood.HAPPY)
             }
             ItemKind.THEME -> {
                 val tp = palette(p.dark, item.id)
@@ -244,18 +245,20 @@ private fun ItemDialog(s: AppState, item: ShopItem, stage: Int, onDismiss: () ->
         when {
             item.kind == ItemKind.CONSUMABLE -> {
                 GradientButton("Купить за ${formatNum(item.price)} ✦", Modifier.fillMaxWidth(), enabled = s.coins >= item.price) {
-                    Store.act { Engine.buy(it, item.id) }
+                    if (Store.act { Engine.buy(it, item.id) }.s.coins < s.coins) Sfx.play(Sfx.S.COIN)
                     onDismiss()
                 }
             }
             owned && item.kind == ItemKind.ACCESSORY -> {
                 GradientButton(if (equipped) "Снять" else "Надеть", Modifier.fillMaxWidth()) {
+                    Sfx.play(Sfx.S.POP)
                     Store.act { Engine.equip(it, item.id) }
                     onDismiss()
                 }
             }
             owned -> {
                 GradientButton(if (equipped) "Уже применено" else "Применить", Modifier.fillMaxWidth(), enabled = !equipped) {
+                    Sfx.play(Sfx.S.POP)
                     Store.act { Engine.equip(it, item.id) }
                     onDismiss()
                 }
@@ -269,7 +272,7 @@ private fun ItemDialog(s: AppState, item: ShopItem, stage: Int, onDismiss: () ->
             }
             else -> {
                 GradientButton("Купить за ${formatNum(item.price)} ✦", Modifier.fillMaxWidth(), enabled = s.coins >= item.price) {
-                    Store.act { Engine.buy(it, item.id) }
+                    if (Store.act { Engine.buy(it, item.id) }.s.coins < s.coins) Sfx.play(Sfx.S.COIN)
                     onDismiss()
                 }
                 if (s.coins < item.price) {

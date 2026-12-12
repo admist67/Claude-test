@@ -55,6 +55,7 @@ import app.iskra.data.AppState
 import app.iskra.data.Engine
 import app.iskra.data.Now
 import app.iskra.data.Store
+import app.iskra.sound.Sfx
 import app.iskra.ui.Nav
 import app.iskra.ui.components.Gap
 import app.iskra.ui.components.GradientButton
@@ -104,6 +105,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                 val goalLeft = h.goal - (Engine.entry(st, Now.current().day, h.id)?.progress ?: 0)
                 if (goalLeft > 0 && Engine.timerRemainingMs(st, Now.current().day, nowMs) <= 0) {
                     Store.act { Engine.finishTimer(it, nowMs, capToGoal = true) }
+                    Sfx.play(Sfx.S.TIMER_END)
                     if (st.settings.haptics) haptic(true)
                     confetti.colors = listOf(color, p.secondary, p.gold, Color.White)
                     confetti.rain(120)
@@ -209,6 +211,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                                 .bounceClick(enabled = otherTimer == null, scaleDown = 0.9f) {
                                     if (s.settings.haptics) haptic(false)
                                     val ms = System.currentTimeMillis()
+                                    Sfx.play(if (running) Sfx.S.TAP else Sfx.S.START)
                                     Store.act { if (running) Engine.pauseTimer(it, ms) else Engine.startTimer(it, h.id, ms) }
                                 },
                             contentAlignment = Alignment.Center,
@@ -220,6 +223,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                             var credited = 0
                             Store.act { credited = Engine.finishTimer(it, ms, capToGoal = false) }
                             if (credited > 0) {
+                                Sfx.play(Sfx.S.DONE)
                                 if (s.settings.haptics) haptic(true)
                                 celebrate = true
                             }
@@ -246,6 +250,7 @@ fun FocusScreen(s: AppState, habitId: String, nav: Nav) {
                     colors = SliderDefaults.colors(thumbColor = color, activeTrackColor = color, inactiveTrackColor = color.copy(alpha = 0.2f)),
                 )
                 GradientButton("Добавить", Modifier.fillMaxWidth(), height = 48.dp) {
+                    Sfx.play(Sfx.S.COIN)
                     Store.act { Engine.addMinutes(it, h.id, minutes.toInt()) }
                     manual = false
                 }

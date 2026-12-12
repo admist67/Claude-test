@@ -6,7 +6,7 @@ enum class Tier(val title: String, val coins: Int) {
     BRONZE("Бронза", 25), SILVER("Серебро", 75), GOLD("Золото", 200), PLATINUM("Платина", 500), SECRET("Секрет", 150)
 }
 
-enum class Metric { BEST_STREAK, COMPLETIONS, FOCUS_MINUTES, PERFECT_DAYS, LEVEL, CHALLENGES, EARNED, HABITS_CREATED }
+enum class Metric { BEST_STREAK, COMPLETIONS, FOCUS_MINUTES, PERFECT_DAYS, LEVEL, CHALLENGES, EARNED, HABITS_CREATED, BOSSES }
 
 data class Family(
     val key: String,
@@ -42,6 +42,7 @@ object Achievements {
         Family("challenge", "Испытатель", "🎯", Metric.CHALLENGES, listOf(5, 25, 100, 300)) { "Пройди $it ${plural(it, "испытание", "испытания", "испытаний")}" },
         Family("earned", "Копилка", "🪙", Metric.EARNED, listOf(500, 2500, 10000, 50000)) { "Заработай ${formatNum(it)} ✦ за всё время" },
         Family("habits", "Архитектор", "🧱", Metric.HABITS_CREATED, listOf(1, 3, 7, 15)) { "Создай $it ${plural(it, "привычку", "привычки", "привычек")}" },
+        Family("boss", "Охотник на боссов", "🗡️", Metric.BOSSES, listOf(1, 5, 15, 40)) { "Победи $it ${plural(it, "босса", "боссов", "боссов")} недели" },
     )
 
     val tiered: List<Achievement> = families.flatMap { f ->
@@ -68,6 +69,7 @@ object Achievements {
         Achievement("dawn", "Рассвет", "Закрой все задачи дня до 9 утра", "🌅", Tier.SECRET, hint = "Весь день впереди"),
         Achievement("fashion", "Модник", "Надень на Искорку 3 аксессуара сразу", "🎩", Tier.SECRET, hint = "Искорка хочет приодеться"),
         Achievement("lucky", "Счастливчик", "Выбей джекпот из сундука удачи", "🍀", Tier.SECRET, hint = "Удача любит смелых"),
+        Achievement("blitz", "Блицкриг", "Победи босса недели до четверга", "⚡", Tier.SECRET, hint = "Зачем ждать воскресенья?"),
     )
 
     val all: List<Achievement> = tiered + secrets
@@ -186,6 +188,46 @@ object Challenges {
     )
     private val byKind = all.associateBy { it.kind }
     fun get(kind: String): ChallengeDef? = byKind[kind]
+}
+
+// ---------------------------------------------------------------- weekly bosses
+
+data class Boss(val name: String, val emoji: String, val color: Long, val taunts: List<String>, val defeat: String)
+
+object Bosses {
+    val all = listOf(
+        Boss("Лень", "🦥", 0xFF9AA5B8, listOf("Может, завтра?", "Полежи ещё пять минут…", "Зачем стараться?"), "Лень повержена. Ты сильнее, чем думал!"),
+        Boss("Прокрастинация", "🐌", 0xFF2ED47A, listOf("Сначала ещё одно видео", "Дедлайн ещё далеко…", "Начнёшь с понедельника"), "Прокрастинация больше не тормозит тебя!"),
+        Boss("Диванный монстр", "🛋️", 0xFFB86BFF, listOf("Диван такой мягкий…", "Никуда не ходи", "Сядь, отдохни"), "Диван побеждён. Встал и пошёл!"),
+        Boss("Скролл-гидра", "📱", 0xFF3D8BFF, listOf("Ещё одна лента — и всё", "Уведомления зовут!", "Глянь, что там нового"), "Гидра больше не отвлекает!"),
+        Boss("Сонный дракон", "🐲", 0xFFFF6B3D, listOf("Зевни… и сдайся", "Сон важнее всего", "Будильник подождёт"), "Дракон уснул навсегда!"),
+        Boss("Хаос", "🌀", 0xFFFF5CA8, listOf("Всё равно ничего не успеешь", "Планы — это скучно", "Делай что попало"), "Хаос упорядочен!"),
+        Boss("Сладкоежка", "🍩", 0xFFFFC83D, listOf("Один пончик не повредит", "Сахар — это энергия!", "Заслужил вкусняшку"), "Сладкоежка съеден!"),
+        Boss("Отговорка", "🦎", 0xFF1FC7C7, listOf("У тебя есть оправдание", "Сегодня не твой день", "Это слишком сложно"), "Отговорок больше нет!"),
+    )
+
+    fun of(index: Int): Boss = all[index.mod(all.size)]
+}
+
+// ---------------------------------------------------------------- streak milestones
+
+data class Milestone(val days: Int, val coins: Int, val freezes: Int)
+
+object Milestones {
+    val all = listOf(
+        Milestone(7, 100, 1),
+        Milestone(14, 200, 0),
+        Milestone(30, 300, 1),
+        Milestone(50, 500, 1),
+        Milestone(100, 1000, 2),
+        Milestone(150, 1000, 1),
+        Milestone(200, 1500, 2),
+        Milestone(365, 3000, 3),
+        Milestone(500, 3000, 2),
+        Milestone(1000, 10000, 5),
+    )
+
+    fun next(after: Int): Milestone? = all.firstOrNull { it.days > after }
 }
 
 // ---------------------------------------------------------------- levels

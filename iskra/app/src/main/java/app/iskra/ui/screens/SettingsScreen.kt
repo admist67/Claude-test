@@ -143,6 +143,17 @@ fun SettingsScreen(s: AppState, nav: Nav) {
                         colors = SwitchDefaults.colors(checkedTrackColor = p.primary, checkedThumbColor = Color.White),
                     )
                 }
+                SettingRow("Звуки", "Выполнение задач, удары по боссу, награды", "🔊") {
+                    Switch(
+                        checked = s.settings.sounds,
+                        onCheckedChange = { v ->
+                            app.iskra.sound.Sfx.enabled = v
+                            if (v) app.iskra.sound.Sfx.play(app.iskra.sound.Sfx.S.POP)
+                            update { it.copy(settings = it.settings.copy(sounds = v)) }
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = p.primary, checkedThumbColor = Color.White),
+                    )
+                }
                 SettingRow("Вибрация", "Отклик на нажатия и победы", "📳") {
                     Switch(
                         checked = s.settings.haptics,

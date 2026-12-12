@@ -66,7 +66,28 @@ data class Entry(
     val minutes: Int = 0,
     val coins: Int = 0,
     val xp: Int = 0,
+    val dmg: Int = 0,
 )
+
+/** The boss of one week (Monday to Sunday). Completed tasks deal damage. */
+@Serializable
+data class BossState(
+    val weekStart: Long,
+    val index: Int,
+    val maxHp: Int = 0,
+    val damage: Int = 0,
+    val defeated: Boolean = false,
+    val defeatedDay: Long = -1,
+    val lastHit: Int = 0,
+    val lastCrit: Boolean = false,
+    val hits: Int = 0,
+) {
+    val hp: Int get() = (maxHp - damage).coerceAtLeast(0)
+    val hpFraction: Float get() = if (maxHp <= 0) 1f else hp.toFloat() / maxHp
+}
+
+@Serializable
+enum class Mood { HAPPY, CALM, WORRIED, SAD, SLEEPY }
 
 /** The settled outcome of a past day. Recorded once the day is over and never recomputed. */
 @Serializable
@@ -99,6 +120,7 @@ data class Settings(
     val eveningMinute: Int = 20 * 60 + 30,
     val haptics: Boolean = true,
     val habitReminders: Boolean = true,
+    val sounds: Boolean = true,
 )
 
 @Serializable
@@ -150,6 +172,10 @@ data class AppState(
     val purchases: Int = 0,
     val boostDay: Long = -1,
     val mascotTaps: Int = 0,
+    val boss: BossState? = null,
+    val bossesDefeated: Int = 0,
+    val lastMilestone: Int = 0,
+    val lostMilestone: Int = 0,
     val settings: Settings = Settings(),
 )
 
@@ -179,6 +205,9 @@ sealed class UiEvent {
     data class ChestOpened(val emoji: String, val title: String, val jackpot: Boolean) : UiEvent()
     data class Toast(val text: String, val emoji: String = "✨") : UiEvent()
     data class Confetti(val strong: Boolean = false) : UiEvent()
+    data class StreakMilestone(val days: Int, val coins: Int, val freezes: Int) : UiEvent()
+    data class BossAppeared(val index: Int, val maxHp: Int) : UiEvent()
+    data class BossDefeated(val index: Int, val coins: Int, val early: Boolean) : UiEvent()
 
     companion object {
         private var nextId = 1L

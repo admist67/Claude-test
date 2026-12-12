@@ -30,6 +30,9 @@ object Store {
     private val _events = MutableStateFlow<List<UiEvent>>(emptyList())
     val events: StateFlow<List<UiEvent>> = _events.asStateFlow()
 
+    /** A habit whose focus screen should open, set when the app is launched from the widget. */
+    val focusRequest = MutableStateFlow<String?>(null)
+
     /** Called (off the main thread) after each save, to reschedule reminders. */
     var onSaved: ((Context, AppState) -> Unit)? = null
 

@@ -133,6 +133,7 @@ object Engine {
                         s = s.copy(
                             lostStreak = before, lostStreakDay = d,
                             maxLostPrev = s.maxLostStreak, maxLostStreak = max(s.maxLostStreak, before),
+                            lostMilestone = s.lastMilestone, lastMilestone = 0,
                         )
                         lost = before
                     }
@@ -148,6 +149,7 @@ object Engine {
         tx.s = s
         if (frozen > 0) tx.events += UiEvent.FreezesUsed(frozen, frozenStreak, s.freezes)
         if (lost > 0) tx.events += UiEvent.StreakLost(lost, canRestore(s, today), restoreCost(lost))
+        updateBoss(tx)
     }
 
     private fun finish(tx: Tx) {
@@ -155,6 +157,9 @@ object Engine {
         if (!s.onboarded) return
         val cur = currentStreak(s, tx.today)
         if (cur > s.bestStreak) s = s.copy(bestStreak = cur)
+        tx.s = s
+        checkMilestone(tx)
+        s = tx.s
         val lvl = Levels.of(s.xp).first
         if (lvl > s.levelRewarded) {
             var coins = 0
@@ -184,8 +189,11 @@ object Engine {
             val boost = if (s.boostDay == day) 2 else 1
             val coins = (base * multiplier(streak)).roundToInt() * boost
             val xp = base * 2
-            ne = ne.copy(done = true, doneAt = tx.now.minute, coins = coins, xp = xp)
+            val crit = tx.rnd.nextInt(100) < 15
+            val dmg = bossDamage(h) * if (crit) 2 else 1
+            ne = ne.copy(done = true, doneAt = tx.now.minute, coins = coins, xp = xp, dmg = dmg)
             s = s.copy(coins = s.coins + coins, totalEarned = s.totalEarned + coins, xp = s.xp + xp)
+            s = hitBoss(tx, s, dmg, crit)
             val m = tx.now.minute
             if (m < 240) tx.extra += "night_owl" else if (m < 360) tx.extra += "early_bird"
             val date = tx.now.date
@@ -199,13 +207,19 @@ object Engine {
                 totalEarned = max(0, s.totalEarned - e.coins),
                 xp = max(0, s.xp - e.xp),
             )
-            ne = ne.copy(done = false, doneAt = -1, coins = 0, xp = 0)
+            val b = s.boss
+            if (b != null && !b.defeated && e.dmg > 0) {
+                s = s.copy(boss = b.copy(damage = max(0, b.damage - e.dmg), lastHit = 0, lastCrit = false))
+            }
+            ne = ne.copy(done = false, doneAt = -1, coins = 0, xp = 0, dmg = 0)
         }
         s = s.copy(logs = s.logs + (day to (s.logs[day].orEmpty() + (h.id to ne))))
         val after = dayView(s, day)
         if (after.goalMet && !before.goalMet && day !in s.celebratedDays) {
             s = s.copy(celebratedDays = s.celebratedDays + day)
-            tx.events += UiEvent.DayComplete(currentStreak(s, day))
+            tx.s = s
+            if (!checkMilestone(tx)) tx.events += UiEvent.DayComplete(currentStreak(tx.s, day))
+            s = tx.s
         }
         if (after.perfect && day !in s.perfectBonusDays) {
             s = s.copy(perfectBonusDays = s.perfectBonusDays + day, coins = s.coins + 30, totalEarned = s.totalEarned + 30, xp = s.xp + 40)
@@ -291,6 +305,7 @@ object Engine {
         } else {
             s.copy(habits = s.habits + h.copy(createdDay = tx.today), habitsCreated = s.habitsCreated + 1)
         }
+        updateBoss(tx)
     }
 
     fun setArchived(tx: Tx, id: String, archived: Boolean) {
@@ -338,6 +353,7 @@ object Engine {
             coins = s.coins - cost,
             records = s.records + (s.lostStreakDay to rec.copy(status = DayStatus.FROZEN)),
             lostStreak = 0, lostStreakDay = -1, maxLostStreak = s.maxLostPrev,
+            lastMilestone = max(s.lastMilestone, s.lostMilestone),
         )
         tx.events += UiEvent.Toast("Стрик восстановлен: ${restored} ${plural(restored, "день", "дня", "дней")}", "🔥")
         tx.events += UiEvent.Confetti()
@@ -510,6 +526,100 @@ object Engine {
         process(tx)
     }
 
+    // ------------------------------------------------------------ weekly boss
+
+    fun weekStart(day: Long): Long = day - dow(day)
+
+    fun bossDamage(h: Habit): Int = when (h.type) {
+        HabitType.TIMER -> 10 + min(30, h.target / 4)
+        else -> 10
+    }
+
+    /** Damage the planned tasks from [from] to the end of the week would deal. */
+    fun expectedDamage(s: AppState, from: Long, weekStart: Long): Int {
+        var total = 0
+        for (d in max(from, weekStart)..weekStart + 6) total += scheduled(s, d).sumOf { bossDamage(it) }
+        return total
+    }
+
+    fun bossReward(maxHp: Int): Int = min(600, 150 + maxHp / 2)
+
+    fun bossHp(expected: Int): Int = if (expected <= 0) 0 else max(40, (expected * 0.75f).roundToInt())
+
+    /** Starts a new boss on a new week, lets the old one escape, wakes a boss that had no tasks to fight. */
+    fun updateBoss(tx: Tx) {
+        val s = tx.s
+        if (!s.onboarded) return
+        val ws = weekStart(tx.today)
+        val b = s.boss
+        if (b == null || b.weekStart != ws) {
+            if (b != null && b.maxHp > 0 && !b.defeated) {
+                val boss = Bosses.of(b.index)
+                tx.events += UiEvent.Toast("${boss.name} сбегает с ${(b.hpFraction * 100).roundToInt()}% здоровья. Новая неделя — новый враг!", boss.emoji)
+            }
+            val index = ((ws / 7) % Bosses.all.size).toInt()
+            val hp = bossHp(expectedDamage(s, tx.today, ws))
+            tx.s = s.copy(boss = BossState(ws, index, maxHp = hp))
+            if (b != null && hp > 0) tx.events += UiEvent.BossAppeared(index, hp)
+        } else if (b.maxHp == 0 && !b.defeated) {
+            val hp = bossHp(expectedDamage(s, tx.today, ws))
+            if (hp > 0) tx.s = s.copy(boss = b.copy(maxHp = hp))
+        }
+    }
+
+    private fun hitBoss(tx: Tx, state: AppState, dmg: Int, crit: Boolean): AppState {
+        var s = state
+        val b = s.boss ?: return s
+        if (b.defeated || b.maxHp <= 0 || b.weekStart != weekStart(tx.today)) return s
+        val nb = b.copy(damage = b.damage + dmg, lastHit = dmg, lastCrit = crit, hits = b.hits + 1)
+        s = s.copy(boss = nb)
+        if (nb.damage >= nb.maxHp) {
+            val coins = bossReward(nb.maxHp)
+            val early = dow(tx.today) <= 2
+            s = s.copy(
+                boss = nb.copy(defeated = true, defeatedDay = tx.today),
+                bossesDefeated = s.bossesDefeated + 1,
+                coins = s.coins + coins, totalEarned = s.totalEarned + coins, xp = s.xp + 120,
+            )
+            if (early) tx.extra += "blitz"
+            tx.events += UiEvent.BossDefeated(nb.index, coins, early)
+        }
+        return s
+    }
+
+    // ------------------------------------------------------------ streak milestones
+
+    /** Rewards the highest streak milestone reached in the current run. Returns true if one was reached now. */
+    fun checkMilestone(tx: Tx): Boolean {
+        val s = tx.s
+        val cur = currentStreak(s, tx.today)
+        val m = Milestones.all.lastOrNull { it.days in (s.lastMilestone + 1)..cur } ?: return false
+        val room = Shop.MAX_FREEZES - s.freezes
+        val freezes = min(m.freezes, max(0, room))
+        val coins = m.coins + (m.freezes - freezes) * 150
+        tx.s = s.copy(
+            lastMilestone = m.days, freezes = s.freezes + freezes,
+            coins = s.coins + coins, totalEarned = s.totalEarned + coins,
+        )
+        tx.events += UiEvent.StreakMilestone(m.days, coins, freezes)
+        return true
+    }
+
+    // ------------------------------------------------------------ mood
+
+    fun mood(s: AppState, now: Now): Mood {
+        val v = dayView(s, now.day)
+        val night = now.minute >= 23 * 60 || now.minute < 6 * 60
+        return when {
+            v.goalMet && night -> Mood.SLEEPY
+            v.goalMet || v.scheduled == 0 || now.day in s.manualFreezeDays -> Mood.HAPPY
+            now.minute < 6 * 60 -> Mood.SLEEPY
+            now.minute >= 21 * 60 -> Mood.SAD
+            now.minute >= 17 * 60 -> Mood.WORRIED
+            else -> Mood.CALM
+        }
+    }
+
     // ------------------------------------------------------------ achievements
 
     fun metric(s: AppState, today: Long, m: Metric): Int = when (m) {
@@ -521,6 +631,7 @@ object Engine {
         Metric.CHALLENGES -> s.challengesCompleted
         Metric.EARNED -> s.totalEarned
         Metric.HABITS_CREATED -> s.habitsCreated
+        Metric.BOSSES -> s.bossesDefeated
     }
 
     fun checkAchievements(tx: Tx) {

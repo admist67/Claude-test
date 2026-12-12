@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,12 +61,15 @@ import app.iskra.data.Content
 import app.iskra.data.DayStatus
 import app.iskra.data.Engine
 import app.iskra.data.HabitType
+import app.iskra.data.Milestones
+import app.iskra.data.Mood
 import app.iskra.data.Now
 import app.iskra.data.RuDate
 import app.iskra.data.Stages
 import app.iskra.data.Store
 import app.iskra.data.formatNum
 import app.iskra.data.plural
+import app.iskra.sound.Sfx
 import app.iskra.ui.Nav
 import app.iskra.ui.Screen
 import app.iskra.ui.components.EmojiBadge
@@ -100,8 +104,15 @@ fun TodayScreen(s: AppState, nav: Nav) {
         when {
             e?.done == true && h.type != HabitType.CHECK -> nav.detail(id)
             h.type == HabitType.TIMER -> nav.open(Screen.Focus(id))
-            h.type == HabitType.COUNT -> Store.act { Engine.increment(it, id, 1) }
-            else -> Store.act { Engine.toggleCheck(it, id) }
+            h.type == HabitType.COUNT -> {
+                val tx = Store.act { Engine.increment(it, id, 1) }
+                val ne = Engine.entry(tx.s, today, id)
+                if (ne?.done == true) Sfx.play(Sfx.S.DONE) else Sfx.play(Sfx.S.POP, 0.9f + 0.4f * (ne?.progress ?: 0) / h.goal)
+            }
+            else -> {
+                Sfx.play(if (e?.done == true) Sfx.S.UNDO else Sfx.S.DONE)
+                Store.act { Engine.toggleCheck(it, id) }
+            }
         }
     }
 
@@ -109,7 +120,7 @@ fun TodayScreen(s: AppState, nav: Nav) {
         Page {
             Header(s, now.minute)
             Gap(16.dp)
-            HeroCard(s, today)
+            HeroCard(s, now)
             Gap(14.dp)
             WeekStrip(s, today)
 
@@ -117,6 +128,11 @@ fun TodayScreen(s: AppState, nav: Nav) {
                 RestoreBanner(s)
             }
             ActiveTimerPill(s, nav)
+
+            if (s.boss?.weekStart == Engine.weekStart(today)) {
+                Gap(22.dp)
+                BossCard(s, today)
+            }
 
             if (s.challengeKinds.isNotEmpty()) {
                 Gap(22.dp)
@@ -224,8 +240,10 @@ private fun Header(s: AppState, minute: Int) {
 }
 
 @Composable
-private fun HeroCard(s: AppState, today: Long) {
+private fun HeroCard(s: AppState, now: Now) {
     val p = pal
+    val today = now.day
+    val mood = Engine.mood(s, now)
     val streak = Engine.currentStreak(s, today)
     val v = Engine.dayView(s, today)
     val stage = Stages.of(streak)
@@ -235,8 +253,17 @@ private fun HeroCard(s: AppState, today: Long) {
     var bubbleKey by remember { mutableLongStateOf(0L) }
     LaunchedEffect(bubbleKey) {
         if (bubbleKey > 0) {
-            delay(1600)
+            delay(2200)
             bubble = null
+        }
+    }
+    // Iskorka speaks up by herself when she is worried, sad or sleepy
+    LaunchedEffect(mood) {
+        val phrases = moodPhrases(mood)
+        if (phrases.isNotEmpty()) {
+            delay(900)
+            bubble = phrases.random()
+            bubbleKey++
         }
     }
     val frozenToday = today in s.manualFreezeDays && !v.goalMet
@@ -261,9 +288,11 @@ private fun HeroCard(s: AppState, today: Long) {
                     stage = stage.index,
                     accessories = s.equipped.accessories,
                     modifier = Modifier.size(104.dp),
+                    mood = mood,
                     onTap = {
                         if (s.settings.haptics) haptic(false)
-                        bubble = Content.mascotPhrases.random()
+                        Sfx.play(Sfx.S.TAP, 0.85f + kotlin.random.Random.nextFloat() * 0.5f)
+                        bubble = (moodPhrases(mood) + Content.mascotPhrases).random()
                         bubbleKey++
                         Store.act { Engine.tapMascot(it) }
                     },
@@ -273,7 +302,9 @@ private fun HeroCard(s: AppState, today: Long) {
                         bubble ?: "",
                         style = T.tiny,
                         color = p.text,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier
+                            .widthIn(max = 112.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(p.surface2)
                             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -296,6 +327,9 @@ private fun HeroCard(s: AppState, today: Long) {
                     style = T.caption,
                     color = p.textDim,
                 )
+                Gap(4.dp)
+                val (moodText, moodColor) = moodLine(mood, p)
+                Text(moodText, style = T.tiny, color = moodColor)
             }
         }
         Gap(14.dp)
@@ -311,13 +345,27 @@ private fun HeroCard(s: AppState, today: Long) {
             HGap(10.dp)
             Text("${minOf(v.done, v.required)}/${v.required}", style = T.label, color = p.textDim)
         }
+        val milestone = Milestones.all.firstOrNull { it.days > streak }
+        if (milestone != null && streak > 0) {
+            val left = milestone.days - streak
+            Gap(10.dp)
+            Text(
+                "🎁 Награда за ${milestone.days} ${plural(milestone.days, "день", "дня", "дней")} подряд: ещё $left ${plural(left, "день", "дня", "дней")}" +
+                    " · +${formatNum(milestone.coins)} ✦" + if (milestone.freezes > 0) " и ${milestone.freezes} 🧊" else "",
+                style = T.caption,
+                color = p.textFaint,
+            )
+        }
         if (Engine.streakAtRisk(s, today) && s.freezes > 0 && v.scheduled > 0) {
             Gap(12.dp)
             Row(
                 Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .background(p.ice.copy(alpha = 0.12f))
-                    .bounceClick { Store.act { Engine.takeDayOff(it) } }
+                    .bounceClick {
+                        Sfx.play(Sfx.S.FREEZE)
+                        Store.act { Engine.takeDayOff(it) }
+                    }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -398,7 +446,9 @@ private fun RestoreBanner(s: AppState) {
                     Modifier.weight(1f),
                     height = 46.dp,
                     brush = Brush.horizontalGradient(listOf(Color(0xFFFF8A3D), Color(0xFFFF4D6D))),
-                ) { Store.act { Engine.restoreStreak(it) } }
+                ) {
+                    if (Store.act { Engine.restoreStreak(it) }.s.lostStreak == 0) Sfx.play(Sfx.S.STREAK)
+                }
                 Box(
                     Modifier
                         .height(46.dp)
@@ -479,7 +529,10 @@ private fun ChallengesCard(s: AppState, today: Long) {
                                 .graphicsLayer { scaleX = sc; scaleY = sc }
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(p.gradient)
-                                .bounceClick { Store.act { Engine.claimChallenge(it, i) } }
+                                .bounceClick {
+                                    Sfx.play(Sfx.S.COIN)
+                                    Store.act { Engine.claimChallenge(it, i) }
+                                }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) { Text("+${def.reward} ✦", style = T.label, color = Color.White) }
                     }
@@ -522,4 +575,19 @@ private fun QuoteCard(today: Long) {
     }
     Spacer(Modifier.height(8.dp))
     Spacer(Modifier.width(1.dp))
+}
+
+private fun moodPhrases(mood: Mood): List<String> = when (mood) {
+    Mood.WORRIED -> listOf("Вечер скоро… успеем?", "Я немного волнуюсь", "Давай не будем тянуть!")
+    Mood.SAD -> listOf("Мне холодно без тебя…", "День почти кончился 😢", "Ещё не поздно, правда!")
+    Mood.SLEEPY -> listOf("Зззз…", "Хорошо поработали. Спим?", "*зевает*")
+    else -> emptyList()
+}
+
+private fun moodLine(mood: Mood, p: app.iskra.ui.theme.Palette): Pair<String, Color> = when (mood) {
+    Mood.HAPPY -> "😊 Искорка счастлива" to p.success
+    Mood.CALM -> "🙂 Искорка спокойна" to p.textFaint
+    Mood.WORRIED -> "😟 Искорка волнуется" to p.gold
+    Mood.SAD -> "😢 Искорке грустно" to p.danger
+    Mood.SLEEPY -> "😴 Искорка засыпает" to p.ice
 }

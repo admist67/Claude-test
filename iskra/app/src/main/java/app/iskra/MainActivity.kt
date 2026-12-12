@@ -1,5 +1,6 @@
 package app.iskra
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,7 +17,23 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         Store.init(this)
+        handle(intent)
         setContent { AppRoot() }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        val id = intent?.getStringExtra(EXTRA_FOCUS_HABIT) ?: return
+        intent.removeExtra(EXTRA_FOCUS_HABIT)
+        Store.focusRequest.value = id
+    }
+
+    companion object {
+        const val EXTRA_FOCUS_HABIT = "focus_habit"
     }
 
     override fun onResume() {

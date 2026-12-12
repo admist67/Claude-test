@@ -173,4 +173,66 @@ class EngineTest {
         assertEquals("день", plural(21, "день", "дня", "дней"))
         assertEquals("12 345", formatNum(12345))
     }
+
+    @Test
+    fun bossTakesDamageHealsOnUndoAndFalls() {
+        var s = fresh()
+        val b0 = s.boss!!
+        assertEquals(monday, b0.weekStart)
+        assertTrue(b0.maxHp >= 40)
+        s = s.at(monday) { Engine.toggleCheck(it, "wake") }.s
+        assertTrue(s.boss!!.damage >= 10)
+        s = s.at(monday) { Engine.toggleCheck(it, "wake") }.s
+        assertEquals(0, s.boss!!.damage)
+        var defeatedEvent = false
+        for (i in 0..6) {
+            val tx = s.at(monday + i) { Engine.toggleCheck(it, "gym"); Engine.toggleCheck(it, "wake") }
+            if (tx.events.any { it is UiEvent.BossDefeated }) defeatedEvent = true
+            s = tx.s
+        }
+        assertTrue(defeatedEvent)
+        assertTrue(s.boss!!.defeated)
+        assertEquals(1, s.bossesDefeated)
+        assertTrue("boss_1" in s.unlocked)
+    }
+
+    @Test
+    fun newWeekBringsNewBoss() {
+        var s = fresh()
+        s = s.doAll(monday)
+        val tx = s.at(monday + 7)
+        assertEquals(monday + 7, tx.s.boss!!.weekStart)
+        assertTrue(tx.events.any { it is UiEvent.BossAppeared })
+        assertTrue(tx.events.any { it is UiEvent.Toast })
+    }
+
+    @Test
+    fun streakMilestoneRewardsOncePerRun() {
+        var s = fresh()
+        var milestone: UiEvent.StreakMilestone? = null
+        for (i in 0..6) {
+            val tx = s.at(monday + i) { Engine.toggleCheck(it, "gym"); Engine.toggleCheck(it, "wake") }
+            tx.events.filterIsInstance<UiEvent.StreakMilestone>().firstOrNull()?.let {
+                milestone = it
+                assertFalse(tx.events.any { e -> e is UiEvent.DayComplete })
+            }
+            s = tx.s
+        }
+        assertEquals(7, milestone?.days)
+        assertEquals(7, s.lastMilestone)
+        assertEquals(2, s.freezes)
+        val again = s.at(monday + 6) { Engine.toggleCheck(it, "wake"); Engine.toggleCheck(it, "wake") }
+        assertFalse(again.events.any { it is UiEvent.StreakMilestone })
+    }
+
+    @Test
+    fun moodFollowsTheDay() {
+        val s = fresh()
+        assertEquals(Mood.CALM, Engine.mood(s, Now(monday, 600)))
+        assertEquals(Mood.WORRIED, Engine.mood(s, Now(monday, 18 * 60)))
+        assertEquals(Mood.SAD, Engine.mood(s, Now(monday, 22 * 60)))
+        val done = s.doAll(monday)
+        assertEquals(Mood.HAPPY, Engine.mood(done, Now(monday, 22 * 60)))
+        assertEquals(Mood.SLEEPY, Engine.mood(done, Now(monday, 23 * 60 + 30)))
+    }
 }

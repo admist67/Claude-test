@@ -101,6 +101,7 @@ fun AppRoot() {
         val p = pal
         val view = LocalView.current
         SideEffect {
+            app.iskra.sound.Sfx.enabled = s.settings.sounds
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val c = WindowCompat.getInsetsController(window, view)
             c.isAppearanceLightStatusBars = !p.dark
@@ -147,6 +148,17 @@ private fun MainScaffold(s: AppState) {
             tab = { tab = it },
             detail = { detailId = it },
         )
+    }
+    // a tap on a timer task in the home-screen widget opens its focus screen
+    val focusRequest by Store.focusRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(focusRequest) {
+        val id = focusRequest ?: return@LaunchedEffect
+        Store.focusRequest.value = null
+        if (s.habits.any { it.id == id && !it.archived }) {
+            tab = 0
+            detailId = null
+            nav.open(Screen.Focus(id))
+        }
     }
     BackHandler(enabled = screen != null) { screen = null }
     BackHandler(enabled = screen == null && tab != 0) { tab = 0 }

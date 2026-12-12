@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Искра</string>
+    <string name="widget_desc">Стрик, цель дня, босс недели и задачи на сегодня. Отмечай выполнение прямо с рабочего стола</string>
 </resources>

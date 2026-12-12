@@ -51,8 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.iskra.data.Achievements
 import app.iskra.data.AppState
+import app.iskra.data.Bosses
 import app.iskra.data.Engine
 import app.iskra.data.Levels
+import app.iskra.data.Milestones
+import app.iskra.data.Mood
 import app.iskra.data.Now
 import app.iskra.data.Shop
 import app.iskra.data.Stages
@@ -60,6 +63,7 @@ import app.iskra.data.Store
 import app.iskra.data.UiEvent
 import app.iskra.data.formatNum
 import app.iskra.data.plural
+import app.iskra.sound.Sfx
 import app.iskra.ui.components.Gap
 import app.iskra.ui.components.GhostButton
 import app.iskra.ui.components.GradientButton
@@ -73,7 +77,9 @@ import app.iskra.ui.theme.pal
 import kotlinx.coroutines.delay
 
 private fun UiEvent.isBanner() = this is UiEvent.AchievementUnlocked || this is UiEvent.ItemUnlocked || this is UiEvent.Toast || this is UiEvent.PerfectDay
-private fun UiEvent.isModal() = this is UiEvent.LevelUp || this is UiEvent.DayComplete || this is UiEvent.FreezesUsed || this is UiEvent.StreakLost || this is UiEvent.ChestOpened
+private fun UiEvent.isModal() = this is UiEvent.LevelUp || this is UiEvent.DayComplete || this is UiEvent.FreezesUsed ||
+    this is UiEvent.StreakLost || this is UiEvent.ChestOpened || this is UiEvent.StreakMilestone ||
+    this is UiEvent.BossAppeared || this is UiEvent.BossDefeated
 
 /** Shows queued events: confetti right away, banners on top one by one, celebrations as modal cards. */
 @Composable
@@ -105,6 +111,12 @@ private fun BannerHost(event: UiEvent?, modifier: Modifier) {
         if (event == null) return@LaunchedEffect
         current = event
         visible = true
+        when (event) {
+            is UiEvent.AchievementUnlocked, is UiEvent.ItemUnlocked -> Sfx.play(Sfx.S.ACHIEVE)
+            is UiEvent.PerfectDay -> Sfx.play(Sfx.S.COIN)
+            is UiEvent.Toast -> Sfx.play(Sfx.S.POP)
+            else -> Unit
+        }
         delay(if (event is UiEvent.AchievementUnlocked) 3200 else 2400)
         visible = false
         delay(320)
@@ -183,9 +195,24 @@ private fun ModalHost(e: UiEvent, s: AppState) {
     LaunchedEffect(Unit) {
         if (s.settings.haptics) haptic(true)
         when (e) {
+            is UiEvent.LevelUp -> Sfx.play(Sfx.S.LEVELUP)
+            is UiEvent.DayComplete -> Sfx.play(Sfx.S.STREAK)
+            is UiEvent.StreakMilestone -> Sfx.play(Sfx.S.MILESTONE)
+            is UiEvent.FreezesUsed -> Sfx.play(Sfx.S.FREEZE)
+            is UiEvent.StreakLost -> Sfx.play(Sfx.S.SAD)
+            is UiEvent.ChestOpened -> Sfx.play(Sfx.S.CHEST)
+            is UiEvent.BossAppeared -> Sfx.play(Sfx.S.BOSS_APPEAR)
+            is UiEvent.BossDefeated -> Sfx.play(Sfx.S.BOSS_WIN)
+            else -> Unit
+        }
+        when (e) {
             is UiEvent.LevelUp, is UiEvent.DayComplete -> {
                 confetti.colors = listOf(p.primary, p.secondary, p.gold, Color(0xFFFF6B6B), Color.White)
                 confetti.rain(150)
+            }
+            is UiEvent.StreakMilestone, is UiEvent.BossDefeated -> {
+                confetti.colors = listOf(p.gold, Color(0xFFFFE27A), p.flame, p.primary, Color.White)
+                confetti.rain(230)
             }
             is UiEvent.ChestOpened -> if (e.jackpot) confetti.rain(220)
             else -> Unit
@@ -221,6 +248,9 @@ private fun ModalHost(e: UiEvent, s: AppState) {
                 is UiEvent.FreezesUsed -> FreezeCard(e, dismiss)
                 is UiEvent.StreakLost -> LostCard(e, s, dismiss)
                 is UiEvent.ChestOpened -> ChestCard(e, dismiss)
+                is UiEvent.StreakMilestone -> MilestoneCard(e, dismiss)
+                is UiEvent.BossAppeared -> BossAppearedCard(e, dismiss)
+                is UiEvent.BossDefeated -> BossDefeatedCard(e, dismiss)
                 else -> GradientButton("Ок", Modifier.fillMaxWidth()) { dismiss() }
             }
         }
@@ -286,7 +316,7 @@ private fun DayCompleteCard(e: UiEvent.DayComplete, s: AppState, dismiss: () -> 
     val stage = Stages.of(shown)
     Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
         Rays(p.flame, Modifier.fillMaxSize())
-        Mascot(stage.index, s.equipped.accessories, Modifier.size(150.dp))
+        Mascot(stage.index, s.equipped.accessories, Modifier.size(150.dp), mood = Mood.HAPPY)
     }
     Text("Цель дня выполнена!", style = T.h2, textAlign = TextAlign.Center)
     Gap(6.dp)
@@ -323,7 +353,7 @@ private fun FreezeCard(e: UiEvent.FreezesUsed, dismiss: () -> Unit) {
 @Composable
 private fun LostCard(e: UiEvent.StreakLost, s: AppState, dismiss: () -> Unit) {
     val p = pal
-    Mascot(0, s.equipped.accessories, Modifier.size(120.dp))
+    Mascot(0, s.equipped.accessories, Modifier.size(120.dp), mood = Mood.SAD)
     Gap(6.dp)
     Text("Стрик погас", style = T.h2)
     Gap(6.dp)
@@ -339,7 +369,7 @@ private fun LostCard(e: UiEvent.StreakLost, s: AppState, dismiss: () -> Unit) {
             Modifier.fillMaxWidth(),
             brush = Brush.horizontalGradient(listOf(Color(0xFFFF8A3D), Color(0xFFFF4D6D))),
         ) {
-            Store.act { Engine.restoreStreak(it) }
+            if (Store.act { Engine.restoreStreak(it) }.s.lostStreak == 0) Sfx.play(Sfx.S.STREAK)
             dismiss()
         }
         Gap(10.dp)
@@ -378,6 +408,135 @@ private fun ChestCard(e: UiEvent.ChestOpened, dismiss: () -> Unit) {
     }
     Gap(20.dp)
     GradientButton(if (opened) "Забрать" else "…", Modifier.fillMaxWidth(), enabled = opened) { dismiss() }
+}
+
+@Composable
+private fun MilestoneCard(e: UiEvent.StreakMilestone, dismiss: () -> Unit) {
+    val p = pal
+    val pop = remember { Animatable(0.2f) }
+    var counted by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessLow)) }
+    LaunchedEffect(Unit) {
+        delay(200)
+        counted = e.days
+    }
+    val shown by animateIntAsState(counted, tween(900), label = "milestone")
+    Text("НАГРАДА ЗА СТРИК", style = T.caption, color = p.gold)
+    Box(Modifier.size(196.dp), contentAlignment = Alignment.Center) {
+        Rays(p.gold, Modifier.fillMaxSize())
+        Box(
+            Modifier
+                .size(122.dp)
+                .graphicsLayer { scaleX = pop.value; scaleY = pop.value; rotationZ = (1f - pop.value) * -30f }
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFFFD25E), p.flame, Color(0xFFFF4D6D)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("$shown", style = T.display, color = Color.White)
+                Text(plural(e.days, "день", "дня", "дней"), style = T.caption, color = Color.White.copy(alpha = 0.85f))
+            }
+        }
+    }
+    Text("${e.days} ${plural(e.days, "день", "дня", "дней")} подряд!", style = T.h2, textAlign = TextAlign.Center)
+    Gap(6.dp)
+    Text("Ты держишь огонь без перерыва. Вот твой подарок:", style = T.body, color = p.textDim, textAlign = TextAlign.Center)
+    Gap(14.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RewardChip("+${formatNum(e.coins)} ✦", p.gold)
+        if (e.freezes > 0) RewardChip("+${e.freezes} 🧊", p.ice)
+    }
+    val next = Milestones.next(e.days)
+    if (next != null) {
+        Gap(12.dp)
+        Text("Следующая награда — за ${next.days} ${plural(next.days, "день", "дня", "дней")}", style = T.caption, color = p.textFaint)
+    }
+    Gap(20.dp)
+    GradientButton("Забрать", Modifier.fillMaxWidth(), brush = Brush.horizontalGradient(listOf(Color(0xFFFFC44D), p.flame))) { dismiss() }
+}
+
+@Composable
+private fun RewardChip(text: String, color: Color) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(color.copy(alpha = 0.16f))
+            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) { Text(text, style = T.h2, color = color) }
+}
+
+@Composable
+private fun BossAppearedCard(e: UiEvent.BossAppeared, dismiss: () -> Unit) {
+    val p = pal
+    val boss = Bosses.of(e.index)
+    val color = Color(boss.color)
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessVeryLow)) }
+    val inf = rememberInfiniteTransition(label = "bossIdle")
+    val breathe by inf.animateFloat(0.94f, 1.06f, infiniteRepeatable(tween(900), androidx.compose.animation.core.RepeatMode.Reverse), label = "breathe")
+    Text("НОВЫЙ БОСС НЕДЕЛИ", style = T.caption, color = color)
+    Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
+        Rays(color, Modifier.fillMaxSize())
+        Text(
+            boss.emoji, fontSize = 92.sp,
+            modifier = Modifier.graphicsLayer {
+                val sc = enter.value * breathe
+                scaleX = sc
+                scaleY = sc
+                translationY = (1f - enter.value) * 120f
+            },
+        )
+    }
+    Text(boss.name, style = T.h2, textAlign = TextAlign.Center)
+    Gap(4.dp)
+    Text("«${boss.taunts.first()}»", style = T.body, color = p.textDim, textAlign = TextAlign.Center)
+    Gap(12.dp)
+    Text(
+        "❤ ${e.maxHp} здоровья. Каждая выполненная задача — удар. Победи до воскресенья и получи до ${formatNum(Engine.bossReward(e.maxHp))} ✦",
+        style = T.caption, color = p.textFaint, textAlign = TextAlign.Center,
+    )
+    Gap(20.dp)
+    GradientButton("В бой! ⚔️", Modifier.fillMaxWidth(), brush = Brush.horizontalGradient(listOf(Color(0xFFFF4D6D), color))) { dismiss() }
+}
+
+@Composable
+private fun BossDefeatedCard(e: UiEvent.BossDefeated, dismiss: () -> Unit) {
+    val p = pal
+    val boss = Bosses.of(e.index)
+    val fall = remember { Animatable(0f) }
+    val trophy = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        fall.animateTo(1f, tween(700))
+        trophy.animateTo(1f, spring(dampingRatio = Spring.DampingRatioHighBouncy, stiffness = Spring.StiffnessLow))
+    }
+    Text("БОСС ПОВЕРЖЕН", style = T.caption, color = p.gold)
+    Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
+        if (trophy.value > 0f) Rays(p.gold, Modifier.fillMaxSize())
+        Text(
+            boss.emoji, fontSize = 84.sp,
+            modifier = Modifier.graphicsLayer {
+                rotationZ = fall.value * 200f
+                val sc = 1f - fall.value
+                scaleX = sc
+                scaleY = sc
+                alpha = 1f - fall.value
+            },
+        )
+        Text("🏆", fontSize = 88.sp, modifier = Modifier.graphicsLayer { scaleX = trophy.value; scaleY = trophy.value })
+    }
+    Text(boss.defeat, style = T.h2, textAlign = TextAlign.Center)
+    Gap(14.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RewardChip("+${formatNum(e.coins)} ✦", p.gold)
+        RewardChip("+120 XP", p.primary)
+    }
+    if (e.early) {
+        Gap(12.dp)
+        Text("⚡ Блицкриг: победа ещё до четверга!", style = T.label, color = p.gold, textAlign = TextAlign.Center)
+    }
+    Gap(20.dp)
+    GradientButton("Победа!", Modifier.fillMaxWidth(), brush = Brush.horizontalGradient(listOf(Color(0xFFFFC44D), p.flame))) { dismiss() }
 }
 
 @Composable
