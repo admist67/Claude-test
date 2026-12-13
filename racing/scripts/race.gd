@@ -31,6 +31,7 @@ var _shot_t := 0.0
 var _shot_n := 0
 var _autopilot := false
 var _topdown := false
+var _touchtest := false
 var _shot_every := 2.5
 var _shot_count := 12
 
@@ -39,6 +40,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--bot":
 			_autopilot = true
+		elif a == "--touchtest":
+			_touchtest = true
 		elif a == "--topdown":
 			_topdown = true
 		elif a.begins_with("--shots="):
@@ -65,7 +68,10 @@ func _ready() -> void:
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(hud)
 	hud.restart_pressed.connect(func(): get_tree().reload_current_scene())
-	if _autopilot:
+	if _touchtest:
+		_autopilot = false
+		player.ai = null
+	elif _autopilot:
 		hud.touch.visible = false
 	if _topdown:
 		var top := Camera3D.new()
@@ -168,6 +174,8 @@ func _physics_process(dt: float) -> void:
 		_update_hud()
 		return
 	race_time += dt
+	if _touchtest:
+		_fake_touch()
 	_separate_cars()
 	_rubber_band()
 	_check_laps()
@@ -221,6 +229,26 @@ func _separate_cars() -> void:
 					c1.end_drift(0.5)
 				if c2.drifting and absf(rel) > 8.0:
 					c2.end_drift(0.5)
+
+
+## --touchtest: presses GAS and then ▶ with fake finger events, like a phone would.
+func _fake_touch() -> void:
+	var gas_c: Vector2 = hud.touch._buttons[2].c
+	var right_c: Vector2 = hud.touch._buttons[1].c
+	if race_time < 0.02:
+		_touch_event(0, gas_c, true)
+	if race_time > 3.0 and race_time < 3.02:
+		_touch_event(1, right_c, true)
+	if race_time > 4.0 and race_time < 4.02:
+		_touch_event(1, right_c, false)
+
+
+func _touch_event(index: int, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = get_viewport().get_screen_transform() * pos
+	e.pressed = pressed
+	Input.parse_input_event(e)
 
 
 func _rubber_band() -> void:

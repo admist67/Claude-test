@@ -12,15 +12,18 @@ var _font: Font
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_font = load("res://assets/fonts/Nunito-900.ttf")
-	resized.connect(_layout)
+	get_viewport().size_changed.connect(_layout)
 	_layout()
 
 
 func _layout() -> void:
-	var w := size.x
-	var h := size.y
+	# size from the viewport itself: a Control under a CanvasLayer can start at size 0
+	var vs := get_viewport().get_visible_rect().size
+	position = Vector2.ZERO
+	size = vs
+	var w := vs.x
+	var h := vs.y
 	_buttons = [
 		{"id": "left", "action": "steer_left", "c": Vector2(125, h - 130), "r": 92.0, "label": "◀"},
 		{"id": "right", "action": "steer_right", "c": Vector2(330, h - 130), "r": 92.0, "label": "▶"},

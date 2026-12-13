@@ -333,8 +333,32 @@ func _process(dt: float) -> void:
 	_update_sounds(dt)
 
 
+static var _puff_tex: ImageTexture
+
+
+static func puff_texture() -> ImageTexture:
+	if _puff_tex == null:
+		var n := 64
+		var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var d := Vector2(x - n * 0.5 + 0.5, y - n * 0.5 + 0.5).length() / (n * 0.5)
+				var a := clampf(1.0 - d, 0.0, 1.0)
+				img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a)))
+		img.generate_mipmaps()
+		_puff_tex = ImageTexture.create_from_image(img)
+	return _puff_tex
+
+
+static func _ramp(c0: Color, c1: Color) -> Gradient:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 1.0])
+	g.colors = PackedColorArray([c0, c1])
+	return g
+
+
 func _make_smoke() -> void:
-	var tex: Texture2D = load("res://assets/fx/smoke.png")
+	var tex: Texture2D = puff_texture()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = tex
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -344,9 +368,7 @@ func _make_smoke() -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.2, 1.2)
 	quad.material = mat
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 0.55))
-	grad.set_color(1, Color(1, 1, 1, 0.0))
+	var grad := _ramp(Color(0.95, 0.95, 0.95, 0.6), Color(1, 1, 1, 0.0))
 	var curve := Curve.new()
 	curve.add_point(Vector2(0, 0.5))
 	curve.add_point(Vector2(1, 2.2))
@@ -378,14 +400,13 @@ func _make_nitro_flame() -> void:
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.vertex_color_use_as_albedo = true
-	mat.albedo_texture = load("res://assets/fx/smoke.png")
+	mat.albedo_texture = puff_texture()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.55, 0.55)
 	quad.material = mat
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.6, 0.9, 1.0, 1.0))
-	grad.add_point(0.4, Color(0.2, 0.5, 1.0, 0.8))
-	grad.set_color(grad.get_point_count() - 1, Color(1.0, 0.4, 0.1, 0.0))
+	grad.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+	grad.colors = PackedColorArray([Color(0.6, 0.9, 1.0, 1.0), Color(0.2, 0.5, 1.0, 0.8), Color(1.0, 0.4, 0.1, 0.0)])
 	var p := CPUParticles3D.new()
 	p.mesh = quad
 	p.amount = 30
