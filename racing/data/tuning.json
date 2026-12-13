@@ -1,0 +1,21 @@
+{
+  "max_speed": 38.0,
+  "accel": 15.0,
+  "brake": 28.0,
+  "reverse_speed": 9.0,
+  "drag": 0.25,
+  "steer_rate": 2.1,
+  "steer_high_speed_factor": 0.6,
+  "grip": 9.0,
+  "drift_grip": 3.5,
+  "drift_steer_mult": 1.35,
+  "drift_min_speed": 13.0,
+  "drift_speed_keep": 0.85,
+  "nitro_gain": 0.22,
+  "nitro_burn": 0.4,
+  "nitro_accel": 16.0,
+  "nitro_speed_bonus": 1.3,
+  "offroad_max_speed": 0.55,
+  "camera_distance": 7.0,
+  "camera_height": 2.6
+}

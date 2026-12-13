@@ -1,0 +1,10 @@
+{
+  "cars": [
+    {"id": "hatchback", "name": "Хэтчбек", "model": "hatchback-sports", "speed": 1.00, "accel": 1.00, "grip": 1.00, "nitro": 1.00, "unlock": "start"},
+    {"id": "sedan_sport", "name": "Спорт-седан", "model": "sedan-sports", "speed": 1.04, "accel": 0.97, "grip": 1.05, "nitro": 1.05, "unlock": "cup_bronze"},
+    {"id": "police", "name": "Полиция", "model": "police", "speed": 1.06, "accel": 1.08, "grip": 0.92, "nitro": 1.15, "unlock": "cup_silver"},
+    {"id": "race", "name": "Болид", "model": "race", "speed": 1.10, "accel": 1.10, "grip": 1.12, "nitro": 1.00, "unlock": "cup_gold"},
+    {"id": "future", "name": "Будущее", "model": "race-future", "speed": 1.15, "accel": 1.15, "grip": 1.10, "nitro": 1.20, "unlock": "all_gold"}
+  ],
+  "bot_models": ["sedan", "taxi", "suv", "van", "sedan-sports", "hatchback-sports", "police", "race"]
+}
