@@ -24,3 +24,4 @@ decision is not deleted: a new line says "replaces #N".
 | 16 | 2026-12-19 | 4 | plain git, no git-lfs | — | agent | each cloud session clones the repo again, LFS objects would be re-downloaded every time (bandwidth quota); LFS auth through the session's git proxy is unverified; CC0 packs are tens of MB |
 | 17 | 2026-12-19 | 4 | debug APK: arm64-v8a only, signed by Ubuntu apksigner behind the SDK folder names Godot 4.8 checks; AAB for Google Play later needs the real SDK (dl.google.com) and the gradle build | — | agent | dl.google.com is closed; APK 28 MB instead of ~50 MB; the Play requires 64-bit anyway |
 | 18 | 2026-12-19 | 4 | Blender 4.0.2 from Ubuntu for scripted model fixes and light baking | — | agent | download.blender.org is closed; PyPI bpy needs Python 3.11 and has no CLI |
+| 19 | 2026-12-19 | 4 | hello APK runs on the user's phone: 60 FPS on the Mobile renderer, GPU Adreno 730 | — | user | answered '60fps, 730' after installing build/hello-world.apk |

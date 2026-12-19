@@ -41,7 +41,7 @@ files: ENV.md
 - [ ] full setup installed: engine, CLI, plugin/skills, MCP, tests, linter, export — check: python3 {skill}/scripts/envcheck.py --engine {engine} SKIP: envcheck looks for macOS paths (brew, /usr/libexec/java_home, ~/Library/...); the Linux equivalents are installed and checked: Godot 4.8, templates in ~/.local/share/godot, SDK folders in /opt/android-sdk, JDK 17, GUT 9.7.1, gdtoolkit 4.8.0; the debug APK exports and verifies
 - [ ] editor MCP connected: `claude mcp list` ✔ and a real tool call succeeded — check: manual SKIP: no editor MCP in this cloud setup (decision): no screen, user on a phone, MCP entries do not survive the container
 - [x] hello project: TEST and CAPTURE pass (studio.py verify) — check: grep -q "^VERIFIED: yes" .studioigor/ENV.md
-- [ ] user saw the project running on their machine — check: user
+- [x] user saw the project running on their machine — check: user
 
 ## Phase 5 — Assets and look-dev
 files: ASSETS.md

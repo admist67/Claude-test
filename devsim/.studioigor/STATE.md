@@ -1,11 +1,11 @@
 # studioigor — Симулятор программиста
 
 PROJECT: Симулятор программиста
-PHASE: 4 — Environment
-UPDATED: 2026-12-19 13:20
+PHASE: 5 — Assets and look-dev
+UPDATED: 2026-12-19 13:34
 
 ## Now
-user installs build/hello-world.apk and confirms it runs (FPS/GPU from the corner) → tick 'saw' → phase 5
+phase 5: assets and look-dev — research/assets.md, strategy by category (CC0 packs recolored to the palette), look-dev room in-engine from real models, APK + captures for approval
 
 ## Open questions
 - none
@@ -17,3 +17,4 @@ user installs build/hello-world.apk and confirms it runs (FPS/GPU from the corne
 | 2026-12-19 12:47 | 3 — Platform and engine | phase 2: style locked — 'Лоу-фай вечер' (two lights: warm = life, cold = work); art bible; look-dev scene and 5 frames in .studioigor/lookdev/ | phase 3: platform and engine — Godot already chosen by the user; stack research for Android (renderer, outline, baked light), confirm platforms |
 | 2026-12-19 12:55 | 4 — Environment | phase 3 closed: Android only (landscape), Godot 4.8 + GDScript, Mobile renderer with OpenGL fallback, depth-only outline checked on Mobile (lookdev frame 6), TECH.md filled (ADR, budgets, structure) | phase 4: environment — research/environment.md, envcheck, Godot 4.8 + export templates from GitHub releases, Android SDK pieces (dl.google.com closed: apt apksigner or ask to allow), hello project, verify, APK to the user |
 | 2026-12-19 13:20 | 4 — Environment | phase 4: Godot 4.8 + Android templates, Ubuntu apksigner/adb behind the SDK folders 4.8 checks, GUT 9.7.1, gdtoolkit 4.8.0, Blender 4.0.2; hello room (first person, touch stick + look drag, ink outline, Mobile renderer) — TEST and CAPTURE verified, debug APK 28 MB (API 36, v2+v3); tools/setup_env.sh rebuilds the setup in a fresh container | user installs build/hello-world.apk and confirms it runs (FPS/GPU from the corner) → tick 'saw' → phase 5 |
+| 2026-12-19 13:34 | 5 — Assets and look-dev | phase 4 closed: the user ran the hello APK — 60 FPS, Adreno 730; 4 pipeline proposals accepted | phase 5: assets and look-dev — research/assets.md, strategy by category (CC0 packs recolored to the palette), look-dev room in-engine from real models, APK + captures for approval |
