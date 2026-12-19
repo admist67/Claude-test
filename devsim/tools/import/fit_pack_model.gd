@@ -67,7 +67,9 @@ func _recolor(root: Node3D, mats: Dictionary, src: String) -> void:
 		for i in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(i)
 			var nm := m.resource_name if m else ""
-			var key: String = mats.get(nm, mats.get("*", ""))
+			# Blender adds ".001" to duplicate names: "Wood.005" falls back to "Wood"
+			var base := nm.get_slice(".", 0) if nm.get_slice(".", 1).is_valid_int() else nm
+			var key: String = mats.get(nm, mats.get(base, mats.get("*", "")))
 			if key.is_empty():
 				push_warning("%s: material '%s' has no palette key" % [src, nm])
 				continue

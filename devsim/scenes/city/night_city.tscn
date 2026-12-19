@@ -1,0 +1,137 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/night_city.gd" id="1_h1l37"]
+[ext_resource type="Shader" path="res://view/shaders/city_kaykit.gdshader" id="2_x6kpt"]
+[ext_resource type="Texture2D" path="res://assets/kaykit_city/citybits_texture.png" id="3_koib2"]
+[ext_resource type="ArrayMesh" path="res://scenes/city/near.res" id="4_s2787"]
+[ext_resource type="Shader" path="res://view/shaders/city_blocks.gdshader" id="5_get40"]
+[ext_resource type="ArrayMesh" path="res://scenes/city/blocks.res" id="6_la6bk"]
+[ext_resource type="Shader" path="res://view/shaders/city_traffic.gdshader" id="7_jpn8i"]
+[ext_resource type="ArrayMesh" path="res://scenes/city/car_0.res" id="8_ti2lq"]
+[ext_resource type="ArrayMesh" path="res://scenes/city/car_1.res" id="9_6vn6j"]
+[ext_resource type="ArrayMesh" path="res://scenes/city/car_2.res" id="10_4ivir"]
+[ext_resource type="ArrayMesh" path="res://scenes/city/car_3.res" id="11_nqng6"]
+[ext_resource type="Shader" path="res://view/shaders/city_sky.gdshader" id="12_nf8em"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_tbms7"]
+render_priority = 0
+shader = ExtResource("2_x6kpt")
+shader_parameter/atlas = ExtResource("3_koib2")
+shader_parameter/night = Color(0.36078432, 0.38039216, 0.627451, 1)
+shader_parameter/night_level = null
+shader_parameter/moon_dir = null
+shader_parameter/lamp = Color(1, 0.6, 0.2784314, 1)
+shader_parameter/lamp_energy = null
+shader_parameter/lamp_spacing = 22.0
+shader_parameter/lamp_z1 = -2.0
+shader_parameter/lamp_z2 = -17.5
+shader_parameter/warm = Color(1, 0.78039217, 0.4509804, 1)
+shader_parameter/cold = Color(0.61960787, 0.78039217, 1, 1)
+shader_parameter/window_energy = null
+shader_parameter/fog_color = Color(0.2, 0.14901961, 0.3019608, 1)
+shader_parameter/fog_near = 90.0
+shader_parameter/fog_far = 1150.0
+shader_parameter/city_origin = null
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_13cvq"]
+render_priority = 0
+shader = ExtResource("5_get40")
+shader_parameter/night = Color(0.36078432, 0.38039216, 0.627451, 1)
+shader_parameter/night_level = null
+shader_parameter/panel = Color(0.61960787, 0.6, 0.7019608, 1)
+shader_parameter/tower = Color(0.32156864, 0.38039216, 0.49803922, 1)
+shader_parameter/warm = Color(1, 0.78039217, 0.4509804, 1)
+shader_parameter/cold = Color(0.61960787, 0.78039217, 1, 1)
+shader_parameter/window_energy = null
+shader_parameter/cell = null
+shader_parameter/moon_dir = null
+shader_parameter/fog_color = Color(0.2, 0.14901961, 0.3019608, 1)
+shader_parameter/fog_near = 90.0
+shader_parameter/fog_far = 1150.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_xnd7t"]
+render_priority = 0
+shader = ExtResource("7_jpn8i")
+shader_parameter/length_m = 1100.0
+shader_parameter/speed = null
+shader_parameter/slot = null
+shader_parameter/density = null
+shader_parameter/head = null
+shader_parameter/tail = null
+shader_parameter/energy = null
+shader_parameter/fog_color = Color(0.2, 0.14901961, 0.3019608, 1)
+shader_parameter/fog_far = 1150.0
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_x0lih"]
+size = Vector2(1100, 11)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pmq2a"]
+render_priority = 0
+shader = ExtResource("12_nf8em")
+shader_parameter/zenith = Color(0.03137255, 0.03529412, 0.101960786, 1)
+shader_parameter/mid = Color(0.09019608, 0.078431375, 0.21960784, 1)
+shader_parameter/horizon = Color(0.41960785, 0.23921569, 0.36078432, 1)
+shader_parameter/moon_dir = Vector3(-0.45, 0.2, -1)
+shader_parameter/moon_color = null
+shader_parameter/stars = null
+
+[sub_resource type="SphereMesh" id="SphereMesh_dvdal"]
+radius = 1400.0
+height = 2800.0
+radial_segments = 32
+rings = 16
+
+[node name="NightCity" type="Node3D" unique_id=1268268989]
+script = ExtResource("1_h1l37")
+
+[node name="Near" type="MeshInstance3D" parent="." unique_id=1289162539]
+material_override = SubResource("ShaderMaterial_tbms7")
+cast_shadow = 0
+mesh = ExtResource("4_s2787")
+
+[node name="Blocks" type="MeshInstance3D" parent="." unique_id=791654469]
+material_override = SubResource("ShaderMaterial_13cvq")
+cast_shadow = 0
+mesh = ExtResource("6_la6bk")
+
+[node name="Traffic" type="MeshInstance3D" parent="." unique_id=2058555647]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 12.15, -240)
+material_override = SubResource("ShaderMaterial_xnd7t")
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_x0lih")
+
+[node name="Cars" type="Node3D" parent="." unique_id=771748911]
+
+[node name="Car0" type="MeshInstance3D" parent="Cars" unique_id=591983154]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -79.15166, 0, -7.3)
+material_override = SubResource("ShaderMaterial_tbms7")
+cast_shadow = 0
+mesh = ExtResource("8_ti2lq")
+metadata/speed = 9.018729
+
+[node name="Car1" type="MeshInstance3D" parent="Cars" unique_id=650386921]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 1.3424988, 0, -11.7)
+material_override = SubResource("ShaderMaterial_tbms7")
+cast_shadow = 0
+mesh = ExtResource("9_6vn6j")
+metadata/speed = 9.182257
+
+[node name="Car2" type="MeshInstance3D" parent="Cars" unique_id=456807380]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 57.017715, 0, -7.3)
+material_override = SubResource("ShaderMaterial_tbms7")
+cast_shadow = 0
+mesh = ExtResource("10_4ivir")
+metadata/speed = 10.0151615
+
+[node name="Car3" type="MeshInstance3D" parent="Cars" unique_id=485619909]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 54.29106, 0, -11.7)
+material_override = SubResource("ShaderMaterial_tbms7")
+cast_shadow = 0
+mesh = ExtResource("11_nqng6")
+metadata/speed = 9.800825
+
+[node name="Sky" type="MeshInstance3D" parent="." unique_id=1326025312]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 24.5, 2.1)
+material_override = SubResource("ShaderMaterial_pmq2a")
+cast_shadow = 0
+mesh = SubResource("SphereMesh_dvdal")

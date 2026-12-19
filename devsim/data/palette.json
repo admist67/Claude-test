@@ -61,6 +61,13 @@
 		"source": "art/packs/kaykit_furniturebits_texture.png",
 		"out": "assets/kaykit_furniture/furniturebits_texture.png",
 		"gradient": 0.55,
+		"glow": {
+			"_doc": "kaykit_glow.tres: the same atlas, these rects glow (the lamp shade cells); used by lamp_table only",
+			"out": "assets/kaykit_furniture/furniturebits_glow.png",
+			"rects": [[0, 512, 256, 256], [0, 768, 128, 256]],
+			"emission": "#ff9a3c",
+			"energy": 0.55
+		},
 		"cells": [
 			[0, 0, 384, 256, "bed_wood"],
 			[384, 0, 256, 256, "wood"],

@@ -2,10 +2,10 @@
 
 PROJECT: Симулятор программиста
 PHASE: 6 — Mechanics
-UPDATED: 2026-12-19 16:42
+UPDATED: 2026-12-19 17:24
 
 ## Now
-phase 6: mechanics — M01 Код-сессия first: research → spec → gym → the user plays
+user plays APK 0.3 and sends FPS/dc from the window view; then M01 Код-сессия research
 
 ## Open questions
 - none
@@ -20,3 +20,4 @@ phase 6: mechanics — M01 Код-сессия first: research → spec → gym 
 | 2026-12-19 13:34 | 5 — Assets and look-dev | phase 4 closed: the user ran the hello APK — 60 FPS, Adreno 730; 4 pipeline proposals accepted | phase 5: assets and look-dev — research/assets.md, strategy by category (CC0 packs recolored to the palette), look-dev room in-engine from real models, APK + captures for approval |
 | 2026-12-19 16:36 | 5 — Assets and look-dev | phase 5: look-dev room built in-engine from Kenney/KayKit/Quaternius packs recolored on import; live IDE, Палыч idle, steam, fairy lights, HUD + code-session mock, sit/stand camera; APK 0.2 + 5 views captured | user approves the look-dev and the strategy by category, picks music; then tick both user gates, commit --tag lookdev-v1 |
 | 2026-12-19 16:42 | 6 — Mechanics | phase 5 closed: look-dev approved by the user (APK 0.2), strategy by category agreed, music = own procedural lo-fi | phase 6: mechanics — M01 Код-сессия first: research → spec → gym → the user plays |
+| 2026-12-19 17:24 | 6 — Mechanics | look-dev v0.3 by the user's feedback: Quaternius bookcase with built-in books, writing desk, office chair, KayKit lamp/cacti/wall shelf (nothing floats); 3D night city behind the window (8th floor): KayKit houses with per-window lights, panel blocks, towers, TV tower, bridge traffic, sky; APK 0.3 | user plays APK 0.3 and sends FPS/dc from the window view; then M01 Код-сессия research |

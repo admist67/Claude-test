@@ -20,7 +20,7 @@ PLATFORMS: android
 - ≤ 150 draw calls in rooms, ≤ 250 in the city; ≤ 300k triangles on screen; ≤ 2 real-time shadowed lights, the rest baked or emissive.
 - Textures: palette atlases 512–1024 px; screens through SubViewport ≤ 1600×912.
 - Memory ≤ 1.2 GB; APK ≤ 150 MB; a location loads ≤ 5 s.
-- Test device: the user's phone, Adreno 730 (flagship) — hello room 60 fps (2026-12-19). Budgets above stay for mid-range phones.
+- Test device: the user's phone, Adreno 730 (flagship), 2414×1080 — hello room 60 fps; look-dev room APK 0.2: 60 fps, 99 draw calls, 35k tris in the bookcase view (2026-12-19). Budgets above stay for mid-range phones.
 
 ## Project structure
 - `core/` — game time and day, saves, input actions, event bus

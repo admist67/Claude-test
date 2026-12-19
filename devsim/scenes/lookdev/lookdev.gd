@@ -14,6 +14,8 @@ const VIEWS := {
 	"wide": [Vector3(1.62, 0, 1.68), Vector3(-0.9, 0.95, -1.0)],
 	"desk": [Vector3(0.15, 0, -0.35), Vector3(-0.85, 0.95, -1.7)],
 	"mug": [Vector3(0.05, 0, -1.05), Vector3(-0.42, 0.86, -1.62)],
+	"shelf": [Vector3(0.35, 0, -0.15), Vector3(1.25, 1.15, -1.9)],
+	"window": [Vector3(-0.75, 0, -1.0), Vector3(-1.0, 1.45, -6.0)],
 }
 
 var _far_screen: Material

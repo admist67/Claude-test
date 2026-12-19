@@ -35,7 +35,9 @@ EDITOR: none (cloud without a screen)
 - GitHub archive URLs of other repos are blocked by the session's repo scope: `git clone --depth 1 --branch <tag>` works, release assets download normally.
 - Label3D trims leading spaces (NBSP too): indent code on screens with "→".
 - After editing .gd outside Godot: `gdformat <files>` (tabs) and `gdlint`; long doc comments break the 100-char limit.
-- Look-dev views: add a game argument after `--`: `--view=door|npc|wide|desk|mug` (player start), with `--inputs tools/inputs/lookdev_sit.json` for the code session. 1600x720 = the phone's 20:9.
+- Look-dev views: add a game argument after `--`: `--view=door|npc|wide|desk|mug|shelf|window` (player start), with `--inputs tools/inputs/lookdev_sit.json` for the code session. 1600x720 = the phone's 20:9.
 - Scene `scenes/lookdev/lookdev.tscn` is generated: edit `tools/build_lookdev.gd`, then `godot --headless --path . -s tools/build_lookdev.gd`.
+- The night city `scenes/city/night_city.tscn` (+ its meshes `scenes/city/*.res`) is generated too: `data/city.json` + `tools/build_city.gd`, run `godot --headless --path . -s tools/build_city.gd` BEFORE build_lookdev (the room instances it).
+- KayKit City atlas: one colour cell paints both window glass and blue walls; build_city treats only glass pieces up to 3.4 m as panes.
 - New pack models: copy into `assets/<pack>/`, add rules to `data/import_packs.json`, run `godot --headless --import --path .`; windowed runs (CAPTURE) and GUT never import.
 - Palette change: edit `data/palette.json`, run `python3 tools/palette.py` (materials + KayKit atlas).

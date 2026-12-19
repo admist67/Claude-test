@@ -30,7 +30,8 @@ def color(vals: list[float]) -> str:
 def write(key: str, props: dict, ext: str = "") -> None:
     head = '[gd_resource type="StandardMaterial3D" format=3]\n\n'
     if ext:
-        head = '[gd_resource type="StandardMaterial3D" load_steps=2 format=3]\n\n' + ext + "\n"
+        steps = ext.count("[ext_resource") + 1
+        head = f'[gd_resource type="StandardMaterial3D" load_steps={steps} format=3]\n\n' + ext + "\n"
     body = "".join(f"{k} = {v}\n" for k, v in props.items())
     (OUT / f"{key}.tres").write_text(head + f'[resource]\nresource_name = "{key}"\n' + body)
 
@@ -68,6 +69,15 @@ def materials() -> None:
     ka = PAL["kaykit_atlas"]
     ext = f'[ext_resource type="Texture2D" path="res://{ka["out"]}" id="1_atlas"]\n'
     write("kaykit_atlas", toon({"albedo_texture": 'ExtResource("1_atlas")'}), ext)
+    g = ka["glow"]
+    ext += f'[ext_resource type="Texture2D" path="res://{g["out"]}" id="2_glow"]\n'
+    write("kaykit_glow", toon({
+        "albedo_texture": 'ExtResource("1_atlas")',
+        "emission_enabled": "true",
+        "emission": color(rgba(g["emission"])),
+        "emission_energy_multiplier": g["energy"],
+        "emission_texture": 'ExtResource("2_glow")',
+    }), ext)
 
 
 def atlas() -> None:
@@ -86,6 +96,10 @@ def atlas() -> None:
         f = 1.0 + (cell / max(float(cell.mean()), 1e-3) - 1.0) * k
         out[y : y + h, x : x + w] = np.clip(base * f[..., None], 0.0, 1.0)
     Image.fromarray((out * 255.0 + 0.5).astype(np.uint8)).save(ROOT / ka["out"])
+    mask = np.zeros(src.shape[:2], dtype=np.uint8)
+    for x, y, w, h in ka["glow"]["rects"]:
+        mask[y : y + h, x : x + w] = 255
+    Image.fromarray(mask).convert("RGB").save(ROOT / ka["glow"]["out"])
 
 
 if __name__ == "__main__":

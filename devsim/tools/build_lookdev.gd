@@ -7,6 +7,7 @@ const OUT := "res://scenes/lookdev/lookdev.tscn"
 const KF := "res://assets/kenney_furniture/"
 const KK := "res://assets/kaykit_furniture/"
 const QP := "res://assets/quaternius_people/"
+const QF := "res://assets/quaternius_furniture/"
 const MAT := "res://assets/materials/"
 const TOP := 0.768  # desk top
 
@@ -234,15 +235,14 @@ func build_shell() -> void:
 	box("HallCeiling", Vector3(1.6, 0.05, 3.4), Vector3(2.8, 2.6, -1.0), "ceiling", shell)
 	model(KF + "coatRackStanding.fbx", "CoatRack", Vector3(3.2, 0, -2.25), 20, 1, shell)
 	box("HallLampShade", Vector3(0.26, 0.1, 0.26), Vector3(2.75, 2.52, -1.0), "lamp_shade", shell)
-	# outside: the evening city
-	var sky := quad(
-		"City",
-		Vector2(16, 8),
-		Vector3(-1.0, 1.5, -6.5),
-		shader_mat("res://view/shaders/sky_night.gdshader", {"energy": 1.0}),
-		shell
+	# outside: the night city (tools/build_city.gd), the street 8 floors below the window
+	var city: Node3D = load("res://scenes/city/night_city.tscn").instantiate()
+	var city_cfg: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://data/city.json")
 	)
-	sky.extra_cull_margin = 1.0
+	var vo: Array = city_cfg["view_offset"]
+	city.position = Vector3(vo[0], vo[1], vo[2])
+	add(city, shell, "City")
 	# collisions of the shell
 	var body := StaticBody3D.new()
 	add(body, shell, "Solid")
@@ -334,27 +334,22 @@ func _window_wall(parent: Node, x0: float, x1: float, z: float) -> void:
 
 func build_furniture() -> void:
 	var p := group("Furniture")
-	model(KF + "desk.fbx", "Desk", Vector3(-1.0, 0, -1.58), 0, 1, p)
-	model(KF + "chairDesk.fbx", "Chair", Vector3(-0.22, 0, -0.95), 232, 1, p)
-	model(KF + "pottedPlant.fbx", "Plant", Vector3(0.18, 0, -1.72), 15, 1, p)
+	model(QF + "Desk.fbx", "Desk", Vector3(-1.0, 0, -1.615), 0, 1, p)
+	model(QF + "OfficeChair.fbx", "Chair", Vector3(-0.3, 0, -0.95), 215, 1, p)
+	model(KK + "cactus_medium_A.gltf", "Plant", Vector3(0.18, 0, -1.74), 15, 1, p)
 	model(KK + "bed_single_A.gltf", "Bed", Vector3(-1.42, 0, 0.0), 0, 1, p)
 	model(KF + "rugRectangle.fbx", "Rug", Vector3(0.45, 0.002, 0.35), 90, 1, p)
-	# the bookcase in the back-right corner, filled
-	var bc := group("Bookcase", Vector3(1.2, 0, -1.74), 0, p)
-	model(KF + "bookcaseOpen.fbx", "Frame", Vector3.ZERO, 0, 1, bc)
-	model(KF + "books.fbx", "Books1", Vector3(-0.22, 0.055, 0.02), 0, 1, bc)
-	model(KF + "cardboardBoxOpen.fbx", "ShelfBox", Vector3(0.18, 0.055, 0), 0, 0.5, bc)
-	model(KF + "booksB.fbx", "Books2", Vector3(-0.21, 0.49, 0.02), 0, 1, bc)
-	model(KF + "books.fbx", "Books3", Vector3(0.1, 0.49, 0.02), 180, 1, bc)
-	model(KF + "books.fbx", "Books4", Vector3(-0.1, 0.93, 0.02), 0, 1, bc)
-	model(KF + "plantSmall1.fbx", "ShelfPlant", Vector3(0.22, 0.93, 0), 0, 1, bc)
-	model(KF + "booksB.fbx", "Books5", Vector3(-0.23, 1.37, 0.02), 180, 1, bc)
-	model(KF + "speakerSmall.fbx", "Speaker", Vector3(0.2, 1.37, 0.02), 0, 1, bc)
-	model(KF + "plantSmall2.fbx", "TopPlant", Vector3(-0.2, 1.77, -0.04), 0, 1, bc)
-	model(KF + "cardboardBoxClosed.fbx", "TopBox", Vector3(0.18, 1.77, -0.06), 8, 0.6, bc)
-	# moving boxes: he has just moved in
+	# the landlord's old bookcase in the back-right corner: the books are part of the model
+	var bc := group("Bookcase", Vector3(1.25, 0, -1.815), 0, p)
+	model(QF + "Bookcase_Books.fbx", "Frame", Vector3.ZERO, 0, 1, bc)
+	var bc_top := 3.185 * 0.55  # the flat top behind the crest (probed from the mesh)
+	model(KF + "cardboardBoxClosed.fbx", "TopBox", Vector3(0.2, bc_top, -0.02), 8, 0.55, bc)
+	model(KK + "cactus_small_B.gltf", "TopCactus", Vector3(-0.3, bc_top, 0.02), 30, 1, bc)
+	# a wall shelf over the bed, with its own books and frame
+	model(KK + "shelf_B_small_decorated.gltf", "WallShelf", Vector3(-1.84, 1.3, -0.45), 90, 1, p)
+	# moving boxes: he has just moved in (the closed box's top flap is at 0.48 m)
 	model(KF + "cardboardBoxClosed.fbx", "Box1", Vector3(1.55, 0, 0.45), -12, 0.8, p)
-	model(KF + "cardboardBoxClosed.fbx", "Box2", Vector3(1.5, 0.45, 0.5), 9, 0.65, p)
+	model(KF + "cardboardBoxClosed.fbx", "Box2", Vector3(1.5, 0.48 * 0.8, 0.5), 9, 0.65, p)
 	model(KF + "cardboardBoxOpen.fbx", "Box3", Vector3(1.45, 0, 1.15), 70, 0.7, p)
 
 
@@ -396,7 +391,7 @@ func build_desk() -> void:
 		),
 		hinge
 	)
-	model(KF + "lampSquareTable.fbx", "Lamp", Vector3(-1.58, TOP, -1.82), 30, 1, d)
+	model(KK + "lamp_table.gltf", "Lamp", Vector3(-1.6, TOP, -1.83), 0, 1, d)
 	# the mug, still steaming
 	var mug := group("Mug", Vector3(-0.42, TOP, -1.62), 0, d)
 	var cm := CylinderMesh.new()
@@ -424,7 +419,7 @@ func build_desk() -> void:
 	box(
 		"Papers",
 		Vector3(0.21, 0.02, 0.29),
-		Vector3(-0.36, TOP + 0.01, -1.36),
+		Vector3(-0.36, TOP + 0.01, -1.43),
 		"white",
 		d,
 		Vector3(0, 12, 0)
@@ -609,7 +604,7 @@ func build_people() -> void:
 
 func build_lights() -> void:
 	var l := group("Lights")
-	omni("DeskLamp", Vector3(-1.5, TOP + 0.3, -1.64), "#ffad5e", 1.3, 3.2, true, l)
+	omni("DeskLamp", Vector3(-1.56, TOP + 0.22, -1.72), "#ffad5e", 1.3, 3.2, true, l)
 	omni("MonitorGlow", Vector3(-0.85, TOP + 0.33, -1.45), "#6fa6ff", 1.1, 2.2, false, l)
 	omni("LaptopGlow", Vector3(-1.38, TOP + 0.16, -1.48), "#8fb6ff", 0.35, 1.0, false, l)
 	omni("FairyA", Vector3(-1.4, 2.3, -1.85), "#ffb870", 0.6, 2.2, false, l)
