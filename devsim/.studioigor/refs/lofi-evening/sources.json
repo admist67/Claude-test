@@ -1,0 +1,66 @@
+{
+  "title": "Лоу-фай вечер",
+  "text": "Правило: в каждой сцене два света — тёплый (жизнь, люди, дом) и холодный (экраны, работа, город); их баланс показывает состояние героя. Настроение: уютный поздний вечер, лампа и светящийся монитор, огни города в окне. Форма: мягкий скруглённый low-poly, тонкий контур, уютный беспорядок (кружки, растения, провода, стикеры). Цвет: тёплый янтарь против синего, акцент — мятный (интерактивное).",
+  "palette": [],
+  "tags": [
+    "3D",
+    "вечер",
+    "toon-шейдер",
+    "свечение"
+  ],
+  "items": [
+    {
+      "file": "local-471eb217.png",
+      "url": "",
+      "page": "",
+      "title": "Комната героя, ночь (R1)",
+      "credit": "own look-dev render: Godot 4.7 + Kenney/KayKit/Quaternius (CC0)",
+      "license": "own render",
+      "api": "local",
+      "query": "",
+      "generated": false,
+      "note": "R1 winner: warm lamp + hall vs cold screens and night; thin indigo ink lines; deep blue ambient",
+      "w": 1600,
+      "h": 900,
+      "sha1": "471eb217e06762c18b19f0c411b7a8def86f0991"
+    },
+    {
+      "file": "local-58ac9924.jpg",
+      "url": "",
+      "page": "",
+      "title": "Комната на закате + HUD (R3)",
+      "credit": "own look-dev render",
+      "license": "own render",
+      "api": "local",
+      "query": "",
+      "generated": false,
+      "note": "game screen: golden-hour sun paints the wall warm, screens stay cold; HUD panels navy 84%, mint = interactive",
+      "w": 1800,
+      "h": 860,
+      "sha1": "58ac9924702c577cfbd797fcbf20e3a4ad8ac56d"
+    },
+    {
+      "file": "local-da61a69e.jpg",
+      "url": "",
+      "page": "",
+      "title": "Код-сессия (R3)",
+      "credit": "own look-dev render",
+      "license": "own render",
+      "api": "local",
+      "query": "",
+      "generated": false,
+      "note": "core loop screen: IDE on the in-world monitor, autocomplete = hand of cards; selected card mint glow",
+      "w": 1800,
+      "h": 860,
+      "sha1": "da61a69e8e5ac1bb6c57d5e2fa59c374379cbb5f"
+    }
+  ],
+  "pros": [
+    "свой узнаваемый стиль из бесплатных паков: шейдер и свет сводят разные паки в одно",
+    "прямо про программиста"
+  ],
+  "cons": [
+    "нужен свой toon-шейдер и аккуратный свет",
+    "на улице днём тёмная картинка хуже видна"
+  ]
+}

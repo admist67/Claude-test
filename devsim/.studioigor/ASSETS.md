@@ -21,3 +21,8 @@
 ## License registry
 | asset / pack | source (URL) | license | author | path | attribution |
 |---|---|---|---|---|---|
+| Furniture Kit 1.0 (desk, chairs, walls, books, boxes, lamps, plants) | https://kenney.nl (mirror: github.com/beep2bleep/freeassetsbykenneynlandquaternius) | CC0 1.0 | Kenney | lookdev/scene/assets/kenney/ | not required (credit "Kenney" in titles) |
+| KayKit Furniture Bits 1.0 (bed, rugs, shelves) | github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0 | CC0 1.0 | Kay Lousberg | lookdev/scene/assets/kaykit/ | not required |
+| Animated Men / Women Characters (Feb 2019) | quaternius.com (mirror: github.com/beep2bleep/freeassetsbykenneynlandquaternius) | CC0 1.0 | Quaternius | lookdev/scene/assets/chars/ | not required |
+| Nunito 800/900 (UI font) | fonts.google.com/specimen/Nunito | OFL 1.1 | Vernon Adams et al. | lookdev/scene/assets/fonts/ | keep OFL text in the build |
+| JetBrains Mono (code font) | github.com/JetBrains/JetBrainsMono | OFL 1.1 | JetBrains | lookdev/scene/assets/fonts/ | keep OFL text in the build |
