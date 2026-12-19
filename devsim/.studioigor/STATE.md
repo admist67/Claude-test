@@ -1,11 +1,11 @@
 # studioigor — Симулятор программиста
 
 PROJECT: Симулятор программиста
-PHASE: 5 — Assets and look-dev
-UPDATED: 2026-12-19 16:36
+PHASE: 6 — Mechanics
+UPDATED: 2026-12-19 16:42
 
 ## Now
-user approves the look-dev and the strategy by category, picks music; then tick both user gates, commit --tag lookdev-v1
+phase 6: mechanics — M01 Код-сессия first: research → spec → gym → the user plays
 
 ## Open questions
 - none
@@ -19,3 +19,4 @@ user approves the look-dev and the strategy by category, picks music; then tick 
 | 2026-12-19 13:20 | 4 — Environment | phase 4: Godot 4.8 + Android templates, Ubuntu apksigner/adb behind the SDK folders 4.8 checks, GUT 9.7.1, gdtoolkit 4.8.0, Blender 4.0.2; hello room (first person, touch stick + look drag, ink outline, Mobile renderer) — TEST and CAPTURE verified, debug APK 28 MB (API 36, v2+v3); tools/setup_env.sh rebuilds the setup in a fresh container | user installs build/hello-world.apk and confirms it runs (FPS/GPU from the corner) → tick 'saw' → phase 5 |
 | 2026-12-19 13:34 | 5 — Assets and look-dev | phase 4 closed: the user ran the hello APK — 60 FPS, Adreno 730; 4 pipeline proposals accepted | phase 5: assets and look-dev — research/assets.md, strategy by category (CC0 packs recolored to the palette), look-dev room in-engine from real models, APK + captures for approval |
 | 2026-12-19 16:36 | 5 — Assets and look-dev | phase 5: look-dev room built in-engine from Kenney/KayKit/Quaternius packs recolored on import; live IDE, Палыч idle, steam, fairy lights, HUD + code-session mock, sit/stand camera; APK 0.2 + 5 views captured | user approves the look-dev and the strategy by category, picks music; then tick both user gates, commit --tag lookdev-v1 |
+| 2026-12-19 16:42 | 6 — Mechanics | phase 5 closed: look-dev approved by the user (APK 0.2), strategy by category agreed, music = own procedural lo-fi | phase 6: mechanics — M01 Код-сессия first: research → spec → gym → the user plays |

@@ -23,14 +23,14 @@
 ## Strategy by category
 | category | source (pack / Blender / procedural / generation / user) | why | status |
 |---|---|---|---|
-| Interiors (flat, office, café) | Kenney Furniture 1.0 + KayKit Furniture/Restaurant Bits | CC0, same chunky shape, recolor by material name/atlas on import | agreed? |
+| Interiors (flat, office, café) | Kenney Furniture 1.0 + KayKit Furniture/Restaurant Bits | CC0, same chunky shape, recolor by material name/atlas on import | agreed |
 | City and streets | KayKit City Builder + Quaternius Modular Street/Suburban/Buildings + our sky shader | reachable on GitHub, low-poly, one style | plan |
-| People | Quaternius Animated Men/Women 2019 + Posed Background Characters, recolored per NPC | built-in clips (idle/walk/run/sit-like), CC0 | agreed? |
-| Screens, IDE, phone, UI | own code (SubViewport UI, shaders) | the game's core look, nothing to buy | agreed? |
-| Sky, VFX, light | own shaders and particles | signature techniques of the art bible | agreed? |
+| People | Quaternius Animated Men/Women 2019 + Posed Background Characters, recolored per NPC | built-in clips (idle/walk/run/sit-like), CC0 | agreed |
+| Screens, IDE, phone, UI | own code (SubViewport UI, shaders) | the game's core look, nothing to buy | agreed |
+| Sky, VFX, light | own shaders and particles | signature techniques of the art bible | agreed |
 | Gaps (props no pack has) | Blender scripts (tools/blender, palette atlas) | exact fit to the palette | plan |
 | SFX | procedural first (generated in Python), CC0 packs if a host is opened | audio hosts are blocked here | plan |
-| Music | user's decision (see requests) | taste + hosts | open |
+| Music | own procedural lo-fi (made in the project) | user chose: no licenses, no blocked hosts | agreed |
 
 ## Conventions
 - Units meters, Y up, pivot at the bottom center, front −Z; done by the import script, so a placed
@@ -48,7 +48,7 @@
 - Fonts: Nunito 800/900 → fallback JetBrains Mono Bold; no ★ glyph (draw stars).
 
 ## Requests to the user
-- Music: procedural lo-fi made in the project, CC0 tracks (needs audio hosts opened), or the user's own.
+- none (music: own procedural lo-fi, decided 2026-12-19)
 
 ## License registry
 | asset / pack | source (URL) | license | author | path | attribution |
