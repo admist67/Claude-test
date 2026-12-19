@@ -6,9 +6,17 @@
   "price": 12000,
   "hours": 8,
   "start_hour": 18,
+  "brief_title": "«Брат, сайт нужен к ночи!»",
+  "brief": [
+    "Заполни все 4 полоски фич до дедлайна: у тебя 8 часов.",
+    "В час — 3 фокуса и 5 карт. Всё не сыграть: выбирай лучшие.",
+    "Карты за 0 — быстрые, но прячут баги «?». Тест их находит, Отладка чинит.",
+    "Каждый баг и каждая недоделанная фича — минус звезда.",
+    "Не хватает фокуса? Выбери карту и жми «Сборка ▶» — она останется на час и станет дешевле."
+  ],
   "features": [
     {
-      "id": "menu", "name": "Меню", "into": "в Меню", "type": "ui", "need": 11, "file": "menu.js",
+      "id": "menu", "name": "Меню", "into": "в Меню", "type": "ui", "need": 15, "file": "menu.js",
       "code": [
         ["const card = (item) => `<div class=\"card\">${item.name}</div>`"],
         ["menu.forEach((item) => list.append(card(item)))"],
@@ -21,7 +29,7 @@
       ]
     },
     {
-      "id": "cart", "name": "Корзина", "into": "в Корзину", "type": "logic", "need": 9, "file": "cart.js",
+      "id": "cart", "name": "Корзина", "into": "в Корзину", "type": "logic", "need": 12, "file": "cart.js",
       "code": [
         ["let cart = []"],
         ["function addToCart(item) {", "  cart.push({ ...item, qty: 1 })", "}"],
@@ -33,7 +41,7 @@
       ]
     },
     {
-      "id": "orders", "name": "База заказов", "into": "в Базу заказов", "type": "data", "need": 6, "file": "db.js",
+      "id": "orders", "name": "База заказов", "into": "в Базу заказов", "type": "data", "need": 8, "file": "db.js",
       "code": [
         ["const db = new Database(\"orders.sqlite\")"],
         ["db.run(\"CREATE TABLE orders (id, items, total, phone)\")"],
@@ -43,7 +51,7 @@
       ]
     },
     {
-      "id": "notify", "name": "Уведомления", "into": "в Уведомления", "type": "net", "need": 4, "file": "bot.js",
+      "id": "notify", "name": "Уведомления", "into": "в Уведомления", "type": "net", "need": 5, "file": "bot.js",
       "code": [
         ["const bot = new TelegramBot(process.env.BOT_TOKEN)"],
         ["await bot.send(ASHOT_CHAT, `Новый заказ: ${order.total} ₽`)"],

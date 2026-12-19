@@ -12,7 +12,7 @@ func test_stars_bugs_and_unfinished_cost_stars() -> void:
 	var t := _tuning()
 	assert_eq(CodeSession.stars_for(33, 33, 0, 0, 0, t), 5.0, "clean and done")
 	assert_eq(CodeSession.stars_for(33, 33, 0, 1, 0, t), 4.0, "hidden bug -1")
-	assert_eq(CodeSession.stars_for(33, 33, 0, 0, 1, t), 4.5, "known bug -0.5")
+	assert_eq(CodeSession.stars_for(33, 33, 0, 0, 1, t), 4.0, "known bug -1")
 	assert_eq(CodeSession.stars_for(30, 33, 1, 0, 0, t), 3.5, "one feature short")
 	assert_eq(CodeSession.stars_for(5, 33, 4, 3, 2, t), 0.0, "never below zero")
 
@@ -22,6 +22,23 @@ func test_pay_scales_with_stars_and_early_hours() -> void:
 	assert_eq(CodeSession.pay_for(12000, 5.0, 0, t), 13800)
 	assert_eq(CodeSession.pay_for(12000, 5.0, 2, t), 15200)
 	assert_eq(CodeSession.pay_for(12000, 0.0, 0, t), 3600)
+
+
+func test_kept_card_costs_one_less_next_hour() -> void:
+	var s := CodeSession.new(
+		CodeSession.load_json(ORDER), CodeSession.load_json(CodeSession.CARDS_PATH), _tuning(), 3
+	)
+	s.start()
+	var slot := -1
+	for i in s.hand.size():
+		if s.cost(i) > 0:
+			slot = i
+	var id := s.hand[slot]
+	var base := s.cost(slot)
+	s.end_turn(slot)
+	assert_eq(s.hand[0], id, "the kept card stays in hand")
+	assert_eq(s.hand.size(), s.tuning.hand_size, "the hand is refilled to its size")
+	assert_eq(s.cost(0), base - 1, "and costs one focus less")
 
 
 func test_same_seed_same_order() -> void:

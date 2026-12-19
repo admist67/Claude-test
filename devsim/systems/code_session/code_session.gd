@@ -18,6 +18,7 @@ var played_this_turn := 0
 var over := false
 var result: Dictionary = {}
 var rng := RandomNumberGenerator.new()
+var prepared := -1  # hand slot of the card kept from last hour: costs 1 less
 var _intent_focus := 0
 var _code_i := {}  # pool id -> next snippet index
 
@@ -93,7 +94,10 @@ func start() -> Array[Dictionary]:
 
 # ------------------------------------------------------------------ queries for the view
 func cost(i: int) -> int:
-	return int(card(i)["cost"])
+	var c := int(card(i)["cost"])
+	if i == prepared and c > 0:
+		c -= 1
+	return c
 
 
 ## Why the card in hand slot i can't be played now ("" — it can).
@@ -104,7 +108,7 @@ func block_reason(i: int) -> String:
 		why = "заказ сдан"
 	elif int(c["cost"]) < 0:
 		why = "не играется"
-	elif int(c["cost"]) > focus:
+	elif cost(i) > focus:
 		why = "мало фокуса"
 	elif c.get("target", "") != "" and targets(i).is_empty():
 		var by_target := {
@@ -222,10 +226,14 @@ func play(i: int, k: int = -1) -> Array[Dictionary]:
 			k = default_target(i)
 		if not targets(i).has(k):
 			return ev
-	focus -= int(c["cost"])
+	focus -= cost(i)
 	ev.append({"type": "play", "slot": i, "card": id, "feature": k})
 	ev.append({"type": "focus", "focus": focus})
 	hand.remove_at(i)
+	if i == prepared:
+		prepared = -1
+	elif i < prepared:
+		prepared -= 1
 	var code := _code_for(c, k)
 	if not code.is_empty():
 		ev.append({"type": "code", "lines": code, "feature": k, "tone": c.get("tone", "")})
@@ -285,7 +293,8 @@ func play(i: int, k: int = -1) -> Array[Dictionary]:
 	return ev
 
 
-func end_turn() -> Array[Dictionary]:
+## Ends the hour; the card in slot `keep` (if any) stays in hand and costs 1 less next hour.
+func end_turn(keep: int = -1) -> Array[Dictionary]:
 	var ev: Array[Dictionary] = []
 	if over:
 		return ev
@@ -301,9 +310,15 @@ func end_turn() -> Array[Dictionary]:
 				features[k]["hidden"] += 1
 				features[k]["suspect"] = true
 				ev.append({"type": "suspect", "feature": k, "by": "debt"})
-	ev.append({"type": "discard", "cards": hand.duplicate()})
+	var kept: Array[String] = []
+	prepared = -1
+	if keep >= 0 and keep < hand.size() and turn < hours() and cards[hand[keep]]["cost"] >= 0:
+		kept.append(hand[keep])
+		hand.remove_at(keep)
+		prepared = 0
+	ev.append({"type": "discard", "cards": hand.duplicate(), "keep": keep if kept.size() else -1})
 	discard.append_array(hand)
-	hand.clear()
+	hand = kept
 	# the build of this hour: every hidden bug may crash it
 	var crashed: Array[Dictionary] = []
 	for k in features.size():
@@ -369,7 +384,14 @@ func _begin_turn() -> Array[Dictionary]:
 	ev.append({"type": "turn", "turn": turn, "focus": focus})
 	for it in fired:
 		ev.append({"type": "intent", "intent": it})
-	ev.append({"type": "draw", "cards": _draw(tuning.hand_size)})
+	ev.append({"type": "draw", "cards": _draw(tuning.hand_size - hand.size())})
+	# fatigue in hand drains this hour's focus
+	var drain := 0
+	for id in hand:
+		drain += int(cards[id].get("drain", 0))
+	if drain > 0:
+		focus = maxi(0, focus - drain)
+		ev.append({"type": "focus", "focus": focus, "gain": -drain})
 	ev.append({"type": "piles"})
 	return ev
 

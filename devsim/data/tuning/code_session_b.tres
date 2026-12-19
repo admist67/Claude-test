@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-hand_size = 5
-risk_bug_chance = 0.45
-build_reveal_chance = 0.35
+risk_bug_chance = 0.6
+build_reveal_chance = 0.15
+debt_bug_chance = 0.35
+known_bug_penalty = 0.5

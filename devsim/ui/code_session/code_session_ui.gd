@@ -13,9 +13,14 @@ const IdeView := preload("res://ui/code_session/ide_view.gd")
 const ResultView := preload("res://ui/code_session/result_view.gd")
 const Juice := preload("res://ui/code_session/juice.gd")
 const SessionHud := preload("res://ui/code_session/session_hud.gd")
+const BriefView := preload("res://ui/code_session/brief_view.gd")
 const FRAME := Vector2(1600, 720)
-const HAND := Rect2(420, 524, 984, 176)
+const HAND := Rect2(420, 510, 984, 190)
 const GAP := 14.0
+
+static var _briefed := false  # the client's brief shows once per run
+static var _played_once := false
+static var _kept_once := false
 
 var session: CodeSession
 var leave_text := "Встать"
@@ -69,7 +74,19 @@ func begin(s: CodeSession) -> void:
 	add_child(_frame)
 	_build()
 	_fit()
-	_run(session.start())
+	if _briefed or not session.order.has("brief"):
+		_run(session.start())
+		return
+	_briefed = true
+	_busy = true
+	var brief: BriefView = BriefView.new()
+	_frame.add_child(brief)
+	brief.open(session.order, FRAME)
+	brief.closed.connect(
+		func() -> void:
+			_busy = false
+			_run(session.start())
+	)
 
 
 func _fit() -> void:
@@ -112,7 +129,7 @@ func _build() -> void:
 	var f0: Dictionary = session.features[0]
 	_ide.setup(
 		1160,
-		392,
+		378,
 		o["project"],
 		[
 			"// %s — %s" % [o["title"], o["client"]],
@@ -133,18 +150,13 @@ func _build() -> void:
 	_build_b.pressed.connect(_on_build)
 	_submit_b = K.button(_frame, "Сдать ✓", Vector2(1420, 618), Vector2(160, 76), 23)
 	_submit_b.pressed.connect(_on_submit)
-	_hint = K.lbl(
-		_frame,
-		"Тап — выбрать карту · ещё тап — сыграть",
-		Vector2(HAND.position.x, HAND.position.y - 58),
-		18,
-		K.TEXT,
-		K.nun9,
-		HAND.size.x,
-		HORIZONTAL_ALIGNMENT_CENTER
-	)
-	_hint.add_theme_color_override("font_outline_color", Color("141830"))
-	_hint.add_theme_constant_override("outline_size", 8)
+	_hint = K.lbl(_frame, "", Vector2(HAND.position.x, HAND.position.y - 74), 18, K.TEXT, K.nun9)
+	var pill := K.sb(Color(K.BG, 0.96), 16, K.MINT, 2)
+	pill.content_margin_left = 18
+	pill.content_margin_right = 18
+	pill.content_margin_top = 6
+	pill.content_margin_bottom = 6
+	_hint.add_theme_stylebox_override("normal", pill)
 	_result = ResultView.new()
 	_result.visible = false
 	_frame.add_child(_result)
@@ -183,6 +195,24 @@ func _refresh() -> void:
 	_style_button(_submit_b, session.can_submit())
 	_submit_b.modulate.a = 1.0 if session.can_submit() else 0.45
 	_layout_cards(false)
+	_update_hint()
+
+
+## One line over the hand that teaches the next move, until the player has made it once.
+func _update_hint() -> void:
+	var t := ""
+	if session.over:
+		t = ""
+	elif _sel >= 0 and session.block_reason(_sel) != "":
+		t = "Сейчас не сыграть · «Сборка ▶» — оставить её на следующий час (−1 фокус)"
+	elif _sel >= 0 and not _kept_once:
+		t = "Ещё тап — сыграть · «Сборка ▶» — оставить на следующий час (−1 фокус)"
+	elif _sel < 0 and not _played_once:
+		t = "Тап — выбрать карту · ещё тап — сыграть"
+	_hint.text = t
+	_hint.visible = t != ""
+	_hint.size = Vector2.ZERO  # shrink to the new text, then center over the hand
+	_hint.position.x = HAND.get_center().x - _hint.get_minimum_size().x * 0.5
 
 
 func _style_button(b: Button, hot: bool) -> void:
@@ -223,20 +253,22 @@ func _on_card(card: CardView) -> void:
 	var i := _cards.find(card)
 	if _busy or session.over or i < 0:
 		return
-	if i == _sel:
+	var why := session.block_reason(i)
+	if i == _sel and why == "":
 		_play(i, _target)
 		return
-	var why := session.block_reason(i)
 	if why != "":
 		Sfx.play("focus", 0.6, -4.0)
 		_fx.wobble(card)
 		_fx.text(why, card.position + Vector2(card.size.x * 0.5 - 100, -30), K.TEXT, 20)
+		if i != _sel and session.cost(i) >= 0 and not session.over:
+			_select(i)  # still selectable: it can be kept for the next hour
 		return
 	_select(i)
 
 
 func _on_row(k: int) -> void:
-	if _busy or _sel < 0:
+	if _busy or _sel < 0 or session.block_reason(_sel) != "":
 		return
 	if session.targets(_sel).has(k):
 		_play(_sel, k)
@@ -257,6 +289,7 @@ func _select(i: int) -> void:
 	_target = -1
 	if i >= 0:
 		Sfx.play("deal", 1.4, -6.0)
+	if i >= 0 and session.block_reason(i) == "":
 		_target = session.default_target(i)
 		for k in session.targets(i):
 			_rows[k].set_target(2 if k == _target else 1)
@@ -264,10 +297,12 @@ func _select(i: int) -> void:
 			_rows[_target].preview(session.points(i, _target))
 			_ide.set_file(session.features[_target]["file"])
 	_layout_cards(true)
+	_update_hint()
 
 
 func _play(i: int, k: int) -> void:
 	_select_clear()
+	_played_once = true
 	_hint.visible = false
 	_run(session.play(i, k))
 
@@ -283,8 +318,10 @@ func _select_clear() -> void:
 func _on_build() -> void:
 	if _busy or session.over:
 		return
+	var keep := _sel if _sel >= 0 and session.cost(_sel) >= 0 else -1
 	_select_clear()
-	_run(session.end_turn())
+	_hint.visible = false
+	_run(session.end_turn(keep))
 
 
 func _on_submit() -> void:
@@ -333,9 +370,13 @@ func _show(e: Dictionary) -> void:
 			await tw.finished
 		"focus":
 			_hud.pips(session)
-			if e.has("gain"):
+			if e.has("gain") and int(e["gain"]) > 0:
 				Sfx.play("focus", 1.2)
 				_fx.text("+%d фокуса" % e["gain"], Vector2(520, 90), K.WARM, 22)
+			elif e.has("gain"):
+				Sfx.play("junk", 0.8)
+				_fx.text("Усталость: −%d фокус" % -int(e["gain"]), Vector2(520, 90), K.BUG, 22)
+				await _wait(0.3)
 		"code":
 			_ide.cps = t.type_chars_per_sec
 			_ide.type_lines(e["lines"], e["tone"])
@@ -401,13 +442,24 @@ func _show(e: Dictionary) -> void:
 			await _deal(e["cards"])
 		"discard":
 			Sfx.play("card", 0.8, -4.0)
+			var kept: CardView = null
+			if int(e["keep"]) >= 0:
+				kept = _cards[e["keep"]]
+				_kept_once = true
 			for c in _cards:
+				if c == kept:
+					continue
 				var tw := create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC)
 				tw.tween_property(c, "position", _deck_pos - c.size * 0.25, 0.2)
 				tw.tween_property(c, "scale", Vector2(0.5, 0.5), 0.2)
 				tw.tween_property(c, "modulate:a", 0.0, 0.2)
 				tw.chain().tween_callback(c.queue_free)
 			_cards.clear()
+			if kept:
+				_cards.append(kept)
+				kept.set_prepared(session.cost(0))
+				Sfx.play("focus", 1.4, -2.0)
+				_layout_cards(true)
 			await _wait(0.2)
 		"build":
 			_ide.status("Сборка…", K.DIM)

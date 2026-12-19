@@ -1,14 +1,18 @@
 extends Panel
-## One snippet card in the hand: type stripe, focus cost, name, effect, warning.
+## One snippet card in the hand: type stripe, focus cost, name, effect, warning. A card kept
+## from last hour wears a "заготовка" tag and shows its cheaper cost.
 
 signal tapped
 
 const K := preload("res://ui/ui_kit.gd")
-const SIZE := Vector2(234, 176)
+const SIZE := Vector2(234, 190)
 
 var id := ""
 var color := K.TEXT
 var _reason: Label
+var _dots: Control
+var _stripe: Panel
+var _tag: Panel
 var _blocked := false
 var _selected := false
 
@@ -33,31 +37,65 @@ func setup(card_id: String, def: Dictionary, effect: String, w: float) -> void:
 	pivot_offset = size * 0.5
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	gui_input.connect(_on_input)
-	K.pnl(self, Vector2(16, 14), Vector2(44, 6), K.sb(color, 3))
-	var c := int(def["cost"])
-	if c >= 0:
-		for k in 2:
-			var on := k < c
-			K.dot(
-				self,
-				Vector2(w - 26 - k * 24, 18),
-				8,
-				K.COLD if on else Color(0, 0, 0, 0),
-				K.COLD if on else Color(1, 1, 1, 0.28),
-				0 if on else 2
-			)
-	var tw := w - 32
-	var name_l := _text(def["name"], Vector2(16, 28), 23, K.TEXT, K.nun9, tw)
-	var y := 28.0 + name_l.get_line_count() * 29.0 + 4.0
-	var eff := _text(effect, Vector2(16, y), 19, color.lightened(0.1), K.nun, tw)
-	y += eff.get_line_count() * 24.0 + 2.0
+	_stripe = K.pnl(self, Vector2(16, 14), Vector2(44, 6), K.sb(color, 3))
+	_dots = Control.new()
+	_dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_dots)
+	set_cost(int(def["cost"]))
+	var narrow := w < 210.0
+	var tw := w - 28
+	var name_l := _text(def["name"], Vector2(14, 28), 21 if narrow else 23, K.TEXT, K.nun9, tw)
+	var y := 28.0 + name_l.get_line_count() * (27.0 if narrow else 29.0) + 4.0
+	var eff := _text(effect, Vector2(14, y), 18 if narrow else 19, color.lightened(0.1), K.nun, tw)
+	y += eff.get_line_count() * (23.0 if narrow else 24.0) + 2.0
 	if def.has("warn"):
-		_text(def["warn"], Vector2(16, y), 15, K.BUG, K.nun, tw)
+		_text(def["warn"], Vector2(14, y), 14 if narrow else 15, K.BUG, K.nun, tw)
 	elif def.has("note"):
-		_text(def["note"], Vector2(16, y), 15, K.DIM, K.nun, tw)
-	_reason = _text("", Vector2(0, SIZE.y - 30), 15, K.TEXT, K.nun9, w)
+		_text(def["note"], Vector2(14, y), 14 if narrow else 15, K.DIM, K.nun, tw)
+	_reason = _text("", Vector2(0, SIZE.y - 28), 15, K.TEXT, K.nun9, w)
 	_reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_style()
+
+
+## Focus pips in the top right corner (junk with a negative cost shows none).
+func set_cost(c: int) -> void:
+	for d in _dots.get_children():
+		d.free()
+	if c < 0:
+		return
+	for k in 2:
+		var on := k < c
+		K.dot(
+			_dots,
+			Vector2(size.x - 26 - k * 24, 18),
+			8,
+			K.COLD if on else Color(0, 0, 0, 0),
+			K.COLD if on else Color(1, 1, 1, 0.28),
+			0 if on else 2
+		)
+
+
+## Kept from last hour: costs one focus less, says so with a mint tag over the stripe.
+func set_prepared(c: int) -> void:
+	set_cost(c)
+	if _tag:
+		return
+	_stripe.visible = false
+	_tag = K.pnl(self, Vector2(10, 8), Vector2(112, 22), K.sb(K.MINT, 11))
+	K.lbl(
+		_tag,
+		"заготовка −1",
+		Vector2(0, 1),
+		14,
+		Color("10231c"),
+		K.nun9,
+		112,
+		HORIZONTAL_ALIGNMENT_CENTER
+	)
+	_tag.scale = Vector2(0.4, 0.4)
+	create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(
+		_tag, "scale", Vector2.ONE, 0.25
+	)
 
 
 func set_selected(on: bool) -> void:

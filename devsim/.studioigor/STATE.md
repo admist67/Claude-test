@@ -2,10 +2,10 @@
 
 PROJECT: Симулятор программиста
 PHASE: 6 — Mechanics
-UPDATED: 2026-12-19 18:47
+UPDATED: 2026-12-19 20:20
 
 ## Now
-пользователь играет APK 0.4 → фидбек «весело?» → PT-01 в PLAYTESTS.md → тюнинг или lock M01
+wait for the user's playtest of APK 0.5, then ask Весело? / Что не так / Дальше and write PT-02
 
 ## Open questions
 - none
@@ -22,3 +22,4 @@ UPDATED: 2026-12-19 18:47
 | 2026-12-19 16:42 | 6 — Mechanics | phase 5 closed: look-dev approved by the user (APK 0.2), strategy by category agreed, music = own procedural lo-fi | phase 6: mechanics — M01 Код-сессия first: research → spec → gym → the user plays |
 | 2026-12-19 17:24 | 6 — Mechanics | look-dev v0.3 by the user's feedback: Quaternius bookcase with built-in books, writing desk, office chair, KayKit lamp/cacti/wall shelf (nothing floats); 3D night city behind the window (8th floor): KayKit houses with per-window lights, panel blocks, towers, TV tower, bridge traffic, sky; APK 0.3 | user plays APK 0.3 and sends FPS/dc from the window view; then M01 Код-сессия research |
 | 2026-12-19 18:47 | 6 — Mechanics | M01 Код-сессия: гим собран (scenes/gyms/code_session_gym.tscn, в комнате — сесть за ПК); самопроверка OBSERVED captures/mech-M01/03 (0 ошибок, заказ до итога); APK 0.4 отправлен | пользователь играет APK 0.4 → фидбек «весело?» → PT-01 в PLAYTESTS.md → тюнинг или lock M01 |
+| 2026-12-19 20:20 | 6 — Mechanics | M01 pivot 1 «острый выбор» built: hand 5, keep card −1, fatigue drain, Ашот's brief; bot tap-all 2.36★ / thinking 4.15★; APK 0.5 sent | wait for the user's playtest of APK 0.5, then ask Весело? / Что не так / Дальше and write PT-02 |
