@@ -534,7 +534,9 @@ func outline(c: Color, thick: float) -> void:
 	qm.size = Vector2(2, 2)
 	q.mesh = qm
 	q.extra_cull_margin = 16384.0
-	q.material_override = shader_mat("res://shaders/outline.gdshader", {"line_color": c, "thickness": thick * ss})
+	var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
+	var osh := "res://shaders/outline.gdshader" if forward_plus else "res://shaders/outline_depth.gdshader"
+	q.material_override = shader_mat(osh, {"line_color": c, "thickness": thick * ss})
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(q)
 
