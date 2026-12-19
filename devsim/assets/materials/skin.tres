@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "skin"
+diffuse_mode = 3
+specular_mode = 2
+albedo_color = Color(0.9098, 0.7098, 0.5882, 1)
+roughness = 0.5

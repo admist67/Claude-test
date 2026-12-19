@@ -26,7 +26,7 @@ No editor MCP and no LSP: cloud container without a screen, the user plays on a 
 RUN: the user plays only on the phone — BUILD, then send build/hello-world.apk to the chat
 TEST: godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
 BUILD: godot --headless --path . --export-debug "Android" build/hello-world.apk
-CAPTURE: xvfb-run -a -s "-screen 0 1280x720x24" env -u VK_DRIVER_FILES VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json godot --path . --resolution 1280x720 --fixed-fps 60 --script res://tools/capture.gd -- --out .studioigor/captures/hello --duration 5 --every 1 --inputs tools/inputs/hello.json
+CAPTURE: xvfb-run -a -s "-screen 0 1600x720x24" env -u VK_DRIVER_FILES VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json godot --path . --resolution 1600x720 --fixed-fps 60 --script res://tools/capture.gd -- --out .studioigor/captures/lookdev --duration 5 --every 1 --inputs tools/inputs/lookdev_tour.json
 EDITOR: none (cloud without a screen)
 
 ## Pitfalls
@@ -35,3 +35,7 @@ EDITOR: none (cloud without a screen)
 - GitHub archive URLs of other repos are blocked by the session's repo scope: `git clone --depth 1 --branch <tag>` works, release assets download normally.
 - Label3D trims leading spaces (NBSP too): indent code on screens with "→".
 - After editing .gd outside Godot: `gdformat <files>` (tabs) and `gdlint`; long doc comments break the 100-char limit.
+- Look-dev views: add a game argument after `--`: `--view=door|npc|wide|desk|mug` (player start), with `--inputs tools/inputs/lookdev_sit.json` for the code session. 1600x720 = the phone's 20:9.
+- Scene `scenes/lookdev/lookdev.tscn` is generated: edit `tools/build_lookdev.gd`, then `godot --headless --path . -s tools/build_lookdev.gd`.
+- New pack models: copy into `assets/<pack>/`, add rules to `data/import_packs.json`, run `godot --headless --import --path .`; windowed runs (CAPTURE) and GUT never import.
+- Palette change: edit `data/palette.json`, run `python3 tools/palette.py` (materials + KayKit atlas).

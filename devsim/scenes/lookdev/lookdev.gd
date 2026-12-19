@@ -1,0 +1,88 @@
+extends Node3D
+## Look-dev: the hero's rented room in the final style. Walk, look around, sit at the computer:
+## the camera glides to the monitor and the live IDE replaces the far-away screen.
+## Capture presets (game arguments after --): --view=door|npc|wide|desk.
+
+const SEAT_FROM := Vector3(-0.87, 1.17, -1.05)  # eyes in the chair
+const SEAT_AT := Vector3(-0.85, 1.07, -1.81)  # the middle of the monitor
+const SEAT_FOV := 42.0
+const DESK := Vector3(-0.85, 0.95, -1.45)  # where the prompt points
+const SIT_RANGE := 1.9
+const VIEWS := {
+	"door": [Vector3(-0.1, 0, 1.7), Vector3(0.42, 1.0, -1.8)],
+	"npc": [Vector3(0.95, 0, 0.25), Vector3(2.32, 1.5, -1.02)],
+	"wide": [Vector3(1.62, 0, 1.68), Vector3(-0.9, 0.95, -1.0)],
+	"desk": [Vector3(0.15, 0, -0.35), Vector3(-0.85, 0.95, -1.7)],
+	"mug": [Vector3(0.05, 0, -1.05), Vector3(-0.42, 0.86, -1.62)],
+}
+
+var _far_screen: Material
+var _near_screen: ShaderMaterial
+
+@onready var player: CharacterBody3D = $Player
+@onready var hud: Control = $UI/Hud
+@onready var touch: Control = $UI/Touch
+@onready var screen: MeshInstance3D = $Desk/Monitor/Screen
+@onready var ide: SubViewport = $IdeViewport
+
+
+func _ready() -> void:
+	touch.look.connect(player.look)
+	hud.sit_pressed.connect(_sit)
+	hud.stand_pressed.connect(_stand)
+	_far_screen = screen.material_override
+	_near_screen = ShaderMaterial.new()
+	_near_screen.shader = preload("res://view/shaders/screen_live.gdshader")
+	_near_screen.set_shader_parameter("tex", ide.get_texture())
+	ide.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--view=") and VIEWS.has(a.substr(7)):
+			_place(VIEWS[a.substr(7)][0], VIEWS[a.substr(7)][1])
+
+
+func _process(_delta: float) -> void:
+	hud.show_prompt(not player.seated and _can_sit())
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact"):
+		if player.seated:
+			_stand()
+		elif _can_sit():
+			_sit()
+
+
+func _can_sit() -> bool:
+	var cam: Camera3D = player.cam
+	var to := DESK - cam.global_position
+	return to.length() < SIT_RANGE and (-cam.global_basis.z).dot(to.normalized()) > 0.55
+
+
+func _sit() -> void:
+	if player.seated:
+		return
+	ide.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	screen.material_override = _near_screen
+	player.sit(Transform3D.IDENTITY.translated(SEAT_FROM).looking_at(SEAT_AT), SEAT_FOV)
+	touch.visible = false
+	touch.set_process_input(false)
+	hud.set_mode("code")
+
+
+func _stand() -> void:
+	if not player.seated:
+		return
+	player.stand()
+	screen.material_override = _far_screen
+	ide.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	touch.visible = true
+	touch.set_process_input(true)
+	hud.set_mode("room")
+
+
+func _place(pos: Vector3, target: Vector3) -> void:
+	player.global_position = pos
+	var eye: Vector3 = pos + player.cam.position
+	var d := target - eye
+	player.rotation.y = atan2(-d.x, -d.z)
+	player.cam.rotation.x = atan2(d.y, Vector2(d.x, d.z).length())

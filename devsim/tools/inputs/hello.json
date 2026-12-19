@@ -1,5 +1,0 @@
-[
-  {"t": 0.5, "action": "move_forward", "hold": 1.4},
-  {"t": 2.1, "action": "move_left", "hold": 0.9},
-  {"t": 3.2, "action": "move_back", "hold": 0.8}
-]

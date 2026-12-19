@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "book1"
+diffuse_mode = 3
+specular_mode = 2
+albedo_color = Color(0.7843, 0.3333, 0.2392, 1)
+roughness = 0.5

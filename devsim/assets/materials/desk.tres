@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "desk"
+diffuse_mode = 3
+specular_mode = 2
+albedo_color = Color(0.7176, 0.4902, 0.3216, 1)
+roughness = 0.5

@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "metal_dark"
+diffuse_mode = 3
+specular_mode = 2
+albedo_color = Color(0.1725, 0.1882, 0.3137, 1)
+roughness = 0.5

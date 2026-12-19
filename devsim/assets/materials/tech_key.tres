@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "tech_key"
+diffuse_mode = 3
+specular_mode = 2
+albedo_color = Color(0.2275, 0.2471, 0.3686, 1)
+roughness = 0.5

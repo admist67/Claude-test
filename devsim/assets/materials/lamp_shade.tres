@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "lamp_shade"
+diffuse_mode = 3
+specular_mode = 2
+albedo_color = Color(1, 0.8863, 0.6902, 1)
+emission_enabled = true
+emission = Color(1, 0.702, 0.4, 1)
+emission_energy_multiplier = 2.2
+roughness = 0.5

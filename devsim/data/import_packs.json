@@ -1,0 +1,45 @@
+{
+	"_doc": "Как модели паков подгоняются при импорте (tools/import/fit_pack_model.gd): масштаб в метры (scale у файла важнее scale пака), имя материала пака -> ключ палитры (data/palette.json), коллизия-коробка, зацикленные клипы. После правки: godot --headless --import --path . (или удалить .godot/imported для этих файлов).",
+	"res://assets/kenney_furniture/": {
+		"scale": 0.2,
+		"materials": {
+			"wood": "wood", "woodDark": "wood_dark", "metal": "metal", "metalDark": "metal_dark",
+			"metalMedium": "metal_med", "carpet": "fabric", "carpetDarker": "fabric_dark",
+			"carpetWhite": "fabric_white", "plant": "plant", "lamp": "lamp_shade", "glass": "glass",
+			"_defaultMat": "white"
+		},
+		"files": {
+			"wall": {"materials": {"_defaultMat": "wall", "wood": "trim", "metalDark": "frame"}},
+			"wallDoorway": {"materials": {"_defaultMat": "wall", "wood": "trim", "metalDark": "frame"}},
+			"desk": {"materials": {"wood": "desk", "metal": "metal_dark"}, "collide": true},
+			"chairDesk": {"materials": {"metalMedium": "chair_metal", "carpet": "chair_fabric"}, "collide": true},
+			"computerKeyboard": {"scale": 0.16, "materials": {"metalDark": "tech", "metalMedium": "tech_key"}},
+			"computerMouse": {"scale": 0.16, "materials": {"metalDark": "tech"}},
+			"lampSquareTable": {"scale": 0.17, "materials": {"metal": "metal_dark"}, "no_shadow": true},
+			"pottedPlant": {"materials": {"wood": "pot", "woodDark": "soil"}, "collide": true},
+			"bookcaseOpen": {"collide": true},
+			"books": {"materials": {"carpetDarker": "book1", "carpetWhite": "book2", "plant": "book3", "metal": "book4"}},
+			"booksB": {"materials": {"carpetDarker": "book3", "carpetWhite": "book4", "plant": "book1", "metal": "book2"}},
+			"cardboardBoxOpen": {"materials": {"wood": "box", "woodDark": "box_dark"}, "collide": true},
+			"cardboardBoxClosed": {"materials": {"wood": "box", "woodDark": "box_dark"}, "collide": true},
+			"plantSmall1": {"materials": {"wood": "pot"}},
+			"plantSmall2": {"materials": {"wood": "pot"}},
+			"speakerSmall": {"scale": 0.16, "materials": {"wood": "wood_dark", "metalMedium": "tech"}},
+			"rugRectangle": {"scale": 0.15, "materials": {"carpet": "rug", "carpetDarker": "rug2"}},
+			"coatRackStanding": {"scale": 0.19, "materials": {"wood": "wood_dark"}, "collide": true},
+			"trashcan": {"scale": 0.09, "materials": {"metal": "metal_med", "metalDark": "metal_dark"}}
+		}
+	},
+	"res://assets/kaykit_furniture/": {
+		"scale": 0.72,
+		"materials": {"*": "kaykit_atlas"},
+		"files": {
+			"bed_single_A": {"collide": true}
+		}
+	},
+	"res://assets/quaternius_people/": {
+		"scale": 0.355,
+		"materials": {"Skin": "skin", "Eyes": "eyes", "Hair": "hair", "Shirt": "shirt", "Pants": "pants"},
+		"loop": ["Idle", "Walk", "Run"]
+	}
+}
