@@ -39,5 +39,8 @@ Sources: [GDC 2019 «Slay the Spire: Metrics Driven Design and Balance»](https:
 раньше — бонус за скорость, позже — время на тесты. Оценка 0–5★ = готовность − баги (скрытые дороже).
 Параметры — data/tuning/code_session.tres, карты и заказ — content/*.json.
 
+Bot check (400 orders, seed-fixed): careful (tests after risk) 4.3★ / 7.8 h; greedy without tests 3.9★ / 7.5 h;
+no risk 3.7★, 56 % hit the deadline unfinished. Spec wanted greedy ≤3★ — not yet: tune after the playtest.
+
 Risk: 4 карты/3 фокуса = «сыграй 3 из 4» без выбора → разные цены (0/1) и типы, рискованные 0-фокусные.
 Not verified: удобство двойного тапа на телефоне, читаемость 22 px кода на 6,5".

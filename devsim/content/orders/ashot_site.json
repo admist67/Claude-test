@@ -1,0 +1,75 @@
+{
+  "id": "ashot_site",
+  "client": "Ашот",
+  "title": "Сайт для шаурмичной",
+  "project": "shawarma-site",
+  "price": 12000,
+  "hours": 8,
+  "start_hour": 18,
+  "features": [
+    {
+      "id": "menu", "name": "Меню", "into": "в Меню", "type": "ui", "need": 11, "file": "menu.js",
+      "code": [
+        ["const card = (item) => `<div class=\"card\">${item.name}</div>`"],
+        ["menu.forEach((item) => list.append(card(item)))"],
+        ["button.textContent = \"Заказать\"", "button.classList.add(\"big\")"],
+        ["img.src = \"/img/shawarma-xxl.jpg\"", "img.alt = \"Шаурма XXL\""],
+        ["price.textContent = item.price + \" ₽\""],
+        ["header.innerHTML = \"<h1>Шаурма у Ашота</h1>\""],
+        ["button.style.fontSize = \"48px\" // Ашот просил больше"],
+        ["document.body.classList.add(\"night\")"]
+      ]
+    },
+    {
+      "id": "cart", "name": "Корзина", "into": "в Корзину", "type": "logic", "need": 9, "file": "cart.js",
+      "code": [
+        ["let cart = []"],
+        ["function addToCart(item) {", "  cart.push({ ...item, qty: 1 })", "}"],
+        ["const total = cart.reduce((s, i) => s + i.price * i.qty, 0)"],
+        ["if (total > 1000) total *= 0.9 // скидка от Ашота"],
+        ["function removeFromCart(id) {", "  cart = cart.filter((i) => i.id !== id)", "}"],
+        ["badge.textContent = cart.length"],
+        ["if (!cart.length) return showEmpty()"]
+      ]
+    },
+    {
+      "id": "orders", "name": "База заказов", "into": "в Базу заказов", "type": "data", "need": 6, "file": "db.js",
+      "code": [
+        ["const db = new Database(\"orders.sqlite\")"],
+        ["db.run(\"CREATE TABLE orders (id, items, total, phone)\")"],
+        ["db.run(\"INSERT INTO orders VALUES (?, ?, ?, ?)\", order)"],
+        ["const today = db.all(\"SELECT * FROM orders WHERE day = ?\", day)"],
+        ["db.run(\"UPDATE orders SET status = 'готов' WHERE id = ?\", id)"]
+      ]
+    },
+    {
+      "id": "notify", "name": "Уведомления", "into": "в Уведомления", "type": "net", "need": 4, "file": "bot.js",
+      "code": [
+        ["const bot = new TelegramBot(process.env.BOT_TOKEN)"],
+        ["await bot.send(ASHOT_CHAT, `Новый заказ: ${order.total} ₽`)"],
+        ["const res = await fetch(\"/api/order\", { method: \"POST\", body })"],
+        ["if (!res.ok) showError(\"Не получилось :(\")"]
+      ]
+    }
+  ],
+  "intents": [
+    {
+      "hour": 3, "kind": "need", "feature": "menu", "amount": 3,
+      "text": "правки Ашота: Меню +3",
+      "say": "Брат, кнопку «Заказать» — больше! Чтоб с улицы видно было!"
+    },
+    {
+      "hour": 6, "kind": "focus", "amount": -1,
+      "text": "звонит мама: −1 фокус",
+      "say": "Ты там хоть поел? Опять до ночи за компьютером…"
+    }
+  ],
+  "reviews": [
+    "Э, я за что платил?! Ничего не работает!",
+    "Брат, клиенты жалуются. Половина не работает.",
+    "Ну… работает. Иногда. Ладно, держи.",
+    "Нормально сделал. Пара глюков, но жить можно.",
+    "Хорошо сделал, брат! Почти идеально.",
+    "Брат, это лучший сайт в городе! Всем покажу!"
+  ]
+}

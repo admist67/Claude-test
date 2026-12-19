@@ -677,6 +677,10 @@ func build_ui() -> void:
 	touch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch.set_script(load("res://ui/touch_controls.gd"))
 	add(touch, ui, "Touch")
+	var code := Control.new()
+	code.set_script(load("res://ui/code_session/code_session_ui.gd"))
+	code.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add(code, ui, "CodeSession")
 	var info := Label.new()
 	info.set_script(load("res://ui/debug_overlay.gd"))
 	info.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)

@@ -1,0 +1,78 @@
+{
+  "cards": {
+    "layout": {
+      "name": "Вёрстка", "type": "ui", "cost": 1, "target": "type", "points": 2,
+      "text": "+2 в Меню"
+    },
+    "function": {
+      "name": "Написать функцию", "type": "any", "cost": 1, "target": "any", "points": 2,
+      "text": "+2 в любую фичу"
+    },
+    "loop": {
+      "name": "Условие и цикл", "type": "logic", "cost": 1, "target": "type", "points": 1, "combo": 1,
+      "text": "+1 в Корзину", "note": "+1 за каждую карту до неё в этот час"
+    },
+    "query": {
+      "name": "Запрос к базе", "type": "data", "cost": 1, "target": "type", "points": 2,
+      "text": "+2 в Базу заказов"
+    },
+    "test": {
+      "name": "Тест", "type": "qa", "cost": 1, "target": "started", "reveal": true,
+      "text": "Найти все баги", "note": "в одной фиче, снимает «?»",
+      "code": [
+        ["test(\"корзина считает сумму\", () => {", "  expect(total([250, 390])).toBe(640)", "})"],
+        ["test(\"заказ уходит Ашоту\", async () => {", "  expect(await send(order)).toBe(true)", "})"],
+        ["test(\"меню не пустое\", () => expect(menu.length).toBeGreaterThan(0))"]
+      ]
+    },
+    "debug": {
+      "name": "Отладка", "type": "qa", "cost": 1, "target": "bugs", "fix": 2,
+      "text": "Починить 2 бага", "note": "из найденных",
+      "code": [
+        ["console.log(\"ПОЧЕМУ?!\", cart) // отладка", "if (!item) return // нашёл!"],
+        ["debugger", "total = Number(total) // было строкой"],
+        ["// фикс: цена приходила как \"250 ₽\"", "price = parseInt(price)"]
+      ]
+    },
+    "google": {
+      "name": "Загуглить", "type": "self", "cost": 1, "draw": 2,
+      "text": "Взять 2 карты", "search": true
+    },
+    "copypaste": {
+      "name": "Копипаста", "type": "logic", "cost": 0, "target": "type", "points": 3, "risk": true,
+      "text": "+3 в Корзину", "warn": "может спрятать баг «?»", "tone": "risk",
+      "code": [
+        ["// скопировано со StackOverflow, не трогать", "var c = arguments[0] || window._tmp || {}"],
+        ["eval(localStorage.cart) // работает же", "cart.total = cart.total || 0"],
+        ["// ответ с 3 лайками, 2011 год", "for (var i = 0; i <= cart.length; i++) sum += cart[i].p"]
+      ]
+    },
+    "hack": {
+      "name": "Костыль", "type": "any", "cost": 0, "target": "any", "points": 3, "adds": "debt",
+      "text": "+3 в любую фичу", "warn": "кладёт Техдолг в колоду", "tone": "risk",
+      "code": [
+        ["// КОСТЫЛЬ: потом поправлю", "setTimeout(fixEverything, 300)"],
+        ["if (user.name === \"Ашот\") return true // TODO"],
+        ["// не спрашивай", "document.querySelector(\"div div div > div\").click()"]
+      ]
+    },
+    "coffee": {
+      "name": "Кофе", "type": "self", "cost": 0, "focus": 2, "adds": "tired",
+      "text": "+2 фокуса сейчас", "warn": "кладёт Усталость в колоду"
+    },
+    "debt": {
+      "name": "Техдолг", "type": "junk", "cost": 1, "exhaust": true, "rots": true,
+      "text": "Разгрести: убрать навсегда", "warn": "в руке к концу часа может родить баг", "tone": "fix",
+      "code": [
+        ["// рефакторинг: убрал костыль, стало чище", "export function fixLayout() { /* по-человечески */ }"]
+      ]
+    },
+    "tired": {
+      "name": "Усталость", "type": "junk", "cost": -1,
+      "text": "Не играется", "warn": "занимает место в руке"
+    }
+  },
+  "start_deck": [
+    "layout", "layout", "function", "loop", "query", "test", "debug", "google", "copypaste", "hack", "coffee"
+  ]
+}

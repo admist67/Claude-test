@@ -41,3 +41,6 @@ EDITOR: none (cloud without a screen)
 - KayKit City atlas: one colour cell paints both window glass and blue walls; build_city treats only glass pieces up to 3.4 m as panes.
 - New pack models: copy into `assets/<pack>/`, add rules to `data/import_packs.json`, run `godot --headless --import --path .`; windowed runs (CAPTURE) and GUT never import.
 - Palette change: edit `data/palette.json`, run `python3 tools/palette.py` (materials + KayKit atlas).
+- M01 gym capture: `--scene res://scenes/gyms/code_session_gym.tscn --inputs tools/inputs/M01.json --seed 7 --duration 42 --timeout 850` (lavapipe runs ~8 fps: raise `--timeout` for long runs); add `--overlay` for the debug line. Clicks are window coordinates: at 1600x720 the session frame is 1:1 (cards at y 612, «Сборка» 1500,566).
+- Game arguments: `--seed N` (core/rng.gd), `--sit` (seated at once), `--overlay`. Debug harness keys in any seated scene: R restart · 1/2 tuning presets · T ×0.25 · Tab panel · P dump · O overlay; on the phone — the ⚙ button. P on the phone copies the values to the clipboard.
+- Balance bot for M01 (not in the repo, keep in the scratchpad): a SceneTree script that plays CodeSession with policies; see research/mech-M01.md for the numbers it gave.
