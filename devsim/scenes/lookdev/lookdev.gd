@@ -19,6 +19,7 @@ const VIEWS := {
 }
 
 const ORDER := "res://content/orders/ashot_site.json"
+const FIRST_ORDER := "res://content/orders/ashot_card.json"  # the guided first order
 const PRESETS := ["res://data/tuning/code_session.tres", "res://data/tuning/code_session_b.tres"]
 
 var _far_screen: Material
@@ -45,12 +46,14 @@ func _ready() -> void:
 	_near_screen.shader = preload("res://view/shaders/screen_live.gdshader")
 	_near_screen.set_shader_parameter("tex", ide.get_texture())
 	ide.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_order = CodeSession.load_json(ORDER)
 	_cards = CodeSession.load_json(CodeSession.CARDS_PATH)
 	_tuning = load(PRESETS[0])
 	code_ui.visible = false
 	code_ui.leave_requested.connect(_stand)
 	code_ui.restart_requested.connect(_new_session)
+	code_ui.result_shown.connect(_on_result)
+	code_ui.tutorial_finished.connect(_on_tutorial_done)
+	hud.set_money(Profile.money)
 	if has_node("/root/TuningPanel"):
 		TuningPanel.action.connect(_on_debug)
 	for a in OS.get_cmdline_user_args():
@@ -119,8 +122,27 @@ func sit_now() -> void:
 
 
 func _new_session() -> void:
+	_order = CodeSession.load_json(ORDER if Profile.tutorial_done else FIRST_ORDER)
 	_session = CodeSession.new(_order, _cards, _tuning, Rng.next_seed())
 	code_ui.begin(_session)
+	var end_h := (int(_order["start_hour"]) + int(_order["hours"])) % 24
+	hud.set_order(
+		"%s · %s" % [_order["title"], _order["client"]],
+		"до %02d:00  ·  %s" % [end_h, Profile.rub(int(_order["price"]))]
+	)
+
+
+## An order handed over: its pay goes to the balance (the tutorial's too, and it ends there).
+func _on_result(r: Dictionary) -> void:
+	Profile.add_order(int(r["money"]), _order.get("tutorial", false))
+	hud.set_money(Profile.money)
+	hud.set_order("Заказ сдан: %s ★" % r["stars"], "Сядь за компьютер за новым")
+
+
+func _on_tutorial_done(skipped: bool) -> void:
+	if skipped:
+		Profile.skip_tutorial()
+	_new_session()
 
 
 func _on_debug(what: String) -> void:
@@ -128,6 +150,10 @@ func _on_debug(what: String) -> void:
 		return
 	match what:
 		"restart":
+			_new_session()
+		"tutorial":
+			Profile.reset()
+			hud.set_money(Profile.money)
 			_new_session()
 		"preset_a", "preset_b":
 			_tuning = load(PRESETS[0 if what == "preset_a" else 1])

@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 Rng="*res://core/rng.gd"
 Metrics="*res://debug/metrics.gd"
+Profile="*res://core/profile.gd"
 Sfx="*res://view/sfx.gd"
 TuningPanel="*res://debug/tuning_panel.gd"
 

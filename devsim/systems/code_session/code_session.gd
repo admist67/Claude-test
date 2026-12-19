@@ -50,6 +50,10 @@ func _init(
 	order = order_def
 	cards = card_db["cards"]
 	tuning = t
+	if order.has("tuning"):  # a scripted order (the tutorial) bends the odds
+		tuning = t.duplicate()
+		for key: String in order["tuning"]:
+			tuning.set(key, order["tuning"][key])
 	rng.seed = seed_value
 	for f: Dictionary in order["features"]:
 		var need := maxi(1, roundi(float(f["need"]) * t.need_scale))
@@ -71,6 +75,10 @@ func _init(
 				}
 			)
 		)
+	if order.has("deck"):  # scripted draw order, first card on top
+		for id: String in order["deck"]:
+			deck.push_front(id)
+		return
 	for id: String in card_db["start_deck"]:
 		deck.append(id)
 	_shuffle(deck)

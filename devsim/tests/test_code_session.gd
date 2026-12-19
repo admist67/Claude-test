@@ -59,3 +59,31 @@ func test_same_seed_same_order() -> void:
 				s.end_turn()
 		runs.append(JSON.stringify(s.result))
 	assert_eq(runs[0], runs[1], "a seed replays the same order")
+
+
+## The tutorial's script must stay playable: a card or number change can leave the player stuck.
+func test_tutorial_order_plays_as_scripted() -> void:
+	var s := CodeSession.new(
+		CodeSession.load_json("res://content/orders/ashot_card.json"),
+		CodeSession.load_json(CodeSession.CARDS_PATH),
+		_tuning(),
+		1
+	)
+	s.start()
+	assert_eq(s.hand, ["layout", "function", "copypaste", "query", "layout"] as Array[String])
+	s.play(0)  # Вёрстка → Меню 2/4
+	s.play(0, 2)  # Функция → Отзывы 4/4
+	s.play(0)  # Копипаста → Кнопка 3/3, hides a bug
+	assert_eq(s.focus, 0)
+	assert_eq(s.block_reason(1), "мало фокуса")
+	s.end_turn(1)  # keep the second Вёрстка
+	assert_eq(s.cost(0), 0, "the kept Вёрстка is free")
+	s.play(0)  # Меню 4/4
+	assert_true(s.can_submit())
+	assert_eq(s.totals()["hidden"], 1)
+	assert_eq(s.hand[0], "test")
+	s.play(0)  # Тест finds the bug
+	s.play(0)  # Отладка fixes it
+	s.submit()
+	assert_eq(s.result["stars"], 5.0)
+	assert_eq(s.result["money"], 3600)

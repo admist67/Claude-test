@@ -1,7 +1,7 @@
 extends Control
 ## The room HUD (art bible frame 4): time, order, money and energy, a ping, the action prompt.
-## Hidden while seated: the code session (ui/code_session) takes the screen. Numbers are
-## placeholders until the day and order systems exist (M02, M04).
+## Hidden while seated: the code session (ui/code_session) takes the screen. The balance and the
+## order are real; time, energy and the ping are placeholders until M02 and M04.
 
 signal sit_pressed
 
@@ -11,6 +11,9 @@ var _room: Control
 var _prompt: Control
 var _mode := "room"
 var _prompt_on := false
+var _money := 0
+var _order_title := "Новый заказ ждёт"
+var _order_sub := "Сядь за компьютер — КодБиржа"
 
 
 func _ready() -> void:
@@ -22,6 +25,17 @@ func _ready() -> void:
 func set_mode(mode: String) -> void:
 	_mode = mode
 	_room.visible = mode == "room"
+
+
+func set_money(n: int) -> void:
+	_money = n
+	_build()
+
+
+func set_order(title: String, sub: String) -> void:
+	_order_title = title
+	_order_sub = sub
+	_build()
 
 
 func show_prompt(on: bool) -> void:
@@ -57,10 +71,19 @@ func _build_room(r: Control) -> void:
 	var order := K.pnl(r, Vector2(28, 120), Vector2(410, 112), K.sb(K.BG, 18))
 	K.pnl(order, Vector2(0, 18), Vector2(5, 76), K.sb(K.COLD, 2))
 	K.lbl(order, "ЗАКАЗ", Vector2(22, 10), 15, K.COLD, K.nun9)
-	K.lbl(order, "Сайт для шаурмичной Ашота", Vector2(22, 32), 23, K.TEXT, K.nun9)
-	K.lbl(order, "до пятницы 18:00  ·  12 000 ₽", Vector2(22, 68), 18, K.DIM)
+	K.lbl(order, _order_title, Vector2(22, 32), 23, K.TEXT, K.nun9)
+	K.lbl(order, _order_sub, Vector2(22, 68), 18, K.DIM)
 	var money := K.pnl(r, Vector2(w - 298, 24), Vector2(270, 112), K.sb(K.BG, 18))
-	K.lbl(money, "3 450 ₽", Vector2(20, 6), 34, K.WARM, K.nun9, 230, HORIZONTAL_ALIGNMENT_RIGHT)
+	K.lbl(
+		money,
+		Profile.rub(_money),
+		Vector2(20, 6),
+		34,
+		K.WARM,
+		K.nun9,
+		230,
+		HORIZONTAL_ALIGNMENT_RIGHT
+	)
 	K.lbl(money, "ЭНЕРГИЯ", Vector2(20, 60), 14, K.DIM, K.nun9)
 	K.lbl(money, "62", Vector2(20, 54), 20, K.WARM, K.nun9, 230, HORIZONTAL_ALIGNMENT_RIGHT)
 	K.pbar(money, Vector2(20, 86), Vector2(230, 10), 0.62, K.WARM)

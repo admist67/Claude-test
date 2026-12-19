@@ -2,9 +2,19 @@ extends Control
 ## The code session screen (M01) over the seated view: the order with its features on the left,
 ## the editor, turn and intents on top, the hand of snippet cards below. It reads CodeSession,
 ## sends it the player's intents (play, end the hour, submit) and plays the returned events back.
+## Every order opens with its offer; a tutorial order also runs the guide over the screen.
 
 signal leave_requested
 signal restart_requested
+signal result_shown(result: Dictionary)
+signal tutorial_finished(skipped: bool)
+# what the player did, for the guide
+signal offer_accepted
+signal card_selected(id: String)
+signal card_played(id: String, feature_id: String)
+signal hour_ended(kept: bool)
+signal submitted
+signal idle
 
 const K := preload("res://ui/ui_kit.gd")
 const CardView := preload("res://ui/code_session/card_view.gd")
@@ -13,12 +23,13 @@ const IdeView := preload("res://ui/code_session/ide_view.gd")
 const ResultView := preload("res://ui/code_session/result_view.gd")
 const Juice := preload("res://ui/code_session/juice.gd")
 const SessionHud := preload("res://ui/code_session/session_hud.gd")
-const BriefView := preload("res://ui/code_session/brief_view.gd")
+const OfferView := preload("res://ui/code_session/offer_view.gd")
+const TutorialView := preload("res://ui/code_session/tutorial_view.gd")
+const TUTORIAL := "res://content/tutorial.json"
 const FRAME := Vector2(1600, 720)
 const HAND := Rect2(420, 510, 984, 190)
 const GAP := 14.0
 
-static var _briefed := false  # the client's brief shows once per run
 static var _played_once := false
 static var _kept_once := false
 
@@ -42,6 +53,8 @@ var _build_b: Button
 var _submit_b: Button
 var _deck_pos := Vector2(200, 650)
 var _pending: CodeSession  # a restart asked for mid-animation waits for the chain to end
+var _offer: OfferView
+var _guide: TutorialView
 
 
 func _ready() -> void:
@@ -74,19 +87,24 @@ func begin(s: CodeSession) -> void:
 	add_child(_frame)
 	_build()
 	_fit()
-	if _briefed or not session.order.has("brief"):
-		_run(session.start())
-		return
-	_briefed = true
 	_busy = true
-	var brief: BriefView = BriefView.new()
-	_frame.add_child(brief)
-	brief.open(session.order, FRAME)
-	brief.closed.connect(
-		func() -> void:
-			_busy = false
-			_run(session.start())
-	)
+	_offer = OfferView.new()
+	_frame.add_child(_offer)
+	_offer.open(session.order, session.features, FRAME)
+	_offer.accepted.connect(_on_accept)
+	_guide = null
+	if session.order.get("tutorial", false):
+		_guide = TutorialView.new()
+		_frame.add_child(_guide)
+		_guide.start(self, CodeSession.load_json(TUTORIAL), FRAME)
+		_guide.finished.connect(tutorial_finished.emit, CONNECT_DEFERRED)
+
+
+func _on_accept() -> void:
+	_offer = null
+	_busy = false
+	offer_accepted.emit()
+	_run(session.start())
 
 
 func _fit() -> void:
@@ -160,7 +178,7 @@ func _build() -> void:
 	_result = ResultView.new()
 	_result.visible = false
 	_frame.add_child(_result)
-	_result.again_pressed.connect(restart_requested.emit)
+	_result.again_pressed.connect(restart_requested.emit, CONNECT_DEFERRED)
 	_result.leave_pressed.connect(leave_requested.emit)
 	_fx = Juice.new()
 	_fx.frame = _frame
@@ -180,7 +198,7 @@ func _refresh() -> void:
 	for i in 5:
 		Juice.star(_stars, Vector2(14 + i * 32, 12), 12.0, clampf(pred - i, 0.0, 1.0))
 	if session.totals()["suspect"]:
-		K.lbl(_stars, "?  могут быть скрытые баги", Vector2(172, -2), 16, K.BUG, K.nun9)
+		K.lbl(_stars, "?  возможны баги", Vector2(172, -2), 16, K.BUG, K.nun9)
 	_piles.text = "колода %d · сброс %d" % [session.deck.size(), session.discard.size()]
 	var junk := []
 	if session.count_in_deck("debt") > 0:
@@ -201,7 +219,7 @@ func _refresh() -> void:
 ## One line over the hand that teaches the next move, until the player has made it once.
 func _update_hint() -> void:
 	var t := ""
-	if session.over:
+	if session.over or _guide:
 		t = ""
 	elif _sel >= 0 and session.block_reason(_sel) != "":
 		t = "Сейчас не сыграть · «Сборка ▶» — оставить её на следующий час (−1 фокус)"
@@ -229,7 +247,7 @@ func _layout_cards(animate: bool) -> void:
 	var n := _cards.size()
 	if n == 0:
 		return
-	var w := minf(CardView.SIZE.x, (HAND.size.x - GAP * (n - 1)) / n)
+	var w := _card_width()  # the hand stays compact and centered as it empties
 	var x0 := HAND.position.x + (HAND.size.x - (w * n + GAP * (n - 1))) * 0.5
 	for i in n:
 		var c := _cards[i]
@@ -289,6 +307,7 @@ func _select(i: int) -> void:
 	_target = -1
 	if i >= 0:
 		Sfx.play("deal", 1.4, -6.0)
+		card_selected.emit(session.hand[i])
 	if i >= 0 and session.block_reason(i) == "":
 		_target = session.default_target(i)
 		for k in session.targets(i):
@@ -304,7 +323,12 @@ func _play(i: int, k: int) -> void:
 	_select_clear()
 	_played_once = true
 	_hint.visible = false
-	_run(session.play(i, k))
+	var id := session.hand[i]
+	var kk := k if k >= 0 else session.default_target(i)
+	var ev := session.play(i, k)
+	if not ev.is_empty():
+		card_played.emit(id, session.features[kk]["id"] if kk >= 0 else "")
+	_run(ev)
 
 
 func _select_clear() -> void:
@@ -321,6 +345,7 @@ func _on_build() -> void:
 	var keep := _sel if _sel >= 0 and session.cost(_sel) >= 0 else -1
 	_select_clear()
 	_hint.visible = false
+	hour_ended.emit(keep >= 0)
 	_run(session.end_turn(keep))
 
 
@@ -332,6 +357,7 @@ func _on_submit() -> void:
 		_fx.text("Сначала доделай все фичи", Vector2(1180, 590), K.TEXT, 20)
 		return
 	_select_clear()
+	submitted.emit()
 	_run(session.submit())
 
 
@@ -347,6 +373,7 @@ func _run(events: Array[Dictionary]) -> void:
 		begin(s)
 		return
 	_refresh()
+	idle.emit()
 
 
 func _show(e: Dictionary) -> void:
@@ -458,6 +485,7 @@ func _show(e: Dictionary) -> void:
 			if kept:
 				_cards.append(kept)
 				kept.set_prepared(session.cost(0))
+				kept.set_blocked(session.block_reason(0))
 				Sfx.play("focus", 1.4, -2.0)
 				_layout_cards(true)
 			await _wait(0.2)
@@ -495,9 +523,14 @@ func _show(e: Dictionary) -> void:
 			pass
 		"result":
 			_result.visible = true
-			_result.show_result(e, session.order["client"], FRAME, leave_text)
+			_result.show_result(e, session.order["client"], FRAME, leave_text, _guide == null)
 			Metrics.events.append("order_submitted_%s" % e["stars"])
 			Metrics.completed = true
+			var before := Profile.money
+			result_shown.emit(e)  # the room credits the pay
+			get_tree().create_timer(1.9, false).timeout.connect(
+				_hud.pay_in.bind(_result.money_point(), before, Profile.money)
+			)
 
 
 func _deal(ids: Array) -> void:
@@ -530,6 +563,49 @@ func _effect_text(id: String) -> String:
 			if f["type"] == c["type"]:
 				return "+%d %s" % [c["points"], f["into"]]
 	return c["text"]
+
+
+# ------------------------------------------------------------------ spots for the guide
+## Where a named part of the screen is, in frame coordinates ("card:<id>", "row:<feature id>",
+## "offer:…", "result:…", or a panel name).
+func rect_of(target: String) -> Rect2:
+	var r := Rect2()
+	if target.begins_with("offer:") and _offer:
+		r = _offer.rect_of(target)
+	elif target.begins_with("result:"):
+		r = _result.rect_of(target)
+	elif target.begins_with("card:"):
+		for i in _cards.size():
+			if _cards[i].id == target.substr(5):
+				r = _card_rect(i)
+				break
+	elif target.begins_with("row:"):
+		for k in session.features.size():
+			if session.features[k]["id"] == target.substr(4):
+				r = Rect2(_row_pos(k), FeatureRow.SIZE)
+	else:
+		var by_name := {
+			"order": Rect2(20, 20, 384, 680),
+			"turn": Rect2(420, 20, 296, 84),
+			"intents": Rect2(728, 20, 500, 84),
+			"wallet": _hud.wallet_rect(),
+			"ide": Rect2(_ide.position, Vector2(1160, 378)),
+			"hand": HAND,
+			"build": Rect2(_build_b.position, _build_b.size),
+			"submit": Rect2(_submit_b.position, _submit_b.size),
+			"stars": Rect2(30, 566, 364, 74),
+		}
+		r = by_name.get(target, Rect2())
+	return r
+
+
+## A card's resting place (where the layout tween ends), lifted when selected.
+func _card_rect(i: int) -> Rect2:
+	var n := _cards.size()
+	var w := _card_width()
+	var x0 := HAND.position.x + (HAND.size.x - (w * n + GAP * (n - 1))) * 0.5
+	var lift := session.tuning.lift_px if i == _sel else 0.0
+	return Rect2(Vector2(x0 + i * (w + GAP), HAND.position.y - lift), Vector2(w, CardView.SIZE.y))
 
 
 # ------------------------------------------------------------------ juice

@@ -10,9 +10,12 @@ const H := 470.0
 
 var _money: Label
 var _star_nodes: Array[Node2D] = []
+var _origin := Vector2.ZERO
 
 
-func show_result(r: Dictionary, client: String, frame_size: Vector2, leave_text: String) -> void:
+func show_result(
+	r: Dictionary, client: String, frame_size: Vector2, leave_text: String, buttons := true
+) -> void:
 	for c in get_children():
 		c.queue_free()
 	_star_nodes.clear()
@@ -23,9 +26,8 @@ func show_result(r: Dictionary, client: String, frame_size: Vector2, leave_text:
 	dim.size = frame_size
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
-	var p := K.pnl(
-		self, (frame_size - Vector2(W, H)) * 0.5, Vector2(W, H), K.sb(K.CARD, 26, K.LINE, 2)
-	)
+	_origin = (frame_size - Vector2(W, H)) * 0.5
+	var p := K.pnl(self, _origin, Vector2(W, H), K.sb(K.CARD, 26, K.LINE, 2))
 	p.pivot_offset = Vector2(W, H) * 0.5
 	var title := "Дедлайн — сдаём как есть" if r["deadline"] else "Заказ сдан!"
 	K.lbl(p, title, Vector2(0, 26), 34, K.TEXT, K.nun9, W, HORIZONTAL_ALIGNMENT_CENTER)
@@ -71,7 +73,8 @@ func show_result(r: Dictionary, client: String, frame_size: Vector2, leave_text:
 	bubble.add_child(rv)
 	var again := K.button(p, "Ещё заказ", Vector2(W * 0.5 + 10, H - 74), Vector2(230, 56), 24, true)
 	again.pressed.connect(again_pressed.emit)
-	if leave_text != "":
+	again.visible = buttons
+	if leave_text != "" and buttons:
 		var leave := K.button(p, leave_text, Vector2(W * 0.5 - 240, H - 74), Vector2(230, 56), 24)
 		leave.pressed.connect(leave_pressed.emit)
 	# entrance: dim, panel springs up, stars one by one, money rolls
@@ -97,6 +100,20 @@ func show_result(r: Dictionary, client: String, frame_size: Vector2, leave_text:
 		)
 	seq.tween_method(_roll.bind(int(r["money"])), 0.0, 1.0, 0.8)
 	seq.tween_callback(Sfx.play.bind("coin"))
+
+
+## Spots for the tutorial's spotlight and the coins' flight, in frame coordinates.
+func rect_of(target: String) -> Rect2:
+	match target:
+		"result:stars":
+			return Rect2(_origin + Vector2(W * 0.5 - 210, 76), Vector2(420, 96))
+		"result:money":
+			return Rect2(_origin + Vector2(W - 300, 168), Vector2(260, 64))
+	return Rect2(_origin, Vector2(W, H))
+
+
+func money_point() -> Vector2:
+	return _origin + Vector2(W - 120, 200)
 
 
 func _roll(k: float, total: int) -> void:

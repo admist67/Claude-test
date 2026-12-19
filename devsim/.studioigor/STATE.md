@@ -2,10 +2,10 @@
 
 PROJECT: Симулятор программиста
 PHASE: 6 — Mechanics
-UPDATED: 2026-12-19 20:20
+UPDATED: 2026-12-19 21:33
 
 ## Now
-wait for the user's playtest of APK 0.5, then ask Весело? / Что не так / Дальше and write PT-02
+user plays APK 0.6 (tutorial + pivot 1), then ask Весело? / Что не так / Дальше and write PT-02
 
 ## Open questions
 - none
@@ -23,3 +23,4 @@ wait for the user's playtest of APK 0.5, then ask Весело? / Что не т
 | 2026-12-19 17:24 | 6 — Mechanics | look-dev v0.3 by the user's feedback: Quaternius bookcase with built-in books, writing desk, office chair, KayKit lamp/cacti/wall shelf (nothing floats); 3D night city behind the window (8th floor): KayKit houses with per-window lights, panel blocks, towers, TV tower, bridge traffic, sky; APK 0.3 | user plays APK 0.3 and sends FPS/dc from the window view; then M01 Код-сессия research |
 | 2026-12-19 18:47 | 6 — Mechanics | M01 Код-сессия: гим собран (scenes/gyms/code_session_gym.tscn, в комнате — сесть за ПК); самопроверка OBSERVED captures/mech-M01/03 (0 ошибок, заказ до итога); APK 0.4 отправлен | пользователь играет APK 0.4 → фидбек «весело?» → PT-01 в PLAYTESTS.md → тюнинг или lock M01 |
 | 2026-12-19 20:20 | 6 — Mechanics | M01 pivot 1 «острый выбор» built: hand 5, keep card −1, fatigue drain, Ашот's brief; bot tap-all 2.36★ / thinking 4.15★; APK 0.5 sent | wait for the user's playtest of APK 0.5, then ask Весело? / Что не так / Дальше and write PT-02 |
+| 2026-12-19 21:33 | 6 — Mechanics | M01 tutorial: first order 'Визитка для шаурмичной' guided by Палыч — offer screen, 31 spotlight steps with pointer and typed bubble, scripted deck, keep/test/debug shown, 5★ pays 3 600 ₽ into the saved balance (core/profile.gd), tips card, then the real order; skippable, ⚙ 'Обучение заново'; capture mech-M01/07 0 errors; APK 0.6 sent | user plays APK 0.6 (tutorial + pivot 1), then ask Весело? / Что не так / Дальше and write PT-02 |

@@ -3,7 +3,7 @@ extends CanvasLayer
 ## the same keys in every gym — Tab panel, P dump, R restart, 1/2 presets, T slow motion ×0.25,
 ## O overlay — and a ⚙ button with the same actions for the phone.
 
-signal action(name: String)  # "restart", "preset_a", "preset_b"
+signal action(name: String)  # "restart", "preset_a", "preset_b", "tutorial"
 
 const K := preload("res://ui/ui_kit.gd")
 
@@ -103,7 +103,8 @@ func _rebuild() -> void:
 		["B 2", "preset_b"],
 		["×0.25 T", "slow"],
 		["Оверлей O", "overlay"],
-		["Сохранить P", "dump"]
+		["Сохранить P", "dump"],
+		["Обучение заново", "tutorial"]
 	]:
 		var b := Button.new()
 		b.text = a[0]

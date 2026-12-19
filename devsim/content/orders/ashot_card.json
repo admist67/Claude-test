@@ -1,0 +1,46 @@
+{
+  "id": "ashot_card",
+  "client": "Ашот",
+  "title": "Визитка для шаурмичной",
+  "project": "shawarma-card",
+  "price": 3000,
+  "hours": 3,
+  "start_hour": 18,
+  "tutorial": true,
+  "brief_title": "«Брат, для начала — визитку. Простую!»",
+  "brief_say": "Меню, кнопка «Заказать» и отзывы. Сделаешь хорошо — дам большой заказ.",
+  "deck": ["layout", "function", "copypaste", "query", "layout", "test", "debug", "coffee", "google"],
+  "tuning": {"risk_bug_chance": 1.0, "build_reveal_chance": 0.0, "debt_bug_chance": 0.0},
+  "features": [
+    {
+      "id": "menu", "name": "Меню", "into": "в Меню", "type": "ui", "need": 4, "file": "index.html",
+      "code": [
+        ["<h1>Шаурма у Ашота</h1>", "<ul id=\"menu\"></ul>"],
+        ["menu.innerHTML = items.map((i) => `<li>${i.name} — ${i.price} ₽</li>`).join(\"\")"],
+        ["document.body.classList.add(\"night\")"]
+      ]
+    },
+    {
+      "id": "order_btn", "name": "Кнопка «Заказать»", "into": "в Кнопку", "type": "logic", "need": 3, "file": "order.js",
+      "code": [
+        ["button.onclick = () => call(\"+7 900 000-00-00\")"]
+      ]
+    },
+    {
+      "id": "reviews", "name": "Отзывы", "into": "в Отзывы", "type": "data", "need": 4, "file": "reviews.js",
+      "code": [
+        ["const reviews = await db.all(\"SELECT * FROM reviews LIMIT 5\")", "reviews.forEach(showReview)"],
+        ["// «Лучшая шаурма в районе!» — Гоша, 5★"]
+      ]
+    }
+  ],
+  "intents": [],
+  "reviews": [
+    "Брат, ну ты чего… Ладно, первый блин.",
+    "Брат, ну ты чего… Ладно, первый блин.",
+    "Работает кое-как. Держи, но в следующий раз лучше.",
+    "Нормально! Пара глюков, но жить можно.",
+    "Хорошо сделал, брат! Почти идеально.",
+    "Брат, красота! Держи деньги — и жди большой заказ!"
+  ]
+}
