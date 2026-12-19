@@ -3,21 +3,35 @@
 <!-- Phase 4 (references/environment.md). Commands verified by a real run.
 VERIFIED is switched only by `studio.py verify`. CAPTURE writes images to
 .studioigor/captures/. -->
-VERIFIED: no
+VERIFIED: yes
 
 ## Installed
 | tool | version | why |
 |---|---|---|
+| Godot | 4.8 stable (/usr/local/bin/godot; 4.7.2 kept as godot-4.7.2 for lookdev/scene) | engine, headless export |
+| Export templates | 4.8, Android only (~/.local/share/godot/export_templates/4.8.stable) | APK |
+| Android tools | Ubuntu apksigner 31.0.2, adb 34, zipalign, aapt in /opt/android-sdk | APK signing (see pitfalls) |
+| OpenJDK | 17 (java_sdk_path) and 21 | apksigner, keytool |
+| GUT | 9.7.1 (addons/gut) | tests |
+| gdtoolkit | 4.8.0 (gdlint, gdformat) | linter, formatter |
+| Blender | 4.0.2 (apt) | model fixes and light baking by scripts |
+| Xvfb + lavapipe | system | frames without a screen (Vulkan, Mobile renderer) |
+
+Fresh container: `bash tools/setup_env.sh` from the project root installs all of the above (≈1 min).
 
 ## Agent integrations
-<MCP, Claude Code plugins and skills, LSP — what is connected and how it was verified>
+No editor MCP and no LSP: cloud container without a screen, the user plays on a phone, an MCP entry does not survive the container (research/environment.md). The agent works through the Godot CLI; frames — tools/capture.gd under xvfb; code checks — `godot --headless --path . --import`, `gdlint`, TEST.
 
 ## Commands
-RUN: <run the game or a scene in a window for the user>
-TEST: <automated tests; exit 0 = green>
-BUILD: <build for the main platform>
-CAPTURE: <capture frames without a human into .studioigor/captures/>
-EDITOR: <open the project in the editor>
+RUN: the user plays only on the phone — BUILD, then send build/hello-world.apk to the chat
+TEST: godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
+BUILD: godot --headless --path . --export-debug "Android" build/hello-world.apk
+CAPTURE: xvfb-run -a -s "-screen 0 1280x720x24" env -u VK_DRIVER_FILES VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json godot --path . --resolution 1280x720 --fixed-fps 60 --script res://tools/capture.gd -- --out .studioigor/captures/hello --duration 5 --every 1 --inputs tools/inputs/hello.json
+EDITOR: none (cloud without a screen)
 
 ## Pitfalls
-- none
+- `--rendering-driver vulkan` without `--rendering-method` silently starts Forward+ and ignores project.godot: never pass the driver in CAPTURE.
+- Godot 4.8 export demands SDK folders build-tools/36.1.0, platforms/android-36, cmdline-tools/latest. dl.google.com is closed: build-tools/36.1.0 holds links to Ubuntu's apksigner, the other two are empty. Fine for a debug APK; an AAB for Google Play needs the real SDK and the gradle build.
+- GitHub archive URLs of other repos are blocked by the session's repo scope: `git clone --depth 1 --branch <tag>` works, release assets download normally.
+- Label3D trims leading spaces (NBSP too): indent code on screens with "→".
+- After editing .gd outside Godot: `gdformat <files>` (tabs) and `gdlint`; long doc comments break the 100-char limit.
