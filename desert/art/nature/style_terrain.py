@@ -9,6 +9,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import numpy as np  # noqa: E402
 from noise import fbm, smooth, value  # noqa: E402
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "world"))
+import world  # noqa: E402
+
 OUT = sys.argv[1]
 
 V = {
@@ -28,11 +31,27 @@ V = {
 }
 
 
+# Places on the real map: x, z, heading in degrees from north.
+PLACES = {
+    "all": dict(at=(60, 520, 0), seed=8, scatter=(30, 26, 8, 0), car_yaw=0, turn=0.0, clay=0),
+    "to_red": dict(at=(-850, 60, 0), seed=5, scatter=(34, 26, 14, 0), car_yaw=-12, turn=0.02, clay=0),
+    "to_dusk": dict(at=(700, -60, 0), seed=6, scatter=(36, 28, 10, 0), car_yaw=12, turn=-0.02, clay=0),
+    "to_haze": dict(at=(-40, 930, 90), seed=7, scatter=(34, 26, 8, 0), car_yaw=14, turn=-0.02, clay=0),
+}
+
+
+def to_world(x, z, off, heading):
+    a = math.radians(heading)
+    return off[0] + x * math.cos(a) - z * math.sin(a), off[1] + x * math.sin(a) + z * math.cos(a)
+
+
 def make_height(c, off):
-    a = math.radians(c["wind"])
+    a = math.radians(c.get("wind", 122))
     ca, sa = math.cos(a), math.sin(a)
 
     def raw(x, z):
+        if "at" in c:
+            return world.terrain(*to_world(np.asarray(x, float), np.asarray(z, float), off, c["at"][2]))
         x = np.asarray(x, float) + off[0]
         z = np.asarray(z, float) + off[1]
         h = c["swell"] * fbm(x / 260, z / 260, 0, 3, c["seed"] + 90)
@@ -69,14 +88,15 @@ def make_height(c, off):
 
 def bake(c, name, off):
     height, plane = make_height(c, off)
-    n, R, lin = 900, 1700.0, 0.05
+    place = "at" in c
+    n, R, lin = (700, 1700.0, 0.06) if place else (900, 1700.0, 0.05)
     s = np.linspace(-1, 1, n)
     w = R * (lin * s + (1 - lin) * s**3)
     X, Z = np.meshgrid(w, w)
     Z = Z - 14                                               # densest in front of the camera
     H, clay = height(X, Z)
     # Raster for sun shadow and occlusion
-    m, E = 1500, 700.0
+    m, E = (700, 700.0) if place else (1500, 700.0)
     g = np.linspace(-E, E, m)
     gx, gz = np.meshgrid(g, g)
     G, _ = height(gx, gz - 200)
@@ -102,8 +122,11 @@ def bake(c, name, off):
     ao = np.clip(1 - occ / 32 * 1.5, 0.35, 1)
     e = np.maximum(0.12, np.gradient(w)[None, :] * 0.7 + 0 * X)
     e = np.maximum(e, e.T)
-    nx = (height(X - e, Z)[0] - height(X + e, Z)[0]) / (2 * e)
-    nz = (height(X, Z - e)[0] - height(X, Z + e)[0]) / (2 * e)
+    if place:
+        nx, nz = -np.gradient(H, w, axis=1), -np.gradient(H, w, axis=0)
+    else:
+        nx = (height(X - e, Z)[0] - height(X + e, Z)[0]) / (2 * e)
+        nz = (height(X, Z - e)[0] - height(X, Z + e)[0]) / (2 * e)
     L = np.sqrt(nx**2 + nz**2 + 1)
     slope = np.degrees(np.arccos(1 / L))
     ripple = smooth(27, 17, slope) * (0.45 + 0.55 * smooth(-0.4, 0.5, fbm(X / 23, Z / 23, 0, 2, 5)))
@@ -117,10 +140,29 @@ def bake(c, name, off):
 
     rng = np.random.default_rng(c["seed"])
     items = []
-    for nm, x, z, sc, yaw in c["rocks"]:
+    for nm, x, z, sc, yaw in c.get("rocks", []):
         a = np.linspace(0, 2 * np.pi, 12)
         base = min(height(x + np.cos(a) * q * sc, z + np.sin(a) * q * sc)[0].min() for q in (0, 8, 14, 21))
         items.append([nm, x, float(base) - 0.6 * sc, z, sc, yaw])
+    wind = c.get("wind", 128)
+    extra = {}
+    if place:
+        h0 = c["at"][2]
+        a = math.radians(h0)
+        for nm, wx, wz, sc, yaw in world.rocks():
+            dx, dz = wx - off[0], wz - off[1]
+            x, z = dx * math.cos(a) + dz * math.sin(a), -dx * math.sin(a) + dz * math.cos(a)
+            if math.hypot(x, z) < 1650 and z < 40:
+                q = np.linspace(0, 2 * np.pi, 12)
+                base = min(height(x + np.cos(q) * k * sc, z + np.sin(q) * k * sc)[0].min() for k in (0, 8, 14))
+                items.append([nm, x, float(base) - 0.6 * sc, z, sc, yaw + h0])
+        k = 512
+        g = (np.arange(k) + 0.5) / k * 2 * R - R
+        bx, bz = np.meshgrid(g, g)
+        world.weights(*to_world(bx, bz, off, h0)).astype("<f4").tofile(d + "/biomes.bin")
+        ahead = to_world(np.array([0.0]), np.array([-45.0]), off, h0)
+        extra = dict(weights=world.weights(*ahead)[0].tolist(), biome_size=k, half=R)
+        wind = 122 - h0
     grass, bushes, stones, veg = c["scatter"]
 
     def put(names, count, r0, r1, s0, s1, sink):
@@ -137,7 +179,7 @@ def bake(c, name, off):
     put(["bush_a", "bush_b"], bushes, 9, 90, 0.7, 2.0, 0.03)
     put(["boulder_a", "boulder_b", "boulder_c"], stones, 12, 110, 0.25, 2.8, 0.25)
     put(["pebble"], stones * 9, 3.5, 40, 0.03, 0.16, 0.2)
-    json.dump(dict(items=items, plane=[float(plane[0]), float(plane[1])], sun=sun.tolist(), car_yaw=c["car_yaw"], turn=c["turn"], wind=c["wind"], n=n), open(d + "/meta.json", "w"))
+    json.dump(dict(items=items, plane=[float(plane[0]), float(plane[1])], sun=sun.tolist(), car_yaw=c["car_yaw"], turn=c["turn"], wind=wind, n=n, **extra), open(d + "/meta.json", "w"))
     return sh
 
 
@@ -186,10 +228,11 @@ def choose(c):
     """A lit, gentle spot with an open view and dunes rising further away."""
     rng = np.random.default_rng(c["seed"] + 1)
     best, spot = -1e9, (0, 0)
+    place = "at" in c
     az, el = np.radians(c["sun"][0]), np.radians(c["sun"][1])
     sd = np.array([np.sin(az) * np.cos(el), np.sin(el), -np.cos(az) * np.cos(el)])
-    for _ in range(160):
-        off = rng.uniform(-900, 900, 2)
+    for _ in range(60 if place else 160):
+        off = np.array(c["at"][:2]) + rng.uniform(-70, 70, 2) if place else rng.uniform(-900, 900, 2)
         hf, pl = make_height(c, off)
         tilt = math.degrees(math.atan(math.hypot(*pl)))
         near = hf(np.array([0, 0, 2, -2, 5, -5]), np.array([7, -8, -16, -16, -26, -26]))[0]
@@ -203,7 +246,9 @@ def choose(c):
 
 
 for name in sys.argv[2:] or V:
-    c = V[name]
+    c = V.get(name) or PLACES[name]
+    if "at" in c:
+        c["sun"] = (world.SUN[0] - c["at"][2], world.SUN[1])
     off = choose(c)
     bake(c, name, off)
     tracks(c, name)

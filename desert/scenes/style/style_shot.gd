@@ -146,8 +146,11 @@ const LOOKS := {
 	},
 }
 
+const ORDER: Array[String] = ["gold", "red", "haze", "dusk"]
+
 var _args: Dictionary[String, String] = {}
 var _look: Dictionary
+var _biome: Dictionary
 var _data := ""
 var _textures: Dictionary[String, ImageTexture] = {}
 
@@ -157,7 +160,6 @@ func _ready() -> void:
 	for i in range(0, raw.size() - 1, 2):
 		_args[raw[i].trim_prefix("--")] = raw[i + 1]
 	var variant: String = _args["variant"]
-	_look = LOOKS[variant]
 	_data = _args["data"]
 	for n: String in ["noise", "sand_ripple", "sand_grain", "clay", "rock", "puff"]:
 		_textures[n] = _load_texture("%s/%s.png" % [_data, n])
@@ -165,6 +167,8 @@ func _ready() -> void:
 	var meta: Dictionary = JSON.parse_string(
 		FileAccess.get_file_as_string("%s/%s/meta.json" % [_data, variant])
 	)
+	_blend_looks(variant, meta)
+	_build_biomes("%s/%s" % [_data, variant], meta)
 	var s: Array = meta["sun"]
 	var sun := Vector3(s[0], s[1], s[2])
 	get_viewport().msaa_3d = Viewport.MSAA_4X
@@ -181,6 +185,55 @@ func _ready() -> void:
 	get_tree().quit()
 
 
+## The air at a point is the mix of the biomes around it: colours, haze, clouds and light.
+func _blend_looks(variant: String, meta: Dictionary) -> void:
+	if LOOKS.has(variant):
+		_look = LOOKS[variant]
+		return
+	var w: Array = meta["weights"]
+	for key: String in LOOKS["gold"]:
+		var first: Variant = LOOKS["gold"][key]
+		if first is Array:
+			continue
+		var sum: Variant = first * 0.0
+		for i in 4:
+			sum += LOOKS[ORDER[i]][key] * float(w[i])
+		_look[key] = sum
+	_look.paint = LOOKS["gold"].paint
+	_look.paint2 = LOOKS["gold"].paint2
+
+
+func _build_biomes(dir: String, meta: Dictionary) -> void:
+	var single := LOOKS.has(_args["variant"])
+	var image: Image
+	var rect := Vector4(-1.0, -1.0, 2.0, 2.0)
+	if single:
+		image = Image.create(1, 1, false, Image.FORMAT_RGBA8)
+		image.fill(Color(1, 0, 0, 0))
+	else:
+		var size := int(meta["biome_size"])
+		image = Image.create_from_data(
+			size, size, false, Image.FORMAT_RGBAF, FileAccess.get_file_as_bytes(dir + "/biomes.bin")
+		)
+		image.convert(Image.FORMAT_RGBA8)
+		var half := float(meta["half"])
+		rect = Vector4(-half, -half, half * 2.0, half * 2.0)
+	_biome = {biome_map = ImageTexture.create_from_image(image), biome_rect = rect}
+	for i in 3:
+		_biome[["band_a", "band_b", "band_c"][i]] = _four(
+			func(l: Dictionary) -> Color: return l.bands[i]
+		)
+
+
+func _four(pick: Callable) -> PackedColorArray:
+	var out := PackedColorArray()
+	for look_name: String in ORDER:
+		out.append(
+			pick.call(LOOKS[_args["variant"]] if LOOKS.has(_args["variant"]) else LOOKS[look_name])
+		)
+	return out
+
+
 func _load_texture(path: String) -> ImageTexture:
 	var image := Image.load_from_file(path)
 	image.generate_mipmaps()
@@ -192,6 +245,9 @@ func _material(path: String, params: Dictionary) -> ShaderMaterial:
 	m.shader = load(path)
 	for key: String in params:
 		m.set_shader_parameter(key, params[key])
+	if path.ends_with("sand.gdshader") or path.ends_with("rock.gdshader"):
+		for key: String in _biome:
+			m.set_shader_parameter(key, _biome[key])
 	return m
 
 
@@ -199,7 +255,9 @@ func _build_air(sun: Vector3) -> void:
 	RenderingServer.global_shader_parameter_set("haze_color", _look.haze)
 	RenderingServer.global_shader_parameter_set("haze_sun_color", _look.haze_sun)
 	RenderingServer.global_shader_parameter_set("sun_direction", sun)
-	RenderingServer.global_shader_parameter_set("haze_density", _look.density)
+	RenderingServer.global_shader_parameter_set(
+		"haze_density", _look.density * (0.16 if _args.get("cam") == "high" else 1.0)
+	)
 	RenderingServer.global_shader_parameter_set("haze_height", _look.height)
 	var sky := Sky.new()
 	sky.sky_material = _material(
@@ -262,25 +320,23 @@ func _build_ground(dir: String, meta: Dictionary) -> void:
 	arrays[Mesh.ARRAY_INDEX] = FileAccess.get_file_as_bytes(dir + "/index.bin").to_int32_array()
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	(
-		mesh
-		. surface_set_material(
-			0,
-			_material(
-				"res://shaders/sand.gdshader",
-				{
-					sand_light = _look.sand,
-					sand_deep = _look.sand_deep,
-					clay_color = _look.clay,
-					ripple_map = _textures["sand_ripple"],
-					grain_map = _textures["sand_grain"],
-					clay_map = _textures["clay"],
-					noise_map = _textures["noise"],
-					track_map = _textures["tracks"],
-					track_rect = Vector4(-20, -8, 40, 40),
-					wind_angle = deg_to_rad(float(meta["wind"]) - 90.0),
-				}
-			)
+	mesh.surface_set_material(
+		0,
+		_material(
+			"res://shaders/sand.gdshader",
+			{
+				sand_light = _four(func(l: Dictionary) -> Color: return l.sand),
+				sand_deep = _four(func(l: Dictionary) -> Color: return l.sand_deep),
+				clay_color = _four(func(l: Dictionary) -> Color: return l.clay),
+				rack_map = _textures["rock"],
+				ripple_map = _textures["sand_ripple"],
+				grain_map = _textures["sand_grain"],
+				clay_map = _textures["clay"],
+				noise_map = _textures["noise"],
+				track_map = _textures["tracks"],
+				track_rect = Vector4(-20, -8, 40, 40),
+				wind_angle = deg_to_rad(float(meta["wind"]) - 90.0),
+			}
 		)
 	)
 	var ground := MeshInstance3D.new()
@@ -297,10 +353,7 @@ func _build_nature(meta: Dictionary) -> void:
 	var rock := _material(
 		"res://shaders/rock.gdshader",
 		{
-			band_a = _look.bands[0],
-			band_b = _look.bands[1],
-			band_c = _look.bands[2],
-			dust_color = _look.clay if _args["variant"] == "red" else _look.sand,
+			dust_color = _four(func(l: Dictionary) -> Color: return l.sand.lerp(l.clay, 0.5)),
 			rock_map = _textures["rock"],
 			noise_map = _textures["noise"],
 		}
@@ -446,6 +499,10 @@ func _place_camera(car: Node3D) -> void:
 		cam.fov = 58.0
 		cam.position = Vector3(0, 0, 0) + Vector3(0.35, 2.0, 5.5)
 		cam.look_at(car.position + Vector3(0, 1.2, -3.0))
+	elif _args["cam"] == "high":
+		cam.fov = 62.0
+		cam.position = Vector3(0, 150, 120)
+		cam.look_at(Vector3(0, 0, -330))
 	else:
 		cam.fov = 40.0
 		cam.position = car.transform * Vector3(-4.6, 0, -5.4)

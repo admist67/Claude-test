@@ -1,11 +1,9 @@
 shader_type spatial;
 // Layered sandstone, no UVs: world-space projection. Vertex colour = occlusion.
 #include "haze.gdshaderinc"
+#include "biomes.gdshaderinc"
 
-uniform vec4 band_a : source_color;
-uniform vec4 band_b : source_color;
-uniform vec4 band_c : source_color;
-uniform vec4 dust_color : source_color;
+uniform vec4 dust_color[4] : source_color;
 uniform sampler2D rock_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_map : repeat_enable, filter_linear_mipmap;
 uniform float texture_size = 5.0;
@@ -38,8 +36,9 @@ void fragment() {
 	float y = world_pos.y / band_height + wobble * 0.35;
 	float s1 = texture(noise_map, vec2(0.13, y * 0.21)).g;
 	float s2 = texture(noise_map, vec2(0.71, y * 0.83)).b;
-	vec3 rock = mix(band_a.rgb, band_b.rgb, smoothstep(0.38, 0.62, s1));
-	rock = mix(rock, band_c.rgb, smoothstep(0.60, 0.74, s2) * 0.75);
+	vec4 biome = biome_weights(world_pos.xz);
+	vec3 rock = mix(blend4(band_a, biome), blend4(band_b, biome), smoothstep(0.38, 0.62, s1));
+	rock = mix(rock, blend4(band_c, biome), smoothstep(0.60, 0.74, s2) * 0.75);
 	rock *= 0.72 + height * 0.42 + (big.b - 0.5) * 0.35;
 	rock *= mix(0.72, 1.0, crack);
 	// Streaks run down the walls
@@ -47,7 +46,7 @@ void fragment() {
 	rock *= mix(1.0, 0.78, smoothstep(0.55, 0.75, streak) * (1.0 - w.y));
 
 	float dusty = smoothstep(0.55, 0.86, nn.y + (height - 0.5) * 0.35);
-	ALBEDO = mix(rock, dust_color.rgb, dusty * 0.8);
+	ALBEDO = mix(rock, blend4(dust_color, biome), dusty * 0.8);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;

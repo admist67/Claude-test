@@ -3,33 +3,38 @@
 <!-- Phase 2 (references/style.md). Brief. Changes only by the user's decision. -->
 
 ## Direction
-<one opinionated phrase: "rain-soaked neon noir", not "stylish and colorful">
+Одна тёплая пустыня с четырьмя подбиомами: золотые дюны, красные скалы, пыльное марево, розовый закат. Едешь, и меняются песок, рельеф, воздух и небо, без видимых границ.
 
 ## What we steal from
-<another medium (film, album cover, architecture, illustration) + what exactly we take>
+Пейзажная фотография «золотого часа»: длинные тени, свет вдоль ряби, силуэты слоями в дымке.
 
 ## Palette
-<4–6 hex with roles: dominant, secondary, reserved accent (what it means); forbidden colors>
+- песок: золото #d2a677, красный #bd7652, марево #b89262, розовый #cb968a
+- такыр: #b5946f, #a8684a, #9e805a, #a0827c
+- скалы: терракота #964a32 с полосами светлее и темнее, в марево и на закате приглушённая
+- акцент: оранжевый флажок и цвет кузова; больше ничего яркого в кадре
+- запрещено: чистый оранжевый песок, серые тени
 
 ## Lighting
-<source, color, shadow hardness, fog/atmosphere, post-processing>
+Одно низкое солнце на всю карту (азимут 42°, высота 14°), тени длинные и тёплые. Воздух (цвет и плотность дымки, облака) — смесь по весам биомов в точке игрока. Дымка редеет с высотой.
 
 ## Form and materials
-<what silhouettes are built from, what is forbidden; surfaces and textures>
+Дюны с мягким подъёмом и крутым осыпным склоном; скалы слоистые, со ступенями и осыпью; сварная трубчатая рама и пыль на кузове. Не гладкий пластик, не мультяшные пропорции.
 
 ## Camera and composition
-<angle, FOV, camera movement>
+За машиной, около 5,5 м, FOV 58°. С любой точки виден хотя бы один ориентир.
 
 ## UI
 <interface style, fonts, icons>
 
 ## Signature techniques
-- <technique 1 — the dominant one>
-- <technique 2>
-- <technique 3>
+- рябь на песке, которую подчёркивает низкий свет
+- пыль за колёсами цвета местного песка, отпечатки протектора
+- слои силуэтов в дымке
+- смена биома через воздух раньше, чем через землю
 
 ## Forbidden
-- <what would kill the style>
+Логотипы реальных марок, резкие швы между биомами, висящие камни, видимая сетка повторов.
 
 ## References
-<the refs/... set, the boards/... board, and what we take from the key images>
+Кадры scenes/style (gold, red, haze, dusk, to_red, to_dusk, to_haze, all); карта — art/world/world.py.

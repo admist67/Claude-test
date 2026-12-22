@@ -2,10 +2,12 @@ shader_type spatial;
 render_mode cull_disabled;
 // Desert ground. Vertex colour: r baked sun shadow, g occlusion, b hard clay, a ripple strength.
 #include "haze.gdshaderinc"
+#include "biomes.gdshaderinc"
 
-uniform vec4 sand_light : source_color;
-uniform vec4 sand_deep : source_color;
-uniform vec4 clay_color : source_color;
+uniform vec4 sand_light[4] : source_color;
+uniform vec4 sand_deep[4] : source_color;
+uniform vec4 clay_color[4] : source_color;
+uniform sampler2D rock_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D ripple_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D clay_map : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -57,12 +59,26 @@ void fragment() {
 	detail += (track.xy - 0.5) * 2.0 * (1.0 - hard * 0.8);
 	vec3 n = normalize(world_normal + vec3(detail.x, 0.0, detail.y));
 
-	vec3 sand = mix(sand_deep.rgb, sand_light.rgb, smoothstep(0.15, 0.85, macro.r * 0.55 + macro.g * 0.45));
+	vec4 biome = biome_weights(p);
+	vec3 sand = mix(blend4(sand_deep, biome), blend4(sand_light, biome), smoothstep(0.15, 0.85, macro.r * 0.55 + macro.g * 0.45));
 	sand *= 1.0 + (rip.b - 0.5) * 0.30 * rs * (1.0 - smoothstep(30.0, 90.0, dist));
 	sand *= 0.93 + grain.b * 0.14;
-	vec3 ground = clay_color.rgb * (0.80 + clay.a * 0.28 + (macro.b - 0.5) * 0.25) * mix(0.55, 1.0, clay.b);
+	vec3 ground = blend4(clay_color, biome) * (0.80 + clay.a * 0.28 + (macro.b - 0.5) * 0.25) * mix(0.55, 1.0, clay.b);
 	vec3 base = mix(sand, ground, hard);
 	base = mix(base, base * (0.62 + track.b * 0.62), worn);
+
+	// Walls too steep for sand are bare layered rock.
+	float cliff = smoothstep(0.80, 0.68, world_normal.y + (macro.b - 0.5) * 0.12) * smoothstep(0.15, 0.5, biome.y);
+	if (cliff > 0.01) {
+		vec2 side = abs(world_normal.x) > abs(world_normal.z) ? world_pos.zy : world_pos.xy;
+		vec4 stone = texture(rock_map, side / 5.0);
+		float layer = texture(noise_map, vec2(0.13, (world_pos.y / 7.0 + macro.r) * 0.21)).g;
+		float thin = texture(noise_map, vec2(0.71, (world_pos.y / 7.0 + macro.r) * 0.83)).b;
+		vec3 wall = mix(blend4(band_a, biome), blend4(band_b, biome), smoothstep(0.38, 0.62, layer));
+		wall = mix(wall, blend4(band_c, biome), smoothstep(0.58, 0.72, thin) * 0.8) * (0.62 + stone.b * 0.6);
+		base = mix(base, wall * mix(0.7, 1.0, stone.a), cliff);
+		n = normalize(mix(n, world_normal + vec3(stone.x - 0.5, stone.y - 0.5, stone.x - 0.5) * 0.9, cliff));
+	}
 
 	ALBEDO = base;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

@@ -15,5 +15,6 @@ vec4 haze(vec3 world_pos, vec3 camera_pos) {
 	float dist = length(ray);
 	float drop = ray.y / haze_height;
 	float column = abs(drop) < 0.001 ? 1.0 : (1.0 - exp(-drop)) / drop;
-	return vec4(haze_tint(ray / dist), 1.0 - exp(-haze_density * dist * column));
+	float thin = exp(-clamp(camera_pos.y / haze_height, -0.5, 20.0));   // the air clears with height
+	return vec4(haze_tint(ray / dist), 1.0 - exp(-haze_density * thin * dist * column));
 }
