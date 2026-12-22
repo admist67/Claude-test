@@ -9,6 +9,7 @@
 [ext_resource type="Resource" path="res://locations/desert/biomes/red.tres" id="7"]
 [ext_resource type="Resource" path="res://locations/desert/biomes/haze.tres" id="8"]
 [ext_resource type="Resource" path="res://locations/desert/biomes/dusk.tres" id="9"]
+[ext_resource type="Script" path="res://locations/desert/solid.gd" id="10"]
 
 [sub_resource type="Sky" id="Sky_1"]
 process_mode = 2
@@ -34,6 +35,9 @@ script = ExtResource("2")
 
 [node name="Scatter" type="Node3D" parent="."]
 script = ExtResource("4")
+
+[node name="Solid" type="Node3D" parent="."]
+script = ExtResource("10")
 
 [node name="Air" type="Node3D" parent="."]
 script = ExtResource("3")

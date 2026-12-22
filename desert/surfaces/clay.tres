@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Surface" format=3]
+
+[ext_resource type="Script" path="res://surfaces/surface.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Глина"
+grip = 1.0
+slide = 0.8
+peak_spin = 0.15
+peak_angle = 0.17
+rolling = 0.014
+rolling_speed = 0.0002
+sink = 0.004
+bump = 0.01
+bump_length = 2.1
+dust = 0.55
+print_depth = 0.25

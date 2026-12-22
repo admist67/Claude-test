@@ -1,0 +1,1 @@
+[{"t":0.2,"action":"accelerate","hold":9},{"t":3.0,"action":"steer_right","hold":0.6},{"t":5.0,"action":"steer_left","hold":1.2},{"t":5.3,"action":"handbrake","hold":0.8}]

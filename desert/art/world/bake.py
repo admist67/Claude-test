@@ -106,7 +106,7 @@ def main():
     X2, Z2 = X[::2, ::2] + 1, Z[::2, ::2] + 1
     half = lambda a: (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
     ripple = smooth(27, 17, half(slope)) * (0.45 + 0.55 * smooth(-0.4, 0.5, fbm(X2 / 23, Z2 / 23, 0, 2, 5)))
-    save(np.stack([byte(half(clay)), byte(ripple), byte(ripple * 0)], -1), "surface.png")
+    save(np.stack([byte(half(clay)), byte(ripple), byte(half(sh))], -1), "surface.png")
     g = (np.arange(512) + 0.5) * 8 - HALF
     save(byte(world.weights(*np.meshgrid(g, g))), "biomes.png")
     rocks = []

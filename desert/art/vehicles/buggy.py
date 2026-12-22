@@ -234,7 +234,7 @@ susp = side_parts(1) + side_parts(-1)
 # --- steering wheel and driver ------------------------------------------
 WX = -0.29
 wc = Vector((WX, 0.20, 0.915))
-tilt = Euler((math.radians(-62), 0, 0)).to_matrix()     # wheel plane normal points at the driver
+tilt = Euler((math.radians(62), 0, 0)).to_matrix()      # wheel plane normal points at the driver
 
 
 def on_wheel(ang, r=0.165, up=0.0):
@@ -395,3 +395,7 @@ if "--preview" in sys.argv:
     if "--view" in sys.argv:
         views = [v for v in views if v[0][0] in sys.argv[sys.argv.index("--view") + 1]]
     studio(out, (0, -0.05, 0.75), 5.6, views, samples=20)
+if "--cockpit" in sys.argv:
+    out = sys.argv[sys.argv.index("--cockpit") + 1]
+    os.makedirs(out, exist_ok=True)
+    studio(out, (-0.29, 0.1, 0.88), 2.1, [("cockpit_left", 285, 12), ("cockpit_front", 320, 35), ("cockpit_top", 200, 50)], samples=16)

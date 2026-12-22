@@ -22,7 +22,7 @@ VERIFIED: yes
 RUN: пользователь играет только на телефоне — push в main, APK из Releases
 TEST: godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit
 BUILD: push в main → .github/workflows/desert-apk.yml → релиз desert-0.1.N
-CAPTURE: xvfb-run -a -s "-screen 0 1600x720x24" env -u VK_DRIVER_FILES VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json godot --path . --resolution 1600x720 --fixed-fps 10 --script res://tools/capture.gd -- --out .studioigor/captures/place --start 0.7 --duration 0.8 --every 0.5 --inputs tools/inputs/place_1.json
+CAPTURE: mkdir -p .studioigor/captures/d && xvfb-run -a -s "-screen 0 1600x720x24" env -u VK_DRIVER_FILES VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json godot --audio-driver Dummy --path . --resolution 1200x540 --fixed-fps 30 --script res://tools/shot.gd -- "$PWD/.studioigor/captures/d/drive" 0 "0.1 gas; 3 right; 3.5 shot" 4
 EDITOR: none (облако без экрана)
 
 ## Pitfalls

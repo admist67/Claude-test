@@ -23,16 +23,21 @@ const LEVELS := {
 var ground: GroundMap
 var views: Array = []
 
+var _shade: Texture2D
+
 @onready var _terrain: DesertTerrain = $Terrain
 @onready var _air: DesertAir = $Air
 @onready var _scatter: DesertScatter = $Scatter
+@onready var _solid: DesertSolid = $Solid
 
 
 func _ready() -> void:
 	var height: Texture2D = load(DATA + "height.png")
 	var surface: Texture2D = load(DATA + "surface.png")
 	var weights: Texture2D = load(DATA + "biomes.png")
+	_shade = surface
 	ground = GroundMap.new(height.get_image(), surface.get_image(), weights.get_image())
+	ground.biomes = biomes
 	var places: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DATA + "places.json"))
 	views = places["views"]
 	var sun: Array = places["sun"]
@@ -50,6 +55,11 @@ func focus(at: Vector3) -> void:
 	_terrain.focus(at, at.y - ground.height(at.x, at.z))
 	_scatter.focus(at)
 	_air.follow(ground.weights(at.x, at.z))
+
+
+## Keeps solid ground and stones around a moving body; call every physics frame.
+func support(at: Vector3) -> void:
+	_solid.focus(at)
 
 
 func apply_quality(quality: Quality) -> void:
@@ -116,12 +126,15 @@ func _build_landmarks(rocks: Array, weights: Texture2D) -> void:
 	var small := big.duplicate() as ShaderMaterial
 	small.set_shader_parameter("texture_size", 1.6)
 	small.set_shader_parameter("band_height", 2.5)
+	small.set_shader_parameter("in_shade", true)
+	small.set_shader_parameter("shade_map", _shade)
 	var plants: Dictionary[String, Material] = {}
 	for kind: String in PLANTS:
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/plant.gdshader")
 		m.set_shader_parameter("albedo", PLANTS[kind][0])
 		m.set_shader_parameter("tip", PLANTS[kind][1])
+		m.set_shader_parameter("shade_map", _shade)
 		plants[kind] = m
 	var meshes: Dictionary[StringName, Mesh] = {}
 	for node: MeshInstance3D in source.find_children("*", "MeshInstance3D", true, false):
@@ -138,6 +151,10 @@ func _build_landmarks(rocks: Array, weights: Texture2D) -> void:
 		node.rotation_degrees.y = rock["yaw"]
 		node.scale = Vector3.ONE * float(rock["scale"])
 		add_child(node)
+		_solid.add_landmark(node)
 	_scatter.meshes = meshes
 	_scatter.ground = ground
 	_scatter.biomes = biomes
+	_solid.ground = ground
+	_solid.stone = meshes[&"boulder_b"].create_convex_shape(true, true)
+	_scatter.solid = _solid

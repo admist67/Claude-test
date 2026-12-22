@@ -2,18 +2,22 @@ shader_type spatial;
 // Layered sandstone, no UVs: world-space projection. Vertex colour = occlusion.
 #include "haze.gdshaderinc"
 #include "biomes.gdshaderinc"
+#include "baked_sun.gdshaderinc"
 
 uniform vec4 dust_color[4] : source_color;
 uniform sampler2D rock_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_map : repeat_enable, filter_linear_mipmap;
 uniform float texture_size = 5.0;
 uniform float band_height = 7.0;
+uniform bool in_shade = false;         // small stones take the baked shadow; landmarks cast it
 
 varying vec3 world_pos;
 varying vec3 world_normal;
+varying float sun_visible;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	sun_visible = in_shade ? baked_sun(world_pos.xz) : 1.0;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 }
 
@@ -53,4 +57,9 @@ void fragment() {
 	AO = COLOR.r * COLOR.r;
 	AO_LIGHT_AFFECT = 0.25;
 	FOG = haze(world_pos, CAMERA_POSITION_WORLD);
+}
+
+void light() {
+	float shade = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sun_visible : 1.0);
+	DIFFUSE_LIGHT += max(dot(NORMAL, LIGHT), 0.0) * shade * LIGHT_COLOR / PI;
 }

@@ -188,9 +188,9 @@ def spring(a, b, r, wire, turns, mat, name="spring"):
     a, b = Vector(a), Vector(b)
     q = Vector((0, 0, 1)).rotation_difference(b - a)
     L = (b - a).length
-    n = int(turns * 10)
+    n = int(turns * 8)
     pts = [a + q @ Vector((r * math.cos(2 * math.pi * turns * i / n), r * math.sin(2 * math.pi * turns * i / n), L * i / n)) for i in range(n + 1)]
-    return tube(pts, wire, mat, bend=0.0001, sides=6, name=name)
+    return tube(pts, wire, mat, bend=0, sides=5, name=name)
 
 
 def sphere(center, scale, mat, seg=20, rings=12, name="sphere", rot=None):

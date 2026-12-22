@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="Paint" format=3]
+
+[ext_resource type="Script" path="res://vehicles/common/paint.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Красный"
+main = Color(0.7608, 0.2275, 0.1333, 1)
+stripe = Color(0.9373, 0.9020, 0.8627, 1)
+dust = 0.4

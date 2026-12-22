@@ -10,6 +10,7 @@ const KINDS: Array[StringName] = [&"grass_a", &"grass_b", &"bush_a", &"bush_b", 
 
 var biomes: Array[Biome] = []
 var ground: GroundMap
+var solid: DesertSolid
 var meshes: Dictionary[StringName, Mesh] = {}
 
 var _cells: Dictionary[Vector2i, Node3D] = {}
@@ -99,6 +100,8 @@ func _plant(
 		batch.set_instance_transform(i, spots[i])
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = batch
+	if kind == &"boulder_b":
+		solid.add_stones(root, spots)
 	if kind.begins_with("grass"):
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)

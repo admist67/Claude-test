@@ -1,0 +1,158 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/drive/drive.gd" id="1"]
+[ext_resource type="PackedScene" path="res://locations/desert/desert.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://vehicles/buggy/buggy.tscn" id="3"]
+[ext_resource type="Script" path="res://camera/camera_rig.gd" id="4"]
+[ext_resource type="Script" path="res://camera/chase_view.gd" id="5"]
+[ext_resource type="Script" path="res://effects/tyre_tracks.gd" id="6"]
+[ext_resource type="Script" path="res://systems/driving/pilot.gd" id="7"]
+[ext_resource type="Script" path="res://ui/touch_controls.gd" id="8"]
+[ext_resource type="Script" path="res://ui/hud.gd" id="9"]
+[ext_resource type="Script" path="res://ui/menu.gd" id="10"]
+[ext_resource type="Script" path="res://vehicles/common/paint.gd" id="11"]
+[ext_resource type="Resource" path="res://vehicles/buggy/paints/teal.tres" id="12"]
+[ext_resource type="Resource" path="res://vehicles/buggy/paints/yellow.tres" id="13"]
+[ext_resource type="Resource" path="res://vehicles/buggy/paints/dark.tres" id="14"]
+[ext_resource type="Resource" path="res://vehicles/buggy/paints/red.tres" id="15"]
+
+[node name="Drive" type="Node3D"]
+script = ExtResource("1")
+paints = Array[ExtResource("11")]([ExtResource("12"), ExtResource("13"), ExtResource("14"), ExtResource("15")])
+
+[node name="Desert" parent="." instance=ExtResource("2")]
+
+[node name="Tracks" type="MultiMeshInstance3D" parent="."]
+script = ExtResource("6")
+
+[node name="Buggy" parent="." instance=ExtResource("3")]
+
+[node name="Pilot" type="Node" parent="."]
+script = ExtResource("7")
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+near = 0.1
+far = 9000.0
+script = ExtResource("4")
+
+[node name="Chase" type="Node" parent="Camera"]
+script = ExtResource("5")
+
+[node name="Screen" type="CanvasLayer" parent="."]
+
+[node name="Touch" type="Control" parent="Screen"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("8")
+
+[node name="Hud" type="Control" parent="Screen"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("9")
+
+[node name="Speed" type="Label" parent="Screen/Hud"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -110.0
+offset_top = -122.0
+offset_right = 30.0
+offset_bottom = -30.0
+theme_override_colors/font_shadow_color = Color(0.15, 0.07, 0.03, 0.55)
+theme_override_font_sizes/font_size = 72
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 2
+
+[node name="Unit" type="Label" parent="Screen/Hud"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = 42.0
+offset_top = -76.0
+offset_right = 120.0
+offset_bottom = -40.0
+theme_override_colors/font_shadow_color = Color(0.15, 0.07, 0.03, 0.55)
+theme_override_font_sizes/font_size = 22
+text = "км/ч"
+vertical_alignment = 2
+
+[node name="Gear" type="Label" parent="Screen/Hud"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = 42.0
+offset_top = -112.0
+offset_right = 120.0
+offset_bottom = -74.0
+theme_override_colors/font_color = Color(0.94, 0.77, 0.55, 1)
+theme_override_colors/font_shadow_color = Color(0.15, 0.07, 0.03, 0.55)
+theme_override_font_sizes/font_size = 30
+text = "1"
+
+[node name="Fps" type="Label" parent="Screen/Hud"]
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -420.0
+offset_top = 30.0
+offset_right = -64.0
+offset_bottom = 60.0
+theme_override_colors/font_shadow_color = Color(0.15, 0.07, 0.03, 0.6)
+theme_override_font_sizes/font_size = 19
+horizontal_alignment = 2
+
+[node name="Top" type="HBoxContainer" parent="Screen/Hud"]
+layout_mode = 1
+offset_left = 64.0
+offset_top = 26.0
+offset_right = 420.0
+offset_bottom = 90.0
+theme_override_constants/separation = 14
+
+[node name="Menu" type="Button" parent="Screen/Hud/Top"]
+layout_mode = 2
+focus_mode = 0
+text = "Меню"
+
+[node name="Recover" type="Button" parent="Screen/Hud/Top"]
+layout_mode = 2
+focus_mode = 0
+text = "На колёса"
+
+[node name="Flipped" type="Button" parent="Screen/Hud"]
+visible = false
+layout_mode = 1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -190.0
+offset_top = -60.0
+offset_right = 190.0
+offset_bottom = 40.0
+focus_mode = 0
+theme_override_font_sizes/font_size = 30
+text = "Поставить на колёса"
+
+[node name="Menu" type="Control" parent="Screen"]
+process_mode = 3
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("10")

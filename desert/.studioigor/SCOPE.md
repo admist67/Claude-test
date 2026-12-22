@@ -13,5 +13,5 @@ Line syntax:
 
 ## Contract
 - [ ] машины: 2 шт — count: ls vehicles/*/tuning.tres 2>/dev/null | wc -l
-- [ ] локации: 1 шт — count: ls locations/*/location.tres 2>/dev/null | wc -l
+- [ ] локации: 1 шт — count: ls locations/*/*.tscn 2>/dev/null | wc -l
 - [ ] поверхности: 3 шт — count: ls surfaces/*.tres 2>/dev/null | wc -l
