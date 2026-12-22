@@ -41,6 +41,11 @@ static func button(text: String, is_toggle := false) -> Button:
 	return b
 
 
+## A backing that keeps white text readable over bright sky.
+static func dark() -> StyleBox:
+	return _box(Color(NIGHT, 0.45), Color(1, 1, 1, 0.25))
+
+
 static func title(text: String) -> Label:
 	var l := Label.new()
 	l.text = text

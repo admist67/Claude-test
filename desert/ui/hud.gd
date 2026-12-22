@@ -25,6 +25,7 @@ func _ready() -> void:
 	theme = UiLook.theme()
 	for button: Button in [_menu, _recover, _flipped]:
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_theme_stylebox_override("normal", UiLook.dark())
 
 
 ## Buttons react to any finger: an ordinary button hears only the first one, and that is on the gas.
