@@ -1,0 +1,57 @@
+shader_type spatial;
+// Layered sandstone, no UVs: world-space projection. Vertex colour = occlusion.
+#include "haze.gdshaderinc"
+
+uniform vec4 band_a : source_color;
+uniform vec4 band_b : source_color;
+uniform vec4 band_c : source_color;
+uniform vec4 dust_color : source_color;
+uniform sampler2D rock_map : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D noise_map : repeat_enable, filter_linear_mipmap;
+uniform float texture_size = 5.0;
+uniform float band_height = 7.0;
+
+varying vec3 world_pos;
+varying vec3 world_normal;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+
+void fragment() {
+	vec3 n = normalize(world_normal);
+	vec3 w = pow(abs(n), vec3(5.0));
+	w /= w.x + w.y + w.z;
+	vec3 q = world_pos / texture_size;
+	vec4 tx = texture(rock_map, q.zy);
+	vec4 ty = texture(rock_map, q.xz);
+	vec4 tz = texture(rock_map, q.xy);
+	vec4 big = texture(rock_map, vec2(q.x + q.z, q.y) * 0.17);
+	vec3 bump = vec3(0.0, (tx.y - 0.5), (tx.x - 0.5)) * w.x + vec3(ty.x - 0.5, 0.0, ty.y - 0.5) * w.y
+			+ vec3(tz.x - 0.5, tz.y - 0.5, 0.0) * w.z;
+	vec3 nn = normalize(n + bump * 0.95);
+	float height = dot(vec3(tx.b, ty.b, tz.b), w);
+	float crack = dot(vec3(tx.a, ty.a, tz.a), w);
+
+	float wobble = texture(noise_map, world_pos.xz / 90.0).r * 3.0 + texture(noise_map, world_pos.xz / 14.0).g * 0.7;
+	float y = world_pos.y / band_height + wobble * 0.35;
+	float s1 = texture(noise_map, vec2(0.13, y * 0.21)).g;
+	float s2 = texture(noise_map, vec2(0.71, y * 0.83)).b;
+	vec3 rock = mix(band_a.rgb, band_b.rgb, smoothstep(0.38, 0.62, s1));
+	rock = mix(rock, band_c.rgb, smoothstep(0.60, 0.74, s2) * 0.75);
+	rock *= 0.72 + height * 0.42 + (big.b - 0.5) * 0.35;
+	rock *= mix(0.72, 1.0, crack);
+	// Streaks run down the walls
+	float streak = texture(noise_map, vec2((world_pos.x + world_pos.z) / 11.0, world_pos.y / 120.0)).g;
+	rock *= mix(1.0, 0.78, smoothstep(0.55, 0.75, streak) * (1.0 - w.y));
+
+	float dusty = smoothstep(0.55, 0.86, nn.y + (height - 0.5) * 0.35);
+	ALBEDO = mix(rock, dust_color.rgb, dusty * 0.8);
+	NORMAL = normalize((VIEW_MATRIX * vec4(nn, 0.0)).xyz);
+	ROUGHNESS = 0.92;
+	SPECULAR = 0.2;
+	AO = COLOR.r * COLOR.r;
+	AO_LIGHT_AFFECT = 0.25;
+	FOG = haze(world_pos, CAMERA_POSITION_WORLD);
+}
