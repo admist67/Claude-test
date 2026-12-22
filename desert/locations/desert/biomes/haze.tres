@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://locations/desert/biome.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Пыльное марево"
+haze = Color(0.7059, 0.5216, 0.3294, 1)
+haze_sun = Color(1.0000, 0.8275, 0.5412, 1)
+haze_density = 0.0075
+haze_height = 55.0
+sun = Color(1.0000, 0.7059, 0.3922, 1)
+sun_energy = 1.7
+ambient = 0.95
+exposure = 1.0
+zenith = Color(0.5608, 0.4000, 0.2510, 1)
+middle = Color(0.7255, 0.5412, 0.3333, 1)
+clouds = 0.35
+cloud_stretch = 4.0
+cloud_light = Color(0.8588, 0.6353, 0.3725, 1)
+cloud_dark = Color(0.4902, 0.3216, 0.2000, 1)
+disc = Color(1.0000, 0.8824, 0.6275, 1)
+stars = 0.0
+sand = Color(0.7216, 0.5647, 0.3882, 1)
+sand_deep = Color(0.5804, 0.4392, 0.2745, 1)
+clay = Color(0.6118, 0.4902, 0.3451, 1)
+haze_band = 0.85
+rock = Color(0.4902, 0.2902, 0.1529, 1)
+rock_light = Color(0.5765, 0.3490, 0.1843, 1)
+rock_dark = Color(0.3608, 0.2078, 0.1255, 1)
+sun_glow = 0.9
+contrast = 1.10
+saturation = 1.0
+grass = 28.0
+bushes = 9.0
+stones = 4.0

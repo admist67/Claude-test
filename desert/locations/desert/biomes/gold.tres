@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://locations/desert/biome.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Золотые дюны"
+haze = Color(0.9137, 0.7255, 0.5412, 1)
+haze_sun = Color(1.0000, 0.8627, 0.6275, 1)
+haze_density = 0.00085
+haze_height = 70.0
+sun = Color(1.0000, 0.8118, 0.5882, 1)
+sun_energy = 2.3
+ambient = 0.85
+exposure = 1.0
+zenith = Color(0.2471, 0.4353, 0.6588, 1)
+middle = Color(0.6157, 0.7059, 0.7686, 1)
+clouds = 0.42
+cloud_stretch = 3.4
+cloud_light = Color(1.0000, 0.9137, 0.8118, 1)
+cloud_dark = Color(0.6627, 0.6078, 0.6510, 1)
+disc = Color(1.0000, 0.8353, 0.6039, 1)
+stars = 0.0
+sand = Color(0.8235, 0.6510, 0.4667, 1)
+sand_deep = Color(0.7020, 0.5137, 0.3333, 1)
+clay = Color(0.7098, 0.5804, 0.4353, 1)
+haze_band = 0.16
+rock = Color(0.6471, 0.3843, 0.2275, 1)
+rock_light = Color(0.7725, 0.5412, 0.3451, 1)
+rock_dark = Color(0.4784, 0.2745, 0.1882, 1)
+sun_glow = 0.5
+contrast = 1.08
+saturation = 1.10
+grass = 55.0
+bushes = 4.0
+stones = 2.0

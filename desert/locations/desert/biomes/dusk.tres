@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://locations/desert/biome.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Розовый закат"
+haze = Color(0.6902, 0.5843, 0.6588, 1)
+haze_sun = Color(1.0000, 0.6706, 0.4941, 1)
+haze_density = 0.0011
+haze_height = 60.0
+sun = Color(1.0000, 0.6275, 0.4392, 1)
+sun_energy = 1.9
+ambient = 1.0
+exposure = 1.12
+zenith = Color(0.1490, 0.1882, 0.3725, 1)
+middle = Color(0.5412, 0.4980, 0.6902, 1)
+clouds = 0.55
+cloud_stretch = 4.2
+cloud_light = Color(1.0000, 0.7098, 0.6039, 1)
+cloud_dark = Color(0.4275, 0.3725, 0.5490, 1)
+disc = Color(1.0000, 0.6980, 0.4784, 1)
+stars = 0.8
+sand = Color(0.7765, 0.6275, 0.5608, 1)
+sand_deep = Color(0.6275, 0.4902, 0.4627, 1)
+clay = Color(0.6118, 0.5098, 0.4784, 1)
+haze_band = 0.20
+rock = Color(0.5490, 0.3373, 0.3137, 1)
+rock_light = Color(0.6902, 0.4784, 0.4078, 1)
+rock_dark = Color(0.3725, 0.2392, 0.2706, 1)
+sun_glow = 0.8
+contrast = 1.08
+saturation = 1.08
+grass = 42.0
+bushes = 7.0
+stones = 2.0

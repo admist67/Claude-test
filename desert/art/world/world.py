@@ -110,8 +110,9 @@ def terrain(x, z):
                 _pads.append((px, pz, R, float(np.mean(bare(px + np.cos(q) * R, pz + np.sin(q) * R)[0]))))
     for px, pz, R, level in _pads:
         r = np.hypot(x - px, z - pz)
-        if np.min(r) < R * 2.6 + 20:
-            k = smooth(R * 2.6 + 20, R * 1.75, r)
+        flat, edge = (R * 2.45, R * 3.1) if R > 70 else (R * 1.75, R * 2.6 + 20)
+        if np.min(r) < edge:
+            k = smooth(edge, flat, r) * smooth(95, 150, river(x, z)[0])       # pads never fill the canyon
             h = h * (1 - k) + level * k
     return h, clay
 

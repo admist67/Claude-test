@@ -37,4 +37,4 @@
 Логотипы реальных марок, резкие швы между биомами, висящие камни, видимая сетка повторов.
 
 ## References
-Кадры scenes/style (gold, red, haze, dusk, to_red, to_dusk, to_haze, all); карта — art/world/world.py.
+Сцена locations/desert (карта art/world/world.py, запекание art/world/bake.py, биомы locations/desert/biomes/*.tres). Первые кадры стиля — коммит b9c9904.
