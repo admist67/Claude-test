@@ -6,11 +6,13 @@ extends Node3D
 const HAND_TURN := 0.75
 
 @export var vehicle: Vehicle
+@export var palette: VehiclePalette
+
+var look: VehicleLook
 
 var _wheels: Array[Node3D] = []
 var _steering: Node3D
 var _moving: Array[GeometryInstance3D] = []
-var _parts: Array[GeometryInstance3D] = []
 
 
 func _ready() -> void:
@@ -18,8 +20,14 @@ func _ready() -> void:
 	for mount: WheelMount in vehicle.find_children("*", "WheelMount", false, false):
 		_wheels.append(find_child(mount.node))
 	_steering = find_child("steering")
-	_parts.assign(find_children("*", "GeometryInstance3D", true, false))
 	_moving = [find_child("suspension"), find_child("driver")]
+	look = VehicleLook.new(self, palette)
+
+
+## A copy of a part that has to bend together with it.
+func add_twin(part: GeometryInstance3D, twin: GeometryInstance3D) -> void:
+	if part in _moving:
+		_moving.append(twin)
 
 
 func _process(_delta: float) -> void:
@@ -35,6 +43,8 @@ func _process(_delta: float) -> void:
 		part.set_instance_shader_parameter("travel", lift)
 		part.set_instance_shader_parameter("hands", turned)
 	var at := vehicle.global_position
-	var sun := vehicle.ground.sunlight(at.x, at.z) if vehicle.ground else 1.0
-	for part in _parts:
-		part.set_instance_shader_parameter("sun_visible", sun)
+	if vehicle.ground:
+		vehicle.ground.sample(at.x, at.z)
+		look.put("ground_height", vehicle.ground.y)
+	var pedal := vehicle.brake if vehicle.speed > 0.3 else 0.0
+	look.put("braking", maxf(pedal, vehicle.handbrake))

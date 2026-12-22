@@ -3,6 +3,7 @@ extends Node3D
 
 const TINT_STEP := 0.02
 const FELL_BELOW := 4.0
+const SHADOW_SIZES: Array[int] = [512, 768, 1024]
 
 @export var paints: Array[Paint] = []
 @export var start_place := 0
@@ -11,6 +12,9 @@ var _tint := Color.BLACK
 
 @onready var _desert: Desert = $Desert
 @onready var _vehicle: Vehicle = $Buggy
+@onready var _model: VehicleView = $Buggy/Model
+@onready var _shadow: VehicleShadow = $Buggy/Shadow
+@onready var _keeper: FrameKeeper = $FrameKeeper
 @onready var _rig: CameraRig = $Camera
 @onready var _chase: ChaseView = $Camera/Chase
 @onready var _tracks: TyreTracks = $Tracks
@@ -32,6 +36,12 @@ func _ready() -> void:
 	_pilot.vehicle = _vehicle
 	_pilot.touch = _touch
 	_hud.vehicle = _vehicle
+	_hud.keeper = _keeper
+	_shadow.sun = _desert.sun_direction
+	_desert.receive_shadow(_shadow.get_texture())
+	_tracks.receive_shadow(_shadow.get_texture())
+	_model.look.put("vehicle_map", _shadow.sharp_texture())
+	_model.look.put("shade_map", ground.shade_map)
 	_menu.setup(_desert.views, paints)
 	_menu.tuning.tuned.connect(_vehicle.apply_tuning)
 	_menu.tuning.setup("buggy", _vehicle.tuning, ground.loose, ground.hard)
@@ -57,7 +67,7 @@ func _process(delta: float) -> void:
 	var change := absf(tone.r - _tint.r) + absf(tone.g - _tint.g) + absf(tone.b - _tint.b)
 	if change > TINT_STEP:
 		_tint = tone
-		VehicleLook.tint(_vehicle, tone)
+		_model.look.put("dust_color", tone)
 
 
 func _physics_process(_delta: float) -> void:
@@ -115,11 +125,11 @@ func _put(at: Vector3, heading: float) -> void:
 
 func _apply_settings() -> void:
 	_desert.apply_quality(Settings.quality as Desert.Quality)
+	_keeper.reset()
+	_shadow.set_detail(SHADOW_SIZES[Settings.quality])
 	WheelDust.density = [0.4, 0.7, 1.0][Settings.quality]
 	AudioServer.set_bus_volume_linear(0, Settings.volume)
-	_tint = Color.BLACK
-	var at := _vehicle.global_position
-	VehicleLook.dress(_vehicle, paints[Settings.paint], _desert.ground.color(at.x, at.z))
+	_model.look.dress(paints[Settings.paint])
 
 
 func _on_bumped(strength: float) -> void:

@@ -16,6 +16,7 @@ const NUMBERS: Array[StringName] = [
 	&"paint",
 	&"vibration",
 	&"show_fps",
+	&"hold_fps",
 ]
 
 var steering := Steering.BUTTONS
@@ -27,6 +28,8 @@ var volume := 0.8
 var paint := 0
 var vibration := true
 var show_fps := true
+## Lower the resolution of the 3D picture when frames come late.
+var hold_fps := true
 ## "buggy/spring_front" → value. Only what differs from the data files.
 var tuning: Dictionary[String, float] = {}
 

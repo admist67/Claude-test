@@ -2,7 +2,8 @@ extends SceneTree
 ## Frames of the drive without waiting for a software renderer: the game runs blind and draws only
 ## just before each picture.
 ##   … --script res://tools/shot.gd -- OUT PLACE PLAN WARM
-## PLAN: "0 gas; 2 right; 2.6 -right; 3 look 1.2 0; 4 shot; 4.1 call _pause true; 4.2 shot".
+## PLAN: "0 gas; 2 right; 2.6 -right; 3 look 1.2 0; 4 shot; 4.1 call _pause true; 4.2 shot",
+##   also "put X Z HEADING" and "clean" (no buttons).
 ## WARM: frames drawn before a shot, dust needs about 50. QUALITY env: 0 low (default) … 2 high.
 
 const KEYS := {
@@ -48,12 +49,38 @@ func _run() -> void:
 		while not steps.is_empty() and steps[0][0] <= clock:
 			var step: Array = steps.pop_front()
 			var order: String = step[1]
-			if order == "shot":
+			var rest: Array = step[2]
+			if order == "put":
+				game.call(
+					"_put",
+					Vector3(float(rest[0]), -INF, float(rest[1])),
+					deg_to_rad(float(rest[2]))
+				)
+				game.get_node("Desert/Scatter").call(
+					"focus", game.get_node("Buggy").global_position, true
+				)
+			elif order == "clean":
+				game.get_node("Screen").visible = false
+			elif order == "shot":
 				RenderingServer.render_loop_enabled = true
 				await process_frame
 				await RenderingServer.frame_post_draw
 				root.get_texture().get_image().save_png("%s_%d.png" % [args[0], count])
 				count += 1
+				print(
+					(
+						"shot draws %d, thousand triangles %d"
+						% [
+							Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+							(
+								Performance.get_monitor(
+									Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME
+								)
+								/ 1000.0
+							),
+						]
+					)
+				)
 				print(
 					(
 						"shot %d at %.1f s, wall %.1f s"

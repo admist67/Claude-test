@@ -124,6 +124,7 @@ func _picture_page() -> Control:
 	var page := _page()
 	page.add_child(UiLook.title("Графика"))
 	page.add_child(_choice(QUALITY, &"quality"))
+	page.add_child(_switch("Держать 60 FPS (снижать чёткость, если тяжело)", &"hold_fps"))
 	page.add_child(_switch("Показывать FPS", &"show_fps"))
 	page.add_child(UiLook.title("Звук"))
 	page.add_child(_slider("Громкость", &"volume", 0.0, 1.0))

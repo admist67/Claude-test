@@ -4,7 +4,23 @@ extends Node3D
 ## grows the same plants.
 
 const CELL := 64.0
-const KINDS: Array[StringName] = [&"grass_a", &"grass_b", &"bush_a", &"bush_b", &"boulder_b"]
+## Half width and height of a kind at scale 1: what its shadow looks like.
+const BODIES: Dictionary[StringName, Vector2] = {
+	&"grass_a": Vector2(0.16, 0.20),
+	&"grass_b": Vector2(0.16, 0.17),
+	&"bush_a": Vector2(0.42, 0.42),
+	&"bush_b": Vector2(0.30, 0.28),
+	&"boulder_a": Vector2(0.80, 0.80),
+	&"boulder_b": Vector2(0.85, 0.95),
+	&"boulder_c": Vector2(0.90, 0.60),
+}
+
+## Farther than this many metres small things are not drawn.
+const SEEN: Dictionary[StringName, float] = {
+	&"pebble": 75.0,
+	&"boulder_a": 130.0,
+	&"boulder_c": 130.0,
+}
 
 @export var radius := 2
 
@@ -12,10 +28,24 @@ var biomes: Array[Biome] = []
 var ground: GroundMap
 var solid: DesertSolid
 var meshes: Dictionary[StringName, Mesh] = {}
+## Towards the sun.
+var sun := Vector3.UP
 
 var _cells: Dictionary[Vector2i, Node3D] = {}
 var _wanted: Array[Vector2i] = []
 var _center := Vector2i.MAX
+var _blot := PlaneMesh.new()
+var _blots: Array[Transform3D] = []
+var _feet: Array[Transform2D] = []
+
+
+func setup(shade_map: Texture2D, noise: Texture2D) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/ground_blot.gdshader")
+	m.set_shader_parameter("shade_map", shade_map)
+	m.set_shader_parameter("noise_map", noise)
+	_blot.size = Vector2.ONE
+	_blot.material = m
 
 
 ## Grows at most one cell per call to keep the frame even; `all` fills everything at once.
@@ -67,6 +97,12 @@ func _grow(cell: Vector2i) -> Node3D:
 	_plant(root, rng, &"bush_a", bushes * 0.5, Vector2(0.7, 2.0), 0.03)
 	_plant(root, rng, &"bush_b", bushes * 0.5, Vector2(0.7, 2.0), 0.03)
 	_plant(root, rng, &"boulder_b", stones, Vector2(0.2, 1.5), 0.25)
+	_plant(root, rng, &"boulder_a", 2.0 + stones * 2.0, Vector2(0.08, 0.4), 0.2)
+	_plant(root, rng, &"boulder_c", 2.0 + stones * 2.0, Vector2(0.08, 0.4), 0.2)
+	_plant(root, rng, &"boulder_b", 26.0, Vector2(0.3, 2.4), 0.3, true)
+	_plant(root, rng, &"boulder_a", 60.0, Vector2(0.1, 0.44), 0.25, true)
+	_plant(root, rng, &"pebble", 14.0 + stones * 12.0, Vector2(0.03, 0.14), 0.2)
+	_lay_blots(root)
 	add_child(root)
 	return root
 
@@ -77,9 +113,15 @@ func _plant(
 	kind: StringName,
 	count: float,
 	size: Vector2,
-	sink: float
+	sink: float,
+	is_scree := false
 ) -> void:
 	var spots: Array[Transform3D] = []
+	var feet: Array[Transform2D] = []
+	if is_scree:
+		feet = _feet_near(Vector2(root.position.x, root.position.z) + Vector2.ONE * CELL * 0.5)
+		if feet.is_empty():
+			return
 	for i in roundi(count * rng.randf_range(0.6, 1.4)):
 		var p := Vector3(rng.randf() * CELL, 0.0, rng.randf() * CELL)
 		var scaled := lerpf(size.x, size.y, pow(rng.randf(), 3.0))
@@ -88,8 +130,12 @@ func _plant(
 		var z := root.position.z + p.z
 		if maxf(absf(x), absf(z)) > GroundMap.HALF or ground.normal(x, z).y < 0.93:
 			continue
+		if is_scree and not _is_scree(feet, Vector2(x, z), rng.randf()):
+			continue
 		p.y = ground.height(x, z) - sink * scaled
 		spots.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scaled), p))
+		if BODIES.has(kind):
+			_blots.append(_blot_of(BODIES[kind] * scaled, x, z, root.position))
 	if spots.is_empty():
 		return
 	var batch := MultiMesh.new()
@@ -102,6 +148,61 @@ func _plant(
 	node.multimesh = batch
 	if kind == &"boulder_b":
 		solid.add_stones(root, spots)
-	if kind.begins_with("grass"):
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = SEEN.get(kind, 0.0)
+	root.add_child(node)
+
+
+## Remembers where a landmark stands, to strew fallen stones around its foot.
+func add_foot(node: MeshInstance3D) -> void:
+	var half := node.mesh.get_aabb().size * node.scale * 0.5
+	var middle := node.transform * node.mesh.get_aabb().get_center()
+	var x := Vector2(node.basis.x.x, node.basis.x.z).normalized() * half.x
+	var y := Vector2(node.basis.z.x, node.basis.z.z).normalized() * half.z
+	_feet.append(Transform2D(x, y, Vector2(middle.x, middle.z)))
+
+
+func _feet_near(at: Vector2) -> Array[Transform2D]:
+	return _feet.filter(
+		func(f: Transform2D) -> bool:
+			return at.distance_to(f.origin) < maxf(f.x.length(), f.y.length()) * 1.35 + CELL * 0.71
+	)
+
+
+## Thick right at the foot, thinner away from it.
+func _is_scree(feet: Array[Transform2D], at: Vector2, chance: float) -> bool:
+	for f in feet:
+		var out := (f.affine_inverse() * at).length()
+		if out > 0.72 and out < 1.35 and chance < 1.0 - absf(out - 0.92) / 0.43:
+			return true
+	return false
+
+
+## A strip from under the body to where the shadow of its top falls, laid along the slope.
+func _blot_of(body: Vector2, x: float, z: float, origin: Vector3) -> Transform3D:
+	var away := -Vector2(sun.x, sun.z) / sun.y * body.y * 0.8
+	var tip := Vector2(x, z) + away
+	var from := Vector3(x, ground.height(x, z), z)
+	var to := Vector3(tip.x, ground.height(tip.x, tip.y), tip.y)
+	from -= (to - from).normalized() * body.x * 0.7
+	var along := to - from
+	var wide := along.cross(ground.normal((x + tip.x) * 0.5, (z + tip.y) * 0.5)).normalized()
+	var up := wide.cross(along).normalized()
+	var middle := (from + to) * 0.5 - origin + up * 0.02
+	return Transform3D(Basis(wide * body.x * 2.6, up, along), middle)
+
+
+func _lay_blots(root: Node3D) -> void:
+	if _blots.is_empty():
+		return
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
+	batch.mesh = _blot
+	batch.instance_count = _blots.size()
+	for i in _blots.size():
+		batch.set_instance_transform(i, _blots[i])
+		batch.set_instance_custom_data(i, Color(1.0, 0.0, 0.0))
+	_blots.clear()
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = batch
 	root.add_child(node)

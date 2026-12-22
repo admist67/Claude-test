@@ -42,6 +42,12 @@ func clear() -> void:
 
 
 ## Call every physics frame.
+func receive_shadow(map: Texture2D) -> void:
+	(multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter(
+		"vehicle_soft", map
+	)
+
+
 func follow(vehicle: Vehicle) -> void:
 	for w in vehicle.wheels:
 		var is_marking := w.touching and not w.on_rock and w.surface.print_depth > 0.02

@@ -15,6 +15,7 @@
 [ext_resource type="Resource" path="res://vehicles/buggy/paints/yellow.tres" id="13"]
 [ext_resource type="Resource" path="res://vehicles/buggy/paints/dark.tres" id="14"]
 [ext_resource type="Resource" path="res://vehicles/buggy/paints/red.tres" id="15"]
+[ext_resource type="Script" path="res://systems/frame_keeper.gd" id="20"]
 
 [node name="Drive" type="Node3D"]
 script = ExtResource("1")
@@ -26,6 +27,9 @@ paints = Array[ExtResource("11")]([ExtResource("12"), ExtResource("13"), ExtReso
 script = ExtResource("6")
 
 [node name="Buggy" parent="." instance=ExtResource("3")]
+
+[node name="FrameKeeper" type="Node" parent="."]
+script = ExtResource("20")
 
 [node name="Pilot" type="Node" parent="."]
 script = ExtResource("7")

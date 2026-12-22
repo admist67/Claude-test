@@ -3,17 +3,18 @@ shader_type spatial;
 // a occlusion. surface_map: r hard clay, g ripple strength.
 #include "haze.gdshaderinc"
 #include "biomes.gdshaderinc"
+#include "vehicle_shadow.gdshaderinc"
+#include "ground_height.gdshaderinc"
 
 uniform vec4 sand_light[4] : source_color;
 uniform vec4 sand_deep[4] : source_color;
 uniform vec4 clay_color[4] : source_color;
 uniform sampler2D rock_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D ripple_map : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grain_map : repeat_enable, filter_linear_mipmap;
 uniform sampler2D clay_map : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D noise_map : repeat_enable, filter_linear_mipmap;
-uniform sampler2D height_map : repeat_disable, filter_nearest;
-uniform sampler2D relief_map : repeat_disable, filter_linear_mipmap_anisotropic;
+uniform sampler2D relief_map : repeat_disable, filter_linear_mipmap;
 uniform sampler2D surface_map : repeat_disable, filter_linear_mipmap;
 uniform vec3 lod_eye;                 // x, height above ground, z
 uniform float lod_reach = 96.0;       // how far a level goes, in its own cells
@@ -21,29 +22,8 @@ uniform float wind_angle = 0.5585;
 uniform float ripple_strength = 1.0;
 uniform float glitter = 0.4;
 
-const float HALF = 2048.0;
-const int LAST = 2047;
-
 varying vec3 world_pos;
 varying float sun_visible;
-
-// Past the edge the map is mirrored, so the horizon never ends in a cut.
-ivec2 fold(ivec2 i) {
-	i = abs(i) % (2 * LAST);
-	return min(i, 2 * LAST - i);
-}
-
-float texel(ivec2 i) {
-	vec2 c = texelFetch(height_map, fold(i), 0).rg * 255.0;
-	return (c.r * 256.0 + c.g) * 0.005 - 60.0;
-}
-
-float height_at(vec2 p) {
-	vec2 g = (p + HALF) * 0.5;
-	ivec2 i = ivec2(floor(g));
-	vec2 f = g - floor(g);
-	return mix(mix(texel(i), texel(i + ivec2(1, 0)), f.x), mix(texel(i + ivec2(0, 1)), texel(i + ivec2(1, 1)), f.x), f.y);
-}
 
 void vertex() {
 	float cell = MODEL_MATRIX[0][0];
@@ -68,23 +48,32 @@ void fragment() {
 	vec4 surface = texture(surface_map, map_uv);
 	vec3 world_normal = vec3((relief.xy * 2.0 - 1.0) * inside, 0.0).xzy;
 	world_normal.y = sqrt(max(1.0 - dot(world_normal.xz, world_normal.xz), 0.05));
-	sun_visible = relief.b;
+	sun_visible = relief.b * vehicle_shade(world_pos);
 	vec3 macro = vec3(texture(noise_map, p / 310.0).r, texture(noise_map, p / 47.0).g, texture(noise_map, p / 9.0).b);
 
-	// Ripples lie across the wind; two scales swap places so the tile never shows.
-	float a = wind_angle + (macro.r - 0.5) * 0.35;
-	vec4 r1 = texture(ripple_map, turn(p, wind_angle) / 4.0);
-	vec4 r2 = texture(ripple_map, turn(p, wind_angle + 0.16) / 6.3 + 0.37);
+	float hard = smoothstep(0.30, 0.62, surface.r + (macro.b - 0.5) * 0.7 + (macro.g - 0.5) * 0.5);
+
+	// Ripples lie across the wind; two scales swap places so the tile never shows. Each picture is
+	// read only where it is seen: the ground fills most of the screen. At the border its share is under
+	// a hundredth, so a wrong mip there does not show.
 	float pick = smoothstep(0.42, 0.58, macro.g);
-	vec3 rip = mix(r1.rgb, r2.rgb, pick);
+	vec3 rip = vec3(0.5);
+	if (hard < 0.99 && pick < 0.99) {
+		rip = texture(ripple_map, turn(p, wind_angle) / 4.0).rgb;
+	}
+	if (hard < 0.99 && pick > 0.01) {
+		rip = mix(rip, texture(ripple_map, turn(p, wind_angle + 0.16) / 6.3 + 0.37).rgb, pick);
+	}
 	vec2 slope = turn((rip.xy - 0.5) * 2.0, -mix(wind_angle, wind_angle + 0.16, pick));
 	float rs = surface.g * ripple_strength * (0.45 + macro.g * 0.9);
 
 	vec3 grain = texture(grain_map, p * 0.9).rgb;
 	vec2 grain_slope = (grain.xy - 0.5) * 2.0 * (1.0 - smoothstep(4.0, 26.0, dist));
 
-	vec4 clay = texture(clay_map, p / 3.0 + macro.xy * 0.02);
-	float hard = smoothstep(0.30, 0.62, surface.r + (macro.b - 0.5) * 0.7 + (macro.g - 0.5) * 0.5);
+	vec4 clay = vec4(0.5, 0.5, 1.0, 0.5);
+	if (hard > 0.01) {
+		clay = texture(clay_map, p / 3.0 + macro.xy * 0.02);
+	}
 
 	vec2 detail = mix(slope * rs, (clay.xy - 0.5) * 2.0, hard) + grain_slope * 0.55;
 	vec3 n = normalize(world_normal + vec3(detail.x, 0.0, detail.y));
@@ -109,11 +98,17 @@ void fragment() {
 		n = normalize(mix(n, world_normal + vec3(stone.x - 0.5, stone.y - 0.5, stone.x - 0.5) * 0.9, cliff));
 	}
 
+	// Sand creeping with the wind, only on loose ground.
+	vec2 creep = turn(p, wind_angle);
+	float veil = texture(noise_map, vec2(creep.x / 13.0 - TIME * 0.42, creep.y / 2.6)).b * texture(noise_map, vec2(creep.x / 61.0 - TIME * 0.09, creep.y / 24.0)).g;
+	veil = smoothstep(0.26, 0.46, veil) * (1.0 - hard) * (1.0 - smoothstep(25.0, 110.0, dist));
+	base = mix(base, sand * 1.16, veil * 0.55);
+
 	ALBEDO = base;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.94;
 	SPECULAR = 0.18;
-	AO = relief.a;
+	AO = relief.a * vehicle_contact(world_pos);
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = vec3(0.0);
 	FOG = haze(world_pos, CAMERA_POSITION_WORLD);

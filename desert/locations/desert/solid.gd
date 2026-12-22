@@ -10,6 +10,8 @@ const AROUND := 2
 const EDGE := 2020.0
 ## Smaller stones are only for the eye.
 const SMALLEST_STONE := 0.45
+## Metres of a landmark's foot that bend down to a falling slope; rock.gdshader does the same.
+const FOOT := 10.0
 
 var ground: GroundMap
 var stone: Shape3D
@@ -63,9 +65,41 @@ func focus(at: Vector3) -> void:
 
 
 func add_landmark(node: MeshInstance3D) -> void:
-	if not _shapes.has(node.mesh):
-		_shapes[node.mesh] = node.mesh.create_trimesh_shape()
-	_add_body(self, _shapes[node.mesh], ROCK_LAYER, node.transform)
+	var shape := _draped(node)
+	if shape == null:
+		if not _shapes.has(node.mesh):
+			_shapes[node.mesh] = node.mesh.create_trimesh_shape()
+		shape = _shapes[node.mesh]
+	_add_body(self, shape, ROCK_LAYER, node.transform)
+
+
+## The shape of a landmark whose foot hangs over a slope and has to reach down to it; null if it
+## stands well as it is.
+func _draped(node: MeshInstance3D) -> Shape3D:
+	var arrays := node.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var size := node.scale.y
+	var hangs_most := 0.0
+	for p in points:
+		if p.y < 0.01:
+			var at := node.transform * p
+			hangs_most = maxf(hangs_most, at.y - ground.height(at.x, at.z))
+	if hangs_most < 0.1:
+		return null
+	for i in points.size():
+		var p := points[i]
+		if p.y >= FOOT:
+			continue
+		var at := node.transform * p
+		var hangs := at.y - ground.height(at.x, at.z)
+		p.y -= maxf(hangs + 1.0, 0.0) * (1.0 - smoothstep(0.0, FOOT, p.y)) / size
+		points[i] = p
+	var faces := PackedVector3Array()
+	for index: int in arrays[Mesh.ARRAY_INDEX]:
+		faces.append(points[index])
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	return shape
 
 
 func add_stones(root: Node3D, spots: Array[Transform3D]) -> void:

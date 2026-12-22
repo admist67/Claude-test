@@ -27,3 +27,5 @@
 ## License registry
 | asset / pack | source (URL) | license | author | path | attribution |
 |---|---|---|---|---|---|
+
+Свет на скалах `locations/desert/data/landmark_sun.png` печёт `tools/bake_landmark_sun.gd` (13 с). Повторить после любой правки скал, их мест, высот или солнца: байты идут по порядку вершин.

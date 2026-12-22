@@ -23,6 +23,8 @@ RED = material("tail", (0.5, 0.02, 0.01), 0.25, 0.0, (1, 0.05, 0.02))
 SUIT = material("suit", (0.24, 0.22, 0.19), 0.88)
 SUIT2 = material("suit2", (0.055, 0.055, 0.06), 0.85)
 HELMET = material("helmet", (0.82, 0.8, 0.75), 0.25)
+CAN = material("can", (0.36, 0.045, 0.02), 0.5)
+CANVAS = material("canvas", (0.20, 0.16, 0.10), 0.95)
 VISOR = material("visor", (0.02, 0.018, 0.02), 0.08, 0.6)
 
 FA, RA = 1.27, -1.15          # axle positions
@@ -179,6 +181,31 @@ body.append(loft([[(0.385, -1.86, 2.28), (0.392, -1.93, 2.46)], [(0.42, -2.05, 2
 # mirrors
 both(tube([(0.52, 0.52, 1.02), (0.64, 0.50, 1.07)], 0.009, FRAME, sides=6))
 both(box((0.68, 0.49, 1.08), (0.10, 0.03, 0.065), DARK, 0.012))
+
+# --- numbers, luggage, brake light ---------------------------------------
+for s in (-1, 1):
+    n = lettering("07", 0.27, PAINT2)
+    n.data.transform(Matrix.Translation((s * 0.686, -0.06, 0.63)) @ Matrix.Rotation(math.radians(90 * s), 4, "Z"))
+    body.append(n)
+n = lettering("07", 0.20, PAINT2)
+n.data.transform(Matrix.Translation((0, -0.16, 1.607)) @ Matrix.Rotation(math.radians(-86), 4, "X"))
+body.append(n)
+can = Vector((0.565, -0.74, 1.00))
+body.append(box(can, (0.13, 0.27, 0.33), CAN, 0.022))
+for z in (-0.07, 0.07):
+    body.append(box(can + Vector((0, 0, z)), (0.137, 0.277, 0.018), DARK, 0.004))
+for s in (-1, 1):
+    body.append(tube([can + Vector((0, s * 0.09, 0.16)), can + Vector((0, s * 0.085, 0.20)), can + Vector((0, s * 0.02, 0.20))], 0.009, CAN, sides=6))
+body.append(cyl(can + Vector((0, 0.07, 0.16)), can + Vector((0, 0.10, 0.205)), 0.022, DARK, 12, bevel=0.004))
+bag = Vector((-0.55, -0.76, 0.96))
+body.append(cyl(bag + Vector((0, 0.19, 0)), bag + Vector((0, -0.19, 0)), 0.10, CANVAS, 20, bevel=0.03))
+for y in (-0.10, 0.10):
+    body.append(cyl(bag + Vector((0, y + 0.012, 0)), bag + Vector((0, y - 0.012, 0)), 0.104, DARK, 20, bevel=0.003))
+body.append(box((0, -0.512, 1.548), (0.52, 0.022, 0.034), RED, 0.006))
+body.append(box((0, -0.500, 1.548), (0.56, 0.022, 0.050), FRAME, 0.006))
+for s in (-1, 1):                                            # mud flaps behind the rear wheels
+    body.append(loft([[(s * (TR - 0.15), -1.60, 0.62), (s * (TR + 0.15), -1.60, 0.62)], [(s * (TR - 0.15), -1.66, 0.42), (s * (TR + 0.15), -1.66, 0.42)],
+                      [(s * (TR - 0.14), -1.70, 0.27), (s * (TR + 0.14), -1.70, 0.27)]], RUBBER, "flap", caps=False, thick=0.010))
 
 # --- fenders -------------------------------------------------------------
 def fender(y, r, w, a0, a1, x, mat):
@@ -384,10 +411,8 @@ dr = join(driver, "driver")
 objs = [b, sp, st, dr] + wheels
 bpy.context.view_layer.update()
 bake_ao(objs, rays=24)
+bake_wear(objs)
 print("TRIS", {o.name: tris([o]) for o in objs}, tris(objs))
-here = os.path.dirname(os.path.abspath(__file__))
-if "--no-export" not in sys.argv:
-    export(os.path.join(here, "../../vehicles/buggy/buggy.glb"), objs)
 if "--preview" in sys.argv:
     out = sys.argv[sys.argv.index("--preview") + 1]
     os.makedirs(out, exist_ok=True)
@@ -399,3 +424,7 @@ if "--cockpit" in sys.argv:
     out = sys.argv[sys.argv.index("--cockpit") + 1]
     os.makedirs(out, exist_ok=True)
     studio(out, (-0.29, 0.1, 0.88), 2.1, [("cockpit_left", 285, 12), ("cockpit_front", 320, 35), ("cockpit_top", 200, 50)], samples=16)
+if "--no-export" not in sys.argv:
+    here = os.path.dirname(os.path.abspath(__file__))
+    one_surface(objs, os.path.join(here, "../../vehicles/buggy/palette.tres"))
+    export(os.path.join(here, "../../vehicles/buggy/buggy.glb"), objs)

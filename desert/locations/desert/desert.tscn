@@ -46,10 +46,3 @@ script = ExtResource("3")
 environment = SubResource("Env_1")
 
 [node name="Sun" type="DirectionalLight3D" parent="Air"]
-shadow_enabled = true
-shadow_bias = 0.04
-shadow_normal_bias = 1.2
-shadow_blur = 1.2
-directional_shadow_split_1 = 0.08
-directional_shadow_split_2 = 0.25
-directional_shadow_split_3 = 0.5

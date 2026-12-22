@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode depth_draw_never, cull_disabled;
 // A tyre print: pressed middle, raised shoulders, tread bars. Lit like the sand around it.
 #include "haze.gdshaderinc"
+#include "vehicle_shadow.gdshaderinc"
 
 uniform int newest = 0;
 uniform int total = 1;
@@ -13,6 +14,7 @@ varying vec3 side;
 varying vec3 along;
 varying vec3 up;
 varying float age;
+varying float shade;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -42,13 +44,15 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
+	shade = info.x * vehicle_shade(world_pos);
+	AO = vehicle_contact(world_pos);
+	AO_LIGHT_AFFECT = 0.0;
 	float edge = 1.0 - smoothstep(0.80, 1.0, wide);
 	ALPHA = edge * clamp(tone.a * 1.1, 0.0, 0.92) * (1.0 - smoothstep(0.8, 1.0, age)) * (1.0 - smoothstep(70.0, 130.0, dist));
 	FOG = haze(world_pos, CAMERA_POSITION_WORLD);
 }
 
 void light() {
-	float shade = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? info.x : 1.0);
 	float lit = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
-	DIFFUSE_LIGHT += mix(lit, pow(lit, 0.62), 0.6) * shade * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += mix(lit, pow(lit, 0.62), 0.6) * ATTENUATION * shade * LIGHT_COLOR / PI;
 }

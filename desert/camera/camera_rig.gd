@@ -18,6 +18,7 @@ var _from := Transform3D.IDENTITY
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	set_cull_mask_value(11, false)  # the copies of the vehicle that only cast its shadow
 
 
 func show_target(next: Node3D, next_view: CameraView, is_cut := false) -> void:

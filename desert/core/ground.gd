@@ -8,6 +8,8 @@ var up := Vector3.UP
 var loose: Surface = preload("res://surfaces/sand.tres")
 var hard: Surface = preload("res://surfaces/clay.tres")
 var rock: Surface = preload("res://surfaces/rock.tres")
+## Blue is the sunlight baked on the ground, for shaders. May be missing.
+var shade_map: Texture2D
 
 
 func sample(_x: float, _z: float) -> void:

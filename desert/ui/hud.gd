@@ -8,6 +8,7 @@ signal recover_asked
 const FLIPPED_AFTER := 0.8
 
 var vehicle: Vehicle
+var keeper: FrameKeeper
 
 var _slowest := INF
 var _wait := 0.0
@@ -69,4 +70,15 @@ func _process(delta: float) -> void:
 		_slowest = minf(_slowest, fps)
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	var least := "…" if is_inf(_slowest) else str(int(_slowest))
-	_fps.text = "%s · FPS %d · мин. %s" % [version, fps, least]
+	_fps.text = (
+		"%s · FPS %d · мин. %s\nГП %.1f мс · ЦП %.1f мс\n%d Гц · картинка %d%%"
+		% [
+			version,
+			fps,
+			least,
+			keeper.gpu_ms,
+			keeper.cpu_ms,
+			roundi(maxf(DisplayServer.screen_get_refresh_rate(), 0.0)),
+			roundi(keeper.share() * 100.0)
+		]
+	)

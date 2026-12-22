@@ -303,6 +303,73 @@ def bake_ao(objs, rays=40, dist=0.9, floor_z=0.0, strength=1.0, occluders=None):
         att.data.foreach_set("color", out)
 
 
+def bake_wear(objs):
+    """Convex edges into the green channel: that is where paint rubs off."""
+    for o in objs:
+        me = o.data
+        sharp = [0.0] * len(me.vertices)
+        count = [0] * len(me.vertices)
+        for e in me.edges:
+            a, b = (me.vertices[i] for i in e.vertices)
+            d = (a.co - b.co)
+            if d.length < 1e-6:
+                continue
+            d.normalize()
+            sharp[a.index] += a.normal.dot(d)
+            sharp[b.index] -= b.normal.dot(d)
+            count[a.index] += 1
+            count[b.index] += 1
+        data = me.color_attributes["Color"].data
+        for c, loop in enumerate(me.loops):
+            i = loop.vertex_index
+            r = data[c].color
+            data[c].color = (r[0], min(1.0, max(0.0, sharp[i] / max(count[i], 1) - 0.10) * 3.2), r[2], 1.0)
+
+
+def one_surface(objs, path):
+    """One draw per part: the material becomes a column in UV.x, its numbers go to a palette resource."""
+    names = []
+    for o in objs:
+        names += [m.name for m in o.data.materials if m.name not in names]
+    rows = []
+    for n in names:
+        b = bpy.data.materials[n].node_tree.nodes["Principled BSDF"].inputs
+        rows.append((tuple(b["Base Color"].default_value)[:3], b["Roughness"].default_value, b["Metallic"].default_value))
+    whole = bpy.data.materials.new("vehicle")
+    for o in objs:
+        me = o.data
+        column = [names.index(m.name) for m in me.materials]
+        while me.uv_layers:
+            me.uv_layers.remove(me.uv_layers[0])
+        uv = me.uv_layers.new(name="UVMap")
+        for p in me.polygons:
+            for i in p.loop_indices:
+                uv.data[i].uv = ((column[p.material_index] + 0.5) / 32.0, 0.5)
+            p.material_index = 0
+        me.materials.clear()
+        me.materials.append(whole)
+    srgb = lambda c: 12.92 * c if c < 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+    with open(path, "w") as f:
+        f.write('[gd_resource type="Resource" script_class="VehiclePalette" format=3]\n\n')
+        f.write('[ext_resource type="Script" path="res://vehicles/common/vehicle_palette.gd" id="1"]\n\n[resource]\nscript = ExtResource("1")\n')
+        f.write("names = PackedStringArray(%s)\n" % ", ".join(f'"{n}"' for n in names))
+        f.write("colors = PackedColorArray(%s)\n" % ", ".join(f"{srgb(c):.4f}" for r in rows for c in (*r[0], 1.0)))
+        f.write("roughness = PackedFloat32Array(%s)\n" % ", ".join(f"{r[1]:.3f}" for r in rows))
+        f.write("metallic = PackedFloat32Array(%s)\n" % ", ".join(f"{r[2]:.3f}" for r in rows))
+
+
+def lettering(text, height, mat, depth=0.004):
+    """Flat letters in the XZ plane facing -Y, centred on the origin."""
+    c = bpy.data.curves.new(text, "FONT")
+    c.body, c.size, c.extrude, c.align_x, c.align_y, c.resolution_u = text, height, depth, "CENTER", "CENTER", 4
+    o = bpy.data.objects.new(text, c)
+    me = bpy.data.meshes.new_from_object(o)
+    bpy.data.objects.remove(o)
+    me.transform(Matrix.Rotation(math.radians(90), 4, "X"))
+    me.materials.clear()
+    return link(text, me, mat, smooth=False)
+
+
 def export(path, objs=None):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs or bpy.context.scene.objects:

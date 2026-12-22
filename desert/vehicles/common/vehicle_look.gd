@@ -1,43 +1,62 @@
 class_name VehicleLook
 extends RefCounted
-## Dresses a vehicle model: paint, desert dust and lamps.
+## Dresses a vehicle model: paint, worn edges, desert dust and lamps. One material per moving kind
+## of part, so a whole vehicle is a handful of draws.
 
 const NOISE := preload("res://locations/desert/textures/noise.png")
 const SHADER := preload("res://shaders/vehicle.gdshader")
-const GLASS: Array[String] = ["visor", "lamp", "tail"]
-const GLOW: Dictionary[String, float] = {"lamp": 0.6, "tail": 1.2}
+const COLUMNS := 24
+const DUST: Dictionary[String, float] = {"visor": 0.2, "lamp": 0.2, "tail": 0.2, "helmet": 0.5}
+const PAINTED: Array[String] = ["paint", "paint2", "can", "frame"]
+const ROLES: Dictionary[String, int] = {"suspension": 1, "driver": 2}
+const LAMP := Color(1.0, 0.78, 0.42) * 0.7
+const TAIL := Color(1.0, 0.03, 0.005) * 1.1
+
+var _palette: VehiclePalette
+var _materials: Dictionary[int, ShaderMaterial] = {}
 
 
-static func dress(car: Node3D, paint: Paint, dust_color: Color) -> void:
-	for part: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
-		var role: int = {"suspension": 1, "driver": 2}.get(String(part.name), 0)
-		for i in part.mesh.get_surface_count():
-			var source := part.mesh.surface_get_material(i) as BaseMaterial3D
-			var kind := source.resource_name
-			var m := part.get_surface_override_material(i) as ShaderMaterial
-			if m == null:
-				m = ShaderMaterial.new()
-				m.shader = SHADER
-				part.set_surface_override_material(i, m)
-			var color: Color = source.albedo_color
-			if kind == "paint":
-				color = paint.main
-			elif kind == "paint2":
-				color = paint.stripe
-			m.set_shader_parameter("albedo", color)
-			m.set_shader_parameter("roughness", source.roughness)
-			m.set_shader_parameter("metallic", source.metallic)
-			m.set_shader_parameter("dust", paint.dust * (0.25 if kind in GLASS else 1.0))
-			m.set_shader_parameter("dust_color", dust_color)
+func _init(model: Node3D, palette: VehiclePalette) -> void:
+	_palette = palette
+	for part: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var role := role_of(part)
+		if not _materials.has(role):
+			var m := ShaderMaterial.new()
+			m.shader = SHADER
 			m.set_shader_parameter("noise_map", NOISE)
-			m.set_shader_parameter("glow", Color("ffdca0") if kind == "lamp" else Color("ff2408"))
-			m.set_shader_parameter("glow_energy", GLOW.get(kind, 0.0))
 			m.set_shader_parameter("role", role)
+			_materials[role] = m
+		part.material_override = _materials[role]
 
 
-## The dust layer slowly takes the colour of the ground around.
-static func tint(car: Node3D, dust_color: Color) -> void:
-	for part: MeshInstance3D in car.find_children("*", "MeshInstance3D", true, false):
-		for i in part.mesh.get_surface_count():
-			var m := part.get_surface_override_material(i) as ShaderMaterial
-			m.set_shader_parameter("dust_color", dust_color)
+static func role_of(part: Node) -> int:
+	return ROLES.get(String(part.name), 0)
+
+
+func dress(paint: Paint) -> void:
+	var colors := PackedColorArray()
+	var traits := PackedVector4Array()
+	var glows := PackedVector4Array()
+	for list: Variant in [colors, traits, glows]:
+		list.resize(COLUMNS)
+	for i in _palette.names.size():
+		var kind := _palette.names[i]
+		colors[i] = {"paint": paint.main, "paint2": paint.stripe}.get(kind, _palette.colors[i])
+		traits[i] = Vector4(
+			_palette.roughness[i],
+			_palette.metallic[i],
+			paint.dust * DUST.get(kind, 1.0),
+			1.0 if kind in PAINTED else 0.0
+		)
+		if kind == "lamp":
+			glows[i] = Vector4(LAMP.r, LAMP.g, LAMP.b, 0.0)
+		elif kind == "tail":
+			glows[i] = Vector4(TAIL.r, TAIL.g, TAIL.b, 1.0)
+	put("colors", colors)
+	put("traits", traits)
+	put("glows", glows)
+
+
+func put(key: StringName, value: Variant) -> void:
+	for m: ShaderMaterial in _materials.values():
+		m.set_shader_parameter(key, value)
