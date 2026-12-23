@@ -91,6 +91,19 @@ func restore() -> void:
 	overloaded.clear()
 
 
+## The same building at another place: only what depends on the place is new.
+func copy_for(
+	new_center: PackedVector3Array, new_middle: PackedVector3Array, new_mass: PackedFloat32Array
+) -> SupportGraph:
+	var copy := snapshot()
+	copy.bond_a = bond_a
+	copy.bond_b = bond_b
+	copy.center = new_center
+	copy.bond_middle = new_middle
+	copy.mass = new_mass
+	return copy
+
+
 ## A copy that another thread may solve while the game goes on breaking this one.
 func snapshot() -> SupportGraph:
 	var copy := SupportGraph.new()

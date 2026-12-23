@@ -5,7 +5,7 @@ extends RefCounted
 const GRAVITY := 9.8
 const LAYER := 2
 ## Share of its strength a joint may use in the untouched building.
-const BUILT_WITH := 0.5
+const BUILT_WITH := 0.33
 
 var index := 0
 var blueprint: Blueprint
@@ -19,6 +19,10 @@ var element_ident := 0
 var group := PackedInt32Array()
 var element_whole := PackedByteArray()
 var shapes: Array[RID] = []
+var place := Transform3D.IDENTITY
+var place_back := Transform3D.IDENTITY
+## Everything it consists of, in the world.
+var box := AABB()
 var bodies: Array[RID] = []
 var total_mass := 0.0
 ## Centre of the untouched building's mass.
@@ -33,8 +37,12 @@ var kicks: Dictionary[int, Vector3] = {}
 var _space: RID
 
 
-func _init(building: String, place: Transform3D, space: RID) -> void:
+func _init(building: String, at: Transform3D, space: RID) -> void:
 	blueprint = Blueprint.read(building)
+	place = at
+	place_back = at.affine_inverse()
+	shapes = blueprint.shapes
+	box = place * blueprint.box
 	_space = space
 	center = place * blueprint.center
 	bond_middle = place * blueprint.bond_middle
@@ -42,7 +50,7 @@ func _init(building: String, place: Transform3D, space: RID) -> void:
 	element_whole.resize(blueprint.element_count)
 	element_whole.fill(1)
 	_make_graph()
-	_make_bodies(place)
+	_make_bodies()
 
 
 func stand_down(shard: int) -> void:
@@ -67,8 +75,6 @@ func restore() -> void:
 func free_bodies() -> void:
 	for body in bodies:
 		PhysicsServer3D.free_rid(body)
-	for shape in shapes:
-		PhysicsServer3D.free_rid(shape)
 
 
 func material_of(shard: int) -> DestructMaterial:
@@ -87,22 +93,33 @@ func _make_graph() -> void:
 	var count := blueprint.shard_count
 	graph.mass.resize(count)
 	for shard in count:
-		graph.mass[shard] = material_of(shard).density * blueprint.volume[shard]
+		graph.mass[shard] = (
+			material_of(shard).density * blueprint.volume[shard] * blueprint.fill[shard]
+		)
 		total_mass += graph.mass[shard]
 		middle += center[shard] * graph.mass[shard]
 	middle /= total_mass
-	graph.anchored = blueprint.anchored
-	graph.center = center
-	graph.bond_middle = bond_middle
-	graph.bond_a = blueprint.bond_a
-	graph.bond_b = blueprint.bond_b
+	if blueprint.pattern == null:
+		_calculate_strength()
+	graph = blueprint.pattern.copy_for(center, bond_middle, graph.mass)
+
+
+## Once per kind of building: how much every joint carries, so that the untouched one stands.
+func _calculate_strength() -> void:
+	var pattern := SupportGraph.new()
+	pattern.mass = graph.mass
+	pattern.anchored = blueprint.anchored
+	pattern.center = center
+	pattern.bond_middle = bond_middle
+	pattern.bond_a = blueprint.bond_a
+	pattern.bond_b = blueprint.bond_b
 	var bonds := blueprint.bond_a.size()
 	var rest_on_b := PackedFloat32Array()
 	var rest_on_a := PackedFloat32Array()
 	var cost_on_b := PackedInt32Array()
 	var cost_on_a := PackedInt32Array()
 	for bond in bonds:
-		graph.bond_width.append(sqrt(blueprint.bond_area[bond]))
+		pattern.bond_width.append(sqrt(blueprint.bond_area[bond]))
 		var a := blueprint.bond_a[bond]
 		var b := blueprint.bond_b[bond]
 		var down := (center[a] - center[b]).normalized().y  # 1 when a stands right on b
@@ -120,9 +137,10 @@ func _make_graph() -> void:
 		var span := center[a].distance_to(center[b]) / (fit * fit)
 		cost_on_b.append(_cost(down, span * m2.softness))
 		cost_on_a.append(_cost(-down, span * m1.softness))
-	graph.setup(rest_on_b, rest_on_a, cost_on_b, cost_on_a)
-	graph.reinforce(BUILT_WITH)
-	graph.restore()
+	pattern.setup(rest_on_b, rest_on_a, cost_on_b, cost_on_a)
+	pattern.reinforce(BUILT_WITH)
+	pattern.restore()
+	blueprint.pattern = pattern
 
 
 func _capacity(down: float, compression: float, shear: float, tension: float) -> float:
@@ -133,23 +151,17 @@ func _cost(down: float, span: float) -> int:
 	return ceili(span * 10.0 * (lerpf(2.6, 1.0, down) if down > 0.0 else lerpf(2.6, 5.0, -down)))
 
 
-func _make_bodies(place: Transform3D) -> void:
+func _make_bodies() -> void:
 	for shard in blueprint.shard_count:
-		var from := blueprint.hull_first[shard]
-		var points := blueprint.hull.slice(from, blueprint.hull_first[shard + 1])
-		var shape := PhysicsServer3D.convex_polygon_shape_create()
-		# Hull points are relative to the shard's centre; only the building's turn is applied.
-		PhysicsServer3D.shape_set_data(shape, Transform3D(place.basis, Vector3.ZERO) * points)
 		var body := PhysicsServer3D.body_create()
 		PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
-		PhysicsServer3D.body_add_shape(body, shape)
+		PhysicsServer3D.body_add_shape(body, shapes[shard])
 		PhysicsServer3D.body_set_collision_layer(body, LAYER)
 		PhysicsServer3D.body_set_collision_mask(body, 0)
-		var at := Transform3D(Basis.IDENTITY, center[shard])
+		var at := Transform3D(place.basis, center[shard])
 		PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_TRANSFORM, at)
 		PhysicsServer3D.body_set_param(
 			body, PhysicsServer3D.BODY_PARAM_FRICTION, material_of(shard).friction
 		)
 		PhysicsServer3D.body_set_space(body, _space)
-		shapes.append(shape)
 		bodies.append(body)

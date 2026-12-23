@@ -27,15 +27,17 @@ var _dip := 0.0
 var _recoil := 0.0
 var _was_falling := 0.0
 var _home := Transform3D.IDENTITY
+var _borders := Rect2()
 
 @onready var _head: Node3D = $Head
 @onready var _camera: Camera3D = $Head/Camera
 
 
-func _ready() -> void:
-	_home = global_transform
-	_yaw = rotation.y
-	rotation = Vector3.ZERO
+## Tells where the game starts and how far one may go.
+func settle(start: Transform3D, borders: Rect2) -> void:
+	_home = start
+	_borders = borders
+	go_home()
 
 
 ## Gives the player what the map has to break and the tools to do it.
@@ -143,6 +145,9 @@ func _physics_process(delta: float) -> void:
 		_was_falling = 0.0
 	_step_over(delta)
 	move_and_slide()
+	if _borders.has_area():
+		global_position.x = clampf(global_position.x, _borders.position.x, _borders.end.x)
+		global_position.z = clampf(global_position.z, _borders.position.y, _borders.end.y)
 	if global_position.y < -5.0:
 		go_home()
 	_walk_sounds(delta)

@@ -1,39 +1,26 @@
+class_name Game
 extends Node3D
-## Test ground of stage 4: a wall of every material, one simple house, hammer and explosives.
+## Player, tools, buttons and light around whatever map there is to break.
 
-const GREENERY := "res://maps/village/style/"
-const HOUSE_AT := Vector3(-6.6, 0, -8.4)
-## Walls stand on an arc round the start: building, angle in degrees, distance.
-const WALLS := [
-	["test_brick_wall", 6.0, 9.5],
-	["test_log_wall", 37.0, 9.5],
-	["test_concrete", 68.0, 9.8],
-	["test_glass", 99.0, 9.0],
-	["test_metal", 128.0, 9.0],
-]
-const TREES := [
-	[0, -19.0, -15.0, 1.0],
-	[1, -9.0, -25.0, 1.1],
-	[2, 4.0, -23.0, 0.9],
-	[0, 15.0, -20.0, 1.0],
-	[1, 25.0, -7.0, 1.0],
-	[2, 22.0, 9.0, 1.0],
-	[0, 9.0, 23.0, 1.1],
-	[1, -12.0, 21.0, 1.0],
-	[2, -24.0, 4.0, 1.0],
-	[0, -33.0, -24.0, 1.2],
-	[1, 32.0, -28.0, 1.2],
-	[0, 36.0, 21.0, 1.2],
-]
-const TUFTS := 1500
 const SLOW := 0.2
 const TAKE := "take_"
 const COUNTERS := "FPS %d (мин. %d)\nДвижутся %d · обломков %d\nРасчёт связей %.1f мс\nФизика %.1f мс · картинка %d%%"
+const TOOLS: Array[PackedScene] = [
+	preload("res://tools_player/hammer/hammer.tscn"),
+	preload("res://tools_player/charge/charge.tscn"),
+	preload("res://tools_player/cannon/cannon.tscn"),
+	preload("res://tools_player/rocket/rocket.tscn"),
+]
+
+@export var map_scene: PackedScene
+
+var map: GameMap
+## False while the map is still being put together.
+var ready_to_play := false
 
 var _slow := false
 var _was_waiting := false
 var _worst_frame := 0.0
-var _shown_fps := 0
 var _since := 0.0
 
 @onready var demolition: Demolition = $Demolition
@@ -43,24 +30,16 @@ var _since := 0.0
 @onready var _counters: Label = $Hud/Safe/Counters
 @onready var _destroyed: Label = $Hud/Safe/Destroyed
 @onready var _pause: Control = $Hud/Pause
+@onready var _loading: Control = $Hud/Loading
 
 
 func _ready() -> void:
 	($Daylight as Daylight).apply(StyleVariants.ALL[0], SurfaceLibrary.solid("ground"))
 	($Ground as MeshInstance3D).material_override = SurfaceLibrary.solid("ground")
-	_plant()
-	demolition.add_building("test_house", Transform3D(Basis(Vector3.UP, 0.62), HOUSE_AT))
-	for wall: Array in WALLS:
-		var angle := deg_to_rad(wall[1])
-		var at := Vector3(sin(angle), 0, -cos(angle)) * float(wall[2])
-		demolition.add_building(wall[0], Transform3D(Basis(Vector3.UP, -angle), at))
-	var hands: Array[PackedScene] = [
-		preload("res://tools_player/hammer/hammer.tscn"),
-		preload("res://tools_player/charge/charge.tscn"),
-		preload("res://tools_player/cannon/cannon.tscn"),
-		preload("res://tools_player/rocket/rocket.tscn"),
-	]
-	player.equip(demolition, hands)
+	map = map_scene.instantiate()
+	add_child(map)
+	player.settle(map.start, map.borders)
+	player.equip(demolition, TOOLS)
 	($FrameKeeper as FrameKeeper).demolition = demolition
 	player.tools[1].connect(&"count_changed", _on_charges_changed)
 	_make_buttons()
@@ -68,11 +47,28 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_keep_off_the_notch)
 	($Hud/Pause/Center/Rows/Continue as Button).pressed.connect(_set_paused.bind(false))
 	($Hud/Pause/Center/Rows/Restart as Button).pressed.connect(_start_over)
+	await _build()
+
+
+func _build() -> void:
+	var bar: ProgressBar = $Hud/Loading/Center/Rows/Bar
+	map.progressed.connect(func(part: float) -> void: bar.value = part)
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	demolition.process_mode = Node.PROCESS_MODE_DISABLED
+	_touch.visible = false
+	await map.build(demolition)
+	demolition.finish_map()
+	demolition.process_mode = Node.PROCESS_MODE_INHERIT
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	_touch.visible = not get_tree().paused
+	_loading.visible = false
+	ready_to_play = true
 
 
 func restore() -> void:
 	player.tools[1].call(&"clear")
 	demolition.restore()
+	map.restore()
 
 
 func _make_buttons() -> void:
@@ -142,6 +138,8 @@ func _on_charges_changed(count: int) -> void:
 
 
 func _set_paused(paused: bool) -> void:
+	if not ready_to_play:
+		return
 	get_tree().paused = paused
 	_pause.visible = paused
 	_touch.let_go()
@@ -175,6 +173,8 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not ready_to_play:
+		return
 	for action: StringName in [&"use", &"detonate", &"slow_motion", &"pause", &"next_tool"]:
 		if event.is_action_pressed(action):
 			_act(action)
@@ -183,6 +183,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if not ready_to_play:
+		return
 	player.wish = _touch.stick
 	var wait := player.tool().waiting()
 	if wait > 0.0 or _was_waiting:
@@ -208,33 +210,3 @@ func _process(delta: float) -> void:
 	_destroyed.text = "Разрушено %d%%" % roundi(demolition.destroyed() * 100.0)
 	_since = 0.0
 	_worst_frame = 0.0
-
-
-func _plant() -> void:
-	for tree: Array in TREES:
-		var node: Node3D = load(GREENERY + "tree_%d.glb" % tree[0]).instantiate()
-		var turn := Basis(Vector3.UP, tree[1] * 1.7).scaled(Vector3.ONE * tree[3])
-		node.transform = Transform3D(turn, Vector3(tree[1], 0, tree[2]))
-		add_child(node)
-		SurfaceLibrary.dress(node)
-	var source: Node3D = load(GREENERY + "grass_0.glb").instantiate()
-	var tuft := (source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
-	source.free()
-	SurfaceLibrary.dress_mesh(tuft)
-	var random := RandomNumberGenerator.new()
-	random.seed = 7
-	var field := MultiMesh.new()
-	field.transform_format = MultiMesh.TRANSFORM_3D
-	field.mesh = tuft
-	field.instance_count = TUFTS
-	for i in TUFTS:
-		var angle := random.randf() * TAU
-		var far := 13.5 + 24.0 * pow(random.randf(), 1.3)
-		var turn := Basis(Vector3.UP, random.randf() * TAU)
-		var size := random.randf_range(0.6, 1.3)
-		var spot := Vector3(sin(angle) * far, 0, cos(angle) * far)
-		field.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * size), spot))
-	var grass := MultiMeshInstance3D.new()
-	grass.multimesh = field
-	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(grass)

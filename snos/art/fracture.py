@@ -1,7 +1,7 @@
 """Turns a building into elements, cuts every element into shards beforehand and finds what holds what.
 Writes <name>.json (layout) and <name>.bin (arrays) that the game loads as they are.
 Python and Blender space is Z up; files are in game space: (x, z, -y)."""
-import json, math, random
+import json, math, random, zlib
 from collections import defaultdict
 import bmesh, bpy
 import numpy as np
@@ -19,12 +19,15 @@ class Part:
 
     def __init__(self):
         self.polys, self.volume, self.hull = [], 0.0, []
+        self.look = {}  # polygon number -> (corner normals, colour) for leaves, which are not baked
 
 
 class Element:
     def __init__(self, material, cluster, whole, shards, joint=1.0):
         self.material, self.cluster, self.whole, self.shards, self.joint = material, cluster, whole, shards, joint
         self.inner = []  # (shard, shard, area, middle)
+        self.fill = 1.0  # share of the solid that is really material: a barrel is mostly air
+        self.inside = False  # rooms are not drawn from afar and cast no shadow
 
 
 def part_from_bmesh(bm, names, uv, cut_layer):
@@ -50,12 +53,13 @@ def voronoi(kit, material, seeds, squash=None, rods=(), slices=None):
     bmesh.ops.remove_doubles(base, verts=base.verts, dist=1e-4)
     bmesh.ops.recalc_face_normals(base, faces=base.faces)
     bmesh.ops.dissolve_limit(base, angle_limit=0.001, verts=base.verts, edges=base.edges, delimit={"MATERIAL", "UV"})
-    for origin, normal in slices or []:
-        bmesh.ops.bisect_plane(base, geom=base.verts[:] + base.edges[:] + base.faces[:], plane_co=origin, plane_no=normal, dist=1e-6)
     uv = base.loops.layers.uv.active
     cut = base.faces.layers.int.new("cut")
     for f in base.faces: f[cut] = -1
     whole = part_from_bmesh(base, names, uv, cut)
+    for origin, normal in slices or []:
+        bmesh.ops.bisect_plane(base, geom=base.verts[:] + base.edges[:] + base.faces[:], plane_co=origin, plane_no=normal, dist=1e-6)
+    uv, cut = base.loops.layers.uv.active, base.faces.layers.int["cut"]
     squash = squash or Matrix.Identity(3)
     back = squash.inverted()
     pts = [squash @ s for s in seeds]
@@ -131,13 +135,14 @@ class Structure:
     def __init__(self, name, seed=1):
         self.name, self.rng, self.elements, self.cluster = name, random.Random(seed), [], 0
         self.seed = seed
+        self.inside = False
 
     def _kit(self):
         self.seed += 1
         return Kit(self.seed)
 
     def _add(self, e, joint=1.0):
-        e.cluster, e.joint = self.cluster, joint
+        e.cluster, e.joint, e.inside = self.cluster, joint, self.inside
         self.elements.append(e)
         return e
 
@@ -184,11 +189,11 @@ class Structure:
             seeds.append(m @ p)
         return self._add(voronoi(k, "glass", seeds), joint)
 
-    def sheet(self, surface, material, m, w, l, pieces, joint=1.0, amp=0.027, thick=0.006, waves=6):
-        k = self._kit(); k.sheet(surface, m, w, l, waves, amp, thick)
-        cols = waves * 4  # close the sides and the upper edge, the kit leaves them open
+    def sheet(self, surface, material, m, w, l, pieces, joint=1.0, amp=0.027, thick=0.006, waves=6, steps=4):
+        k = self._kit(); k.sheet(surface, m, w, l, waves, amp, thick, steps=steps)
+        cols = waves * steps  # close the sides and the upper edge, the kit leaves them open
         pos = lambda x, y, d: m @ Vector((x, y, d))
-        z = lambda i: math.sin(i / 4 * math.tau) * amp
+        z = lambda i: math.sin(i / steps * math.tau) * amp
         for i, s in ((0, 1), (cols, -1)):
             x = -w / 2 + w * i / cols
             q = [pos(x, 0, z(i) + thick), pos(x, l, z(i) + thick), pos(x, l, z(i) - thick), pos(x, 0, z(i) - thick)]
@@ -202,7 +207,7 @@ class Structure:
         rows = [(m @ Vector((0, l * i / 7, 0)), (m.to_3x3() @ Vector((0, 1, 0))).normalized()) for i in range(1, 7)] if material == "metal" else None
         return self._add(voronoi(k, material, seeds, slices=rows), joint)
 
-    def masonry(self, m, x0, z0, cols, rows, thick, density=9.0, joint=1.0, inside="plaster"):
+    def masonry(self, m, x0, z0, cols, rows, thick, density=9.0, joint=1.0, inside="plaster", outside="brick"):
         """Brick panel: local X along, Y through (outside is -Y), Z up. Cut along the joints only."""
         w, h = cols * HALF, rows * COURSE
         n = max(3, round(w * h * density))
@@ -216,9 +221,9 @@ class Structure:
                 grid[r, c] = min(range(n), key=lambda i: (seeds[i][0] - x) ** 2 + (seeds[i][1] - z) ** 2)
         grid = connected(grid)
         ids = sorted(set(grid.flat)); grid = np.vectorize({v: i for i, v in enumerate(ids)}.get)(grid)
-        e = Element("brick", 0, masonry_part(m, np.zeros((rows, cols), int), 0, x0, z0, thick, inside), [], joint)
+        e = Element("brick", 0, masonry_part(m, np.zeros((rows, cols), int), 0, x0, z0, thick, inside, outside), [], joint)
         for i in range(len(ids)):
-            e.shards.append(masonry_part(m, grid, i, x0, z0, thick, inside))
+            e.shards.append(masonry_part(m, grid, i, x0, z0, thick, inside, outside))
         assert abs(sum(s.volume for s in e.shards) - w * h * thick) < 1e-6
         links = defaultdict(lambda: [0.0, Vector()])
         for r in range(rows):
@@ -230,8 +235,39 @@ class Structure:
         e.inner = [(a, b, ar, mid / ar) for (a, b), (ar, mid) in links.items()]
         return self._add(e, joint)
 
-    def save(self, folder, ground=0.06):
-        """ground: shards reaching below this height stand on the earth."""
+    def solid(self, material, draw, pieces=1, fill=1.0, joint=1.0, seeds=None):
+        """Any closed solid that draw(kit) makes, broken into a few lumps."""
+        k = self._kit(); draw(k)
+        lo, hi = [[f(v[i] for v in k.verts) for i in range(3)] for f in (min, max)]
+        e = self._add(voronoi(k, material, seeds or scatter(self.rng, lo, hi, pieces)), joint)
+        e.fill = fill
+        return e
+
+    def shell(self, surface, material, profile, a0, a1, thick, pieces=1, joint=1.0, steps=4, m=None):
+        """Part of a round wall: profile is (radius, height) from bottom to top, angles in degrees."""
+        m = m or Matrix.Identity(4)
+        ring = [math.radians(a0 + (a1 - a0) * i / steps) for i in range(steps + 1)]
+        at = lambda i, j, d: m @ Vector(((profile[j][0] - d) * math.cos(ring[i]), (profile[j][0] - d) * math.sin(ring[i]), profile[j][1]))
+        def draw(k):
+            run = [0]
+            for a, b in zip(profile, profile[1:]): run.append(run[-1] + math.dist(a, b))
+            wide = max(p[0] for p in profile)
+            uv = lambda i, j: (ring[i] * wide / TILE, run[j] / TILE)
+            n = len(profile) - 1
+            for i in range(steps):
+                for j in range(n):
+                    k.quad(surface, [at(i, j, 0), at(i + 1, j, 0), at(i + 1, j + 1, 0), at(i, j + 1, 0)], [uv(i, j), uv(i + 1, j), uv(i + 1, j + 1), uv(i, j + 1)], True)
+                    k.quad(surface, [at(i + 1, j, thick), at(i, j, thick), at(i, j + 1, thick), at(i + 1, j + 1, thick)], [uv(i + 1, j), uv(i, j), uv(i, j + 1), uv(i + 1, j + 1)], True)
+                k.quad(surface, [at(i, 0, thick), at(i + 1, 0, thick), at(i + 1, 0, 0), at(i, 0, 0)])
+                k.quad(surface, [at(i, n, 0), at(i + 1, n, 0), at(i + 1, n, thick), at(i, n, thick)])
+            for j in range(n):
+                k.quad(surface, [at(0, j, thick), at(0, j, 0), at(0, j + 1, 0), at(0, j + 1, thick)])
+                k.quad(surface, [at(steps, j, 0), at(steps, j, thick), at(steps, j + 1, thick), at(steps, j + 1, 0)])
+        return self.solid(material, draw, pieces, 1.0, joint)
+
+    def save(self, folder, ground=0.06, loose=False):
+        """ground: shards reaching below this height stand on the earth. loose: it only stands there
+        by its own weight, so a good knock sends the whole thing flying."""
         import os
         os.makedirs(folder, exist_ok=True)
         shards, element_of, mat_of = [], [], []
@@ -244,6 +280,7 @@ class Structure:
         for i, e in enumerate(self.elements):
             bonds += [(first[i] + a, first[i] + b, ar, tuple(mid), 1.0) for a, b, ar, mid in e.inner]
         bonds += [(a, b, ar, mid, min(self.elements[element_of[a]].joint, self.elements[element_of[b]].joint) * 0.6) for a, b, ar, mid in touching(shards, element_of)]
+        bonds += steady(shards, bonds, [h[:, 2].min() < ground for h in hulls])
         game = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1).astype("<f4")
         blob, layout = bytearray(), {}
 
@@ -251,6 +288,7 @@ class Structure:
             layout[key] = [len(blob), arr.nbytes]; blob.extend(arr.tobytes())
 
         put("center", game(np.array(centers)))
+        put("fill", np.array([self.elements[e].fill for e in element_of], "<f4"))
         put("volume", np.array([s.volume for s in shards], "<f4"))
         put("radius", np.array([np.linalg.norm(h - c, axis=1).max() for h, c in zip(hulls, centers)], "<f4"))
         put("material", np.array(mat_of, "<i4")); put("element", np.array(element_of, "<i4"))
@@ -263,25 +301,27 @@ class Structure:
         put("bond_middle", game(np.array([b[3] for b in bonds], float).reshape(-1, 3)))
         occlusion = bake(self.elements)
         surfaces = []
-        for cluster in sorted({e.cluster for e in self.elements}):
-            for kind in ("whole", "shards"):
+        jobs = [("whole", c) for c in sorted({e.inside for e in self.elements})] + [("shards", c) for c in sorted({e.cluster for e in self.elements})]
+        for kind, cluster in jobs:
                 groups = defaultdict(list)
                 for i, e in enumerate(self.elements):
-                    if e.cluster != cluster: continue
+                    if (e.inside if kind == "whole" else e.cluster) != cluster: continue
                     parts = [(e.whole, len(shards) + i)] if kind == "whole" else [(s, first[i] + j) for j, s in enumerate(e.shards)]
                     for part, ident in parts:
                         mid = np.mean([list(p) for p in part.hull], 0)
                         normals = part_normals(part)
                         for n, (pts, uvs, surf, smooth, cut) in enumerate(part.polys):
-                            groups[surf].append((pts, uvs, normals[n], occlusion.get((ident, n), 0.8), ident, mid, e.material))
+                            own, shade = part.look.get(n) or (normals[n], occlusion.get((ident, n), 0.8))
+                            groups[surf].append((pts, uvs, own, shade, ident, mid, e.material))
                 for surf, polys in groups.items():
                     key = f"s{len(surfaces)}"
-                    surfaces.append({"cluster": cluster, "kind": kind, "surface": surf, "key": key, "count": write_surface(put, key, polys, game)})
-        info = {"name": self.name, "shards": len(shards), "elements": len(self.elements), "bonds": len(bonds), "surfaces": surfaces, "arrays": layout}
+                    surfaces.append({"cluster": int(cluster), "kind": kind, "surface": surf, "key": key, "count": write_surface(put, key, polys, game)})
+        info = {"name": self.name, "shards": len(shards), "elements": len(self.elements), "bonds": len(bonds), "surfaces": surfaces, "arrays": layout, "bytes": len(blob), "loose": loose}
         json.dump(info, open(f"{folder}/{self.name}.json", "w"))
-        open(f"{folder}/{self.name}.bin", "wb").write(blob)
+        open(f"{folder}/{self.name}.bin", "wb").write(zlib.compress(bytes(blob), 9))
         tris = {k: sum(s["count"][1] // 3 for s in surfaces if s["kind"] == k) for k in ("whole", "shards")}
         print(f"{self.name}: {len(self.elements)} elements, {len(shards)} shards, {len(bonds)} bonds, tris {tris}, {len(blob) // 1024} KB")
+        return self
 
 
 def connected(grid):
@@ -308,7 +348,7 @@ def connected(grid):
     return grid
 
 
-def masonry_part(m, grid, ident, x0, z0, thick, inside):
+def masonry_part(m, grid, ident, x0, z0, thick, inside, outside="brick"):
     rows, cols = grid.shape
     part = Part(); part.volume = float((grid == ident).sum()) * COURSE * HALF * thick
     y0, y1 = -thick / 2, thick / 2
@@ -326,13 +366,13 @@ def masonry_part(m, grid, ident, x0, z0, thick, inside):
         rr = runs(r); r2 = r + 1
         while r2 < rows and runs(r2) == rr: r2 += 1
         for a, b in rr:
-            quad([(X(a), y0, Z(r)), (X(b), y0, Z(r)), (X(b), y0, Z(r2)), (X(a), y0, Z(r2))], 0, 2, "brick", False)
+            quad([(X(a), y0, Z(r)), (X(b), y0, Z(r)), (X(b), y0, Z(r2)), (X(a), y0, Z(r2))], 0, 2, outside, False)
             quad([(X(b), y1, Z(r)), (X(a), y1, Z(r)), (X(a), y1, Z(r2)), (X(b), y1, Z(r2))], 0, 2, inside, False)
         r = r2
     for c, s in [(c, s) for c in range(cols + 1) for s in (-1, 1)]:  # side faces
         for a, b, cut in runs_by([(at(r, c) == ident and at(r, c - 1) != ident and at(r, c - 1)) if s < 0 else (at(r, c - 1) == ident and at(r, c) != ident and at(r, c)) for r in range(rows)]):
             q = [(X(c), y1, Z(a)), (X(c), y0, Z(a)), (X(c), y0, Z(b)), (X(c), y1, Z(b))]
-            quad(q if s < 0 else q[::-1], 1, 2, "brick_core" if cut else "brick", cut)
+            quad(q if s < 0 else q[::-1], 1, 2, "brick_core" if cut else outside, cut)
     for r, s in [(r, s) for r in range(rows + 1) for s in (-1, 1)]:  # top and bottom faces
         for a, b, cut in runs_by([(at(r, c) == ident and at(r - 1, c) != ident and at(r - 1, c)) if s < 0 else (at(r - 1, c) == ident and at(r, c) != ident and at(r, c)) for c in range(cols)]):
             q = [(X(a), y1, Z(r)), (X(b), y1, Z(r)), (X(b), y0, Z(r)), (X(a), y0, Z(r))]
@@ -389,7 +429,7 @@ def touching(shards, element_of, step=0.05, gap=0.032):
     rng = np.random.default_rng(1); pts, own = [], []
     for i, s in enumerate(shards):
         for poly, _, surf, _, cut in s.polys:
-            if cut or surf == "rebar": continue
+            if cut or surf in ("rebar", "leaves"): continue
             v = np.array([list(p) for p in poly])
             for t in range(1, len(v) - 1):
                 a, b, c = v[0], v[t], v[t + 1]; area = np.linalg.norm(np.cross(b - a, c - a)) / 2
@@ -403,6 +443,32 @@ def touching(shards, element_of, step=0.05, gap=0.032):
         for o in {own[b] for b in near if el[b] != el[a]}:
             found[tuple(sorted((int(own[a]), int(o))))].append(pts[a])
     return [(a, b, max(len(p) * step ** 2 / 2, 0.0015), tuple(np.mean(p, 0))) for (a, b), p in found.items()]
+
+
+def steady(shards, bonds, anchored):
+    """What touches nothing would drop at once: ties every loose island to its nearest neighbour."""
+    group = list(range(len(shards) + 1)); earth = len(shards)
+
+    def root(i):
+        while group[i] != i: group[i] = group[group[i]]; i = group[i]
+        return i
+
+    for i, a in enumerate(anchored):
+        if a: group[root(i)] = root(earth)
+    for b in bonds: group[root(b[0])] = root(b[1])
+    points = [np.array([list(p) for q in s.polys if q[2] != "leaves" for p in [*q[0], sum(q[0], Vector()) / len(q[0])]]) for s in shards]
+    every, own = np.concatenate(points), np.repeat(np.arange(len(shards)), [len(p) for p in points])
+    ties = []
+    while True:
+        roots = np.array([root(i) for i in range(len(shards))])
+        loose = [r for r in set(roots) if r != root(earth)]
+        if not loose or root(earth) not in roots: break
+        mine = roots[own] == loose[0]
+        gap, at = cKDTree(every[~mine]).query(every[mine]); n = gap.argmin()
+        a, b = int(own[mine][n]), int(own[~mine][at[n]])
+        if gap[n] > 0.12: print(f"  a loose piece hangs {gap[n]:.2f} m from the rest at {np.round(every[mine][n], 2)}")
+        ties.append((a, b, 0.004, tuple((every[mine][n] + every[~mine][at[n]]) / 2), 0.6)); group[root(a)] = root(b)
+    return ties
 
 
 def part_normals(part):
@@ -466,7 +532,7 @@ def write_surface(put, key, polys, game):
                 sign = 1.0 if np.dot(np.cross(np.array(list(normals[0])), tangent), bit) > 0 else -1.0
         for j, q in enumerate(p):
             n = np.array(list(normals[j])); t = tangent - n * np.dot(n, tangent); t /= np.linalg.norm(t) + 1e-12
-            V.append(q); N.append(n); T.append((*t, sign)); U.append((uvs[j][0], 1 - uvs[j][1])); C.append(ao[j] if isinstance(ao, list) else ao)
+            V.append(q); N.append(n); T.append((*t, sign)); U.append((uvs[j][0], 1 - uvs[j][1])); C.append(ao if isinstance(ao, tuple) else (ao[j] if isinstance(ao, list) else ao,) * 4)
             pull = mid - q  # how the vertex moves when the shard cracks loose or the metal bends
             if material == "metal":
                 pull = facing[ident] * max(0.0, 1 - (np.linalg.norm(pull) / (reach[ident] * 0.95)) ** 2)
@@ -475,8 +541,10 @@ def write_surface(put, key, polys, game):
             D.append((ident, *game(pull)))
         for t in range(1, len(p) - 1): I += [base, base + t + 1, base + t]
     T = np.array(T); tg = game(T[:, :3])
-    put(key + "_v", game(np.array(V))); put(key + "_n", game(np.array(N)))
-    put(key + "_t", np.concatenate([tg, T[:, 3:].astype("<f4")], 1).astype("<f4"))
-    put(key + "_u", np.array(U, "<f4")); put(key + "_c", np.repeat(np.array(C, "<f4")[:, None], 4, 1).astype("<f4"))
-    put(key + "_d", np.array(D, "<f4")); put(key + "_i", np.array(I, "<i4"))
+    # Binary fractions instead of full floats: nothing to see, half the size once packed.
+    fit = lambda a, bits: (np.round(np.asarray(a, "f8") * 2 ** bits) / 2 ** bits).astype("<f4")
+    put(key + "_v", fit(game(np.array(V)), 13)); put(key + "_n", fit(game(np.array(N)), 7))
+    put(key + "_t", fit(np.concatenate([tg, T[:, 3:].astype("<f4")], 1), 6))
+    put(key + "_u", fit(U, 11)); put(key + "_c", fit(C, 6))
+    put(key + "_d", fit(D, 6)); put(key + "_i", np.array(I, "<i4"))
     return [len(V), len(I)]

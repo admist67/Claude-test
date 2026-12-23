@@ -1,6 +1,7 @@
 class_name Blueprint
 extends RefCounted
 ## A building as art/fracture.py wrote it: shards, bonds and meshes, in the building's own space.
+## Every copy of the building on the map shares its meshes, colliders and calculated strength.
 
 const MATERIAL_ORDER: Array[StringName] = [
 	&"brick", &"wood", &"concrete", &"glass", &"metal", &"slate"
@@ -13,6 +14,8 @@ var shard_count := 0
 var element_count := 0
 var center: PackedVector3Array
 var volume: PackedFloat32Array
+## Share of the volume that is really material: a barrel is mostly air.
+var fill: PackedFloat32Array
 var radius: PackedFloat32Array
 var material: PackedInt32Array
 var element: PackedInt32Array
@@ -27,6 +30,16 @@ var bond_area: PackedFloat32Array
 var bond_joint: PackedFloat32Array
 var bond_middle: PackedVector3Array
 var surfaces: Array = []
+## Only stands there by its own weight: a good knock takes the whole thing off its place.
+var loose := false
+## One convex shape per shard, points relative to the shard's centre.
+var shapes: Array[RID] = []
+## What the canvas made of the surfaces, see ShardCanvas.
+var meshes: Dictionary[Vector2i, ArrayMesh] = {}
+var mesh_surfaces: Dictionary[Vector2i, Array] = {}
+## Support graph of the first copy; the others take their strength from it.
+var pattern: SupportGraph
+var box := AABB()
 
 var _bytes: PackedByteArray
 var _layout: Dictionary
@@ -40,6 +53,14 @@ static func read(building: String) -> Blueprint:
 	return _cache[building]
 
 
+## Frees what the copies shared, once the map is gone.
+static func forget_all() -> void:
+	for building in _cache:
+		for shape in _cache[building].shapes:
+			PhysicsServer3D.free_rid(shape)
+	_cache.clear()
+
+
 static func materials() -> Array[DestructMaterial]:
 	if _materials.is_empty():
 		for key in MATERIAL_ORDER:
@@ -47,7 +68,7 @@ static func materials() -> Array[DestructMaterial]:
 	return _materials
 
 
-func surface_arrays(key: String, base_ident: int) -> Array:
+func surface_arrays(key: String) -> Array:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _vectors(key + "_v")
@@ -55,23 +76,24 @@ func surface_arrays(key: String, base_ident: int) -> Array:
 	arrays[Mesh.ARRAY_TANGENT] = _floats(key + "_t")
 	arrays[Mesh.ARRAY_TEX_UV] = _part(key + "_u").to_vector2_array()
 	arrays[Mesh.ARRAY_COLOR] = _part(key + "_c").to_color_array()
-	var drive := _floats(key + "_d")
-	for i in range(0, drive.size(), 4):
-		drive[i] += base_ident
-	arrays[Mesh.ARRAY_CUSTOM0] = drive
+	arrays[Mesh.ARRAY_CUSTOM0] = _floats(key + "_d")
 	arrays[Mesh.ARRAY_INDEX] = _ints(key + "_i")
 	return arrays
 
 
 func _load(path: String) -> void:
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path + ".json"))
-	_bytes = FileAccess.get_file_as_bytes(path + ".bin")
+	_bytes = FileAccess.get_file_as_bytes(path + ".bin").decompress(
+		int(info.bytes), FileAccess.COMPRESSION_DEFLATE
+	)
+	loose = info.loose
 	_layout = info.arrays
 	surfaces = info.surfaces
 	shard_count = int(info.shards)
 	element_count = int(info.elements)
 	center = _vectors("center")
 	volume = _floats("volume")
+	fill = _floats("fill")
 	radius = _floats("radius")
 	material = _ints("material")
 	element = _ints("element")
@@ -85,6 +107,22 @@ func _load(path: String) -> void:
 	bond_area = _floats("bond_area")
 	bond_joint = _floats("bond_joint")
 	bond_middle = _vectors("bond_middle")
+	_make_shapes()
+
+
+func _make_shapes() -> void:
+	box = AABB(center[0], Vector3.ZERO)
+	for shard in shard_count:
+		var points := hull.slice(hull_first[shard], hull_first[shard + 1])
+		var shape := PhysicsServer3D.convex_polygon_shape_create()
+		PhysicsServer3D.shape_set_data(shape, points)
+		shapes.append(shape)
+		box = box.merge(AABB(center[shard], Vector3.ZERO).grow(radius[shard]))
+
+
+## The raw arrays are not needed once the canvas has made its meshes.
+func drop_source() -> void:
+	_bytes = PackedByteArray()
 
 
 func _part(key: String) -> PackedByteArray:

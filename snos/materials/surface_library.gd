@@ -2,17 +2,23 @@ class_name SurfaceLibrary
 extends RefCounted
 ## Looks of all solids by the name their models use.
 
-const SPECIAL: Array[String] = ["ground", "leaves", "grass", "glass", "wire", "ceramic"]
+const SPECIAL: Array[String] = ["ground", "leaves", "grass", "glass", "wire", "ceramic", "plant"]
 const TEXTURES := "res://materials/textures/"
 ## name -> texture set, tint, saturation, extra shader parameters.
 const SURFACES := {
 	"brick": ["brick", Color(0.92, 0.88, 0.85), 0.85, {}],
 	"brick_core": ["brick_core", Color(0.95, 0.9, 0.86), 0.9, {}],
 	"plaster": ["plaster", Color(0.86, 0.88, 0.80), 0.9, {}],
-	"wallpaper": ["plaster", Color(0.62, 0.76, 0.62), 0.9, {}],
+	"plaster_white": ["plaster", Color(1.0, 1.02, 1.02), 0.55, {"uv_scale": 0.8}],
+	"plaster_pink": ["plaster", Color(0.98, 0.80, 0.70), 1.0, {}],
+	"wallpaper": ["wallpaper", Color(0.88, 0.92, 0.80), 0.9, {"splash": 0.0}],
+	"wallpaper_blue": ["wallpaper", Color(0.74, 0.86, 0.95), 0.8, {"splash": 0.0}],
+	"brick_white": ["brick", Color(1.75, 1.72, 1.65), 0.22, {}],
 	"concrete": ["concrete", Color(0.95, 0.94, 0.9), 1.0, {}],
 	"concrete_core": ["concrete", Color(1.12, 1.08, 1.0), 0.8, {"bump": 2.6, "uv_scale": 1.6}],
 	"log": ["wood_old", Color(1.0, 0.9, 0.78), 1.1, {}],
+	"log_dark": ["wood_old", Color(0.62, 0.55, 0.50), 0.8, {}],
+	"log_red": ["wood_old", Color(0.98, 0.62, 0.44), 1.2, {}],
 	"wood_old": ["wood_old", Color(0.85, 0.80, 0.74), 0.8, {}],
 	"fence": ["wood_old", Color(1.05, 1.02, 0.98), 0.6, {}],
 	"wood_raw": ["wood_raw", Color(1, 1, 1), 0.95, {"splash": 0.0, "bump": 1.6}],
@@ -21,11 +27,24 @@ const SURFACES := {
 	"bark": ["bark", Color(1.1, 1.05, 1.0), 0.9, {}],
 	"paint_white": ["paint", Color(0.92, 0.90, 0.84), 1.0, {}],
 	"paint_blue": ["paint", Color(0.36, 0.56, 0.68), 1.0, {}],
+	"paint_green": ["paint", Color(0.34, 0.47, 0.31), 1.0, {}],
+	"paint_red": ["paint", Color(0.55, 0.22, 0.16), 1.0, {}],
+	"paint_yellow": ["paint", Color(0.86, 0.66, 0.30), 1.0, {}],
+	"floor": ["paint", Color(0.66, 0.38, 0.22), 1.0, {"splash": 0.0}],
+	"paint_grey": ["paint", Color(0.50, 0.53, 0.54), 1.0, {}],
+	"paint_brown": ["paint", Color(0.42, 0.29, 0.20), 1.0, {}],
 	"slate": ["slate", Color(1.0, 0.98, 0.95), 0.9, {}],
 	"slate_core": ["concrete", Color(1.15, 1.13, 1.1), 0.5, {"splash": 0.0}],
 	"rust": ["rust", Color(1, 1, 1), 0.85, {"metal": 0.12}],
 	"rebar": ["rust", Color(0.55, 0.42, 0.36), 1.0, {}],
 	"zinc": ["concrete", Color(0.9, 0.95, 1.0), 0.5, {"metal": 0.1}],
+	"cloth_blue": ["concrete", Color(0.34, 0.42, 0.55), 1.0, {}],
+	"hay": ["hay", Color(0.95, 0.92, 0.85), 0.9, {}],
+	"rubber": ["concrete", Color(0.13, 0.13, 0.13), 0.4, {"bump": 1.6}],
+	"steel_dark": ["rust", Color(0.42, 0.42, 0.44), 0.4, {"metal": 0.1}],
+	"soil": ["dirt", Color(0.62, 0.50, 0.42), 0.9, {"splash": 0.0, "bump": 1.8}],
+	"bark_birch": ["bark_birch", Color(1.0, 0.98, 0.94), 0.8, {}],
+	"sign_village": ["sign_village", Color(1, 1, 1), 1.0, {"splash": 0.0}],
 	"cloth": ["concrete", Color(0.80, 0.62, 0.55), 1.0, {}],
 	"steel":
 	["concrete", Color(0.62, 0.63, 0.66), 0.4, {"splash": 0.0, "uv_scale": 3.0, "cast_metal": 0.8}],
@@ -35,6 +54,7 @@ const SURFACES := {
 	"iron":
 	["concrete", Color(0.17, 0.17, 0.19), 0.5, {"splash": 0.0, "uv_scale": 2.0, "metal": 0.1}],
 	"dynamite": ["concrete", Color(0.85, 0.14, 0.09), 1.0, {"splash": 0.0, "uv_scale": 2.0}],
+	"wire": ["concrete", Color(0.12, 0.12, 0.12), 0.5, {"splash": 0.0}],
 	"tape": ["concrete", Color(0.10, 0.10, 0.11), 1.0, {"splash": 0.0}],
 	"glove":
 	["concrete", Color(0.62, 0.42, 0.24), 1.6, {"splash": 0.0, "uv_scale": 4.0, "bump": 1.6}],
@@ -60,6 +80,11 @@ static func shard(surface: String) -> ShaderMaterial:
 			var glass := ShaderMaterial.new()
 			glass.shader = load("res://materials/shard_glass.gdshader")
 			_shards[surface] = glass
+		elif surface == "leaves":
+			var leaves := ShaderMaterial.new()
+			leaves.shader = load("res://materials/shard_foliage.gdshader")
+			leaves.set_shader_parameter("albedo_map", load(TEXTURES + "leaves_a.webp"))
+			_shards[surface] = leaves
 		else:
 			_shards[surface] = _make(surface, load("res://materials/shard.gdshader"))
 	return _shards[surface]
@@ -98,7 +123,10 @@ static func set_maps(
 	material: ShaderMaterial, texture: String, a: String, n: String, r: String
 ) -> void:
 	material.set_shader_parameter(a, load(TEXTURES + texture + "_a.webp"))
-	material.set_shader_parameter(n, load(TEXTURES + texture + "_n.webp"))
+	if ResourceLoader.exists(TEXTURES + texture + "_n.webp"):  # a painted sign has only a picture
+		material.set_shader_parameter(n, load(TEXTURES + texture + "_n.webp"))
+	else:
+		r = ""
 	if r:
 		material.set_shader_parameter(r, load(TEXTURES + texture + "_r.webp"))
 
@@ -120,6 +148,10 @@ static func _special(surface: String) -> Material:
 			var grass := ShaderMaterial.new()
 			grass.shader = load("res://materials/grass.gdshader")
 			return grass
+		"plant":
+			var plant := ShaderMaterial.new()
+			plant.shader = load("res://materials/plant.gdshader")
+			return plant
 		"glass":
 			return _plain(Color(0.10, 0.13, 0.14, 0.72), 0.04)
 		"wire":

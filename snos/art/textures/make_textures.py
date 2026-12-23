@@ -179,7 +179,7 @@ def tex_wood_end(rng, out):
 
 def tex_paint(rng, out):
     wcol, wh = wood(rng, rgb(84, 64, 48), rgb(150, 122, 94), 0.5)
-    flake = smooth(0.50, 0.545, noise(rng, 14, 1.4, (0.3, 1)) * 0.75 + noise(rng, 3, 2) * 0.25)
+    flake = smooth(0.60, 0.65, noise(rng, 14, 1.4, (0.22, 1)) * 0.62 + noise(rng, 3, 2) * 0.38)
     paint = rgb(236, 236, 232) * (0.86 + 0.16 * noise(rng, 8, 1.4)[..., None])
     finish("paint", out, mix(paint, wcol * 1.1, flake), (1 - flake) * 4 + wh * (0.3 + 0.7 * flake), 0.62 + 0.25 * flake)
 
@@ -282,6 +282,52 @@ def tex_leaves(rng, out):
     pad = distance_transform_edt(a == 0, return_distances=False, return_indices=True)
     col = col[pad[0], pad[1]]
     Image.fromarray((np.clip(np.dstack([col, a]), 0, 1) * 255).astype(np.uint8)).save(f"{out}/leaves_a.webp", quality=92)
+
+
+def tex_wallpaper(rng, out):
+    """Faded stripes with small flowers, stained and peeling off in places."""
+    n = 10
+    stripe = smooth(0.42, 0.46, np.abs((X * n) % 1 - 0.5))
+    u, v = (X * n) % 1 - 0.5, (Y * n + np.floor(X * n) * 0.5) % 1 - 0.5
+    d, a = np.hypot(u, v), np.arctan2(v, u)
+    flower = 1 - smooth(0.13, 0.16, d / (0.72 + 0.28 * np.cos(5 * a)))
+    heart = 1 - smooth(0.035, 0.05, d)
+    leaf = (1 - smooth(0.018, 0.03, np.abs(u - 0.04 * np.sin(v * 9)))) * smooth(0.12, 0.16, np.abs(v)) * (1 - smooth(0.30, 0.36, np.abs(v)))
+    col = mix(rgb(226, 219, 200), rgb(205, 194, 168), stripe)
+    col = mix(col, rgb(142, 150, 110), leaf * 0.7); col = mix(col, rgb(196, 140, 122), flower * 0.8); col = mix(col, rgb(216, 184, 110), heart)
+    big, fine = noise(rng, 4, 1.8), noise(rng, 60, 0.9)
+    col = mix(col, rgb(150, 124, 84), smooth(0.55, 0.95, noise(rng, 4, 1.8, (0.2, 1))) * 0.5) * (0.92 + 0.1 * fine[..., None])
+    peel = smooth(0.80, 0.81, big + (fine - 0.5) * 0.04)
+    col = mix(col, mix(rgb(190, 180, 160), rgb(160, 148, 126), fine), peel)
+    finish("wallpaper", out, col, (1 - peel) * 3 + fine * 0.5, 0.86, metres=2.08)
+
+
+def tex_bark_birch(rng, out):
+    g = noise(rng, 60, 0.9); dash = noise(rng, 22, 1.1, (1, 0.12)); low = noise(rng, 5, 1.8)
+    mark = smooth(0.72, 0.78, dash)
+    col = mix(mix(rgb(222, 218, 208), rgb(196, 186, 170), low), rgb(44, 38, 34), mark) * (0.9 + 0.14 * g[..., None])
+    finish("bark_birch", out, col, -mark * 5 + g, 0.8, metres=1.0)
+
+
+def tex_hay(rng, out):
+    a, b = noise(rng, 34, 0.7, (0.05, 1)), noise(rng, 34, 0.7, (1, 0.06))
+    pick = smooth(0.45, 0.55, noise(rng, 14, 1.2)); f = a * (1 - pick) + b * pick
+    col = mix(rgb(104, 80, 40), rgb(226, 194, 112), smooth(0.15, 0.85, f)) * (0.85 + 0.25 * noise(rng, 6, 1.6)[..., None])
+    finish("hay", out, col, f * 14, 0.95, metres=1.0)
+
+
+def tex_sign_village(rng, out):
+    from PIL import ImageDraw, ImageFont
+    w, h = 768, 256
+    im = Image.new("RGB", (w, h), (232, 230, 222)); d = ImageDraw.Draw(im)
+    d.rectangle((10, 10, w - 11, h - 11), outline=(30, 30, 32), width=8)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 118)
+    d.text((w / 2, h / 2 - 4), "ЛИПОВКА", font=font, fill=(30, 30, 32), anchor="mm")
+    col = np.asarray(im).astype(float) / 255
+    rust = np.array(Image.fromarray((noise(rng, 7, 1.5) * 255).astype(np.uint8)).resize((w, h))) / 255
+    rust = smooth(0.68, 0.8, rust)[..., None]
+    col = col * (1 - rust) + rgb(120, 66, 36) * rust
+    Image.fromarray((col * 255).astype(np.uint8)).save(f"{out}/sign_village_a.webp", quality=92)
 
 
 ALL = {k[4:]: v for k, v in globals().items() if k.startswith("tex_")}

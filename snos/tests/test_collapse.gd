@@ -42,7 +42,9 @@ func _open(building: String) -> Structure:
 	_site = load("res://destruction/demolition.tscn").instantiate()
 	_site.patient = true
 	root.add_child(_site)
-	return _site.add_building(building, Transform3D.IDENTITY)
+	var structure := _site.add_building(building, Transform3D.IDENTITY)
+	_site.finish_map()
+	return structure
 
 
 func _wait(seconds: float) -> void:

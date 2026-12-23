@@ -1,9 +1,11 @@
 uniform highp sampler2D state_map : filter_nearest, repeat_disable;
 uniform highp sampler2D slot_map : filter_nearest, repeat_disable;
+// Copies of one building share a mesh; this tells their shards apart.
+instance uniform int first_ident = 0;
 
-// custom.x is the shard's number, custom.yzw is where the vertex goes when the shard cracks or bends.
+// custom.x is the shard's number in its building, custom.yzw is where the vertex goes when the shard cracks or bends.
 void fly(inout vec3 position, inout vec3 normal, inout vec3 tangent, vec4 custom, out float burnt) {
-	int shard = int(custom.x + 0.5);
+	int shard = first_ident + int(custom.x + 0.5);
 	vec4 state = texelFetch(state_map, ivec2(shard % 128, shard / 128), 0);
 	burnt = state.z;
 	if (state.x < 0.0) {

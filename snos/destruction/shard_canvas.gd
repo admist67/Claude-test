@@ -5,12 +5,17 @@ extends Node3D
 ## a slot texture holds where that body is. Nothing is cut or rebuilt while playing.
 
 const STATE_SIDE := 128
-const SLOTS := 1024
+const SLOTS := 2048
 const SLOTS_PER_ROW := 32
 const HIDDEN := -1.0
 ## Slot 0 never moves: everything that still stands uses it.
 const STILL := 0
-const WORLD := AABB(Vector3(-200, -20, -200), Vector3(400, 120, 400))
+## How far from its place debris may lie and still be drawn whenever that place is in view.
+const FLIGHT := 16.0
+## Rooms are not drawn from farther than this, small things from farther than FAR_SMALL.
+const FAR_INSIDE := 34.0
+const FAR_SMALL := 85.0
+const SMALL := 3.0
 
 var _state := PackedFloat32Array()
 var _slots := PackedFloat32Array()
@@ -34,50 +39,72 @@ func _init() -> void:
 
 
 ## Adds a building's meshes at their place in the world and numbers its shards and elements.
-func add(structure: Structure, place: Transform3D) -> void:
+## `paint` swaps surfaces, so that copies of one house differ: {"paint_blue": "paint_green"}.
+func add(structure: Structure, paint: Dictionary) -> void:
 	var plan := structure.blueprint
 	structure.shard_ident = _used
 	structure.element_ident = _used + plan.shard_count
 	_ranges.append(Vector3i(_used, plan.shard_count, plan.element_count))
-	var meshes: Dictionary[Vector2i, ArrayMesh] = {}
+	make_meshes(plan)
+	var is_small := plan.box.get_longest_axis_size() < SMALL
+	var by_cluster: Dictionary[int, MeshInstance3D] = {}
+	for key: Vector2i in plan.meshes:
+		var node := MeshInstance3D.new()
+		node.mesh = plan.meshes[key]
+		node.transform = structure.place
+		for i in node.mesh.get_surface_count():
+			var surface: String = plan.mesh_surfaces[key][i]
+			node.set_surface_override_material(i, _look(paint.get(surface, surface)))
+		add_child(node)
+		node.set_instance_shader_parameter(&"first_ident", _used)
+		if key.y == 0:  # shards fly about, a whole element never leaves its place
+			node.custom_aabb = plan.box.grow(FLIGHT)
+			node.visible = false
+			by_cluster[key.x] = node
+		elif key.x == 1:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.visibility_range_end = FAR_INSIDE
+		elif is_small:
+			node.visibility_range_end = FAR_SMALL
+	_shard_meshes.append(by_cluster)
+	_used += plan.shard_count + plan.element_count
+
+
+## Call once after the last add().
+func finish() -> void:
+	_state.resize(maxi(ceili(_used / float(STATE_SIDE)), 1) * STATE_SIDE * 4)
+	restore()
+	_state_texture.set_image(_state_image())
+	_state_dirty = false
+
+
+## Far away woods use these meshes too, with materials of their own.
+static func make_meshes(plan: Blueprint) -> void:
+	if not plan.meshes.is_empty():
+		return
 	for surface: Dictionary in plan.surfaces:
-		var is_whole: bool = surface.kind == "whole"
-		var key := Vector2i(int(surface.cluster), 1 if is_whole else 0)
-		if not meshes.has(key):
-			meshes[key] = ArrayMesh.new()
-		var arrays := plan.surface_arrays(surface.key, _used)
-		arrays[Mesh.ARRAY_VERTEX] = place * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
-		var turn := Transform3D(place.basis, Vector3.ZERO)
-		arrays[Mesh.ARRAY_NORMAL] = turn * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
-		arrays[Mesh.ARRAY_TANGENT] = _turned(arrays[Mesh.ARRAY_TANGENT], place.basis, 0)
-		arrays[Mesh.ARRAY_CUSTOM0] = _turned(arrays[Mesh.ARRAY_CUSTOM0], place.basis, 1)
-		var mesh := meshes[key]
+		# x: inside or not for whole elements, the cluster for shards. y: 1 for whole ones.
+		var key := Vector2i(int(surface.cluster), 1 if surface.kind == "whole" else 0)
+		if not plan.meshes.has(key):
+			plan.meshes[key] = ArrayMesh.new()
+			plan.mesh_surfaces[key] = []
+		var mesh: ArrayMesh = plan.meshes[key]
 		mesh.add_surface_from_arrays(
 			Mesh.PRIMITIVE_TRIANGLES,
-			arrays,
+			plan.surface_arrays(surface.key),
 			[],
 			{},
 			Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 		)
-		var look := SurfaceLibrary.shard(surface.surface)
-		look.set_shader_parameter("state_map", _state_texture)
-		look.set_shader_parameter("slot_map", _slot_texture)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, look)
-	var by_cluster: Dictionary[int, MeshInstance3D] = {}
-	for key in meshes:
-		var node := MeshInstance3D.new()
-		node.mesh = meshes[key]
-		if key.y == 0:  # shards fly anywhere, a whole element never leaves its place
-			node.custom_aabb = WORLD
-		node.visible = key.y == 1
-		add_child(node)
-		if key.y == 0:
-			by_cluster[key.x] = node
-	_shard_meshes.append(by_cluster)
-	_used += plan.shard_count + plan.element_count
-	_state.resize(ceili(_used / float(STATE_SIDE)) * STATE_SIDE * 4)
-	restore()
-	_state_texture.set_image(_state_image())
+		plan.mesh_surfaces[key].append(surface.surface)
+	plan.drop_source()
+
+
+func _look(surface: String) -> ShaderMaterial:
+	var look := SurfaceLibrary.shard(surface)
+	look.set_shader_parameter("state_map", _state_texture)
+	look.set_shader_parameter("slot_map", _slot_texture)
+	return look
 
 
 ## All buildings whole again, all debris gone.
@@ -186,15 +213,3 @@ func _slot_image() -> Image:
 	return Image.create_from_data(
 		SLOTS_PER_ROW * 3, SLOTS / SLOTS_PER_ROW, false, Image.FORMAT_RGBAF, _slots.to_byte_array()
 	)
-
-
-## Turns the vector stored at `offset` inside every group of four floats.
-func _turned(packed: PackedFloat32Array, basis: Basis, offset: int) -> PackedFloat32Array:
-	if basis.is_equal_approx(Basis.IDENTITY):
-		return packed
-	for i in range(offset, packed.size(), 4):
-		var v := basis * Vector3(packed[i], packed[i + 1], packed[i + 2])
-		packed[i] = v.x
-		packed[i + 1] = v.y
-		packed[i + 2] = v.z
-	return packed

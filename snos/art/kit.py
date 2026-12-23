@@ -101,12 +101,12 @@ class Kit:
                 self._face(pts, uv, mat, True)
             run += step
 
-    def sheet(self, mat, m, w, l, waves=6, amp=0.027, thick=0.008, chip=0.0):
+    def sheet(self, mat, m, w, l, waves=6, amp=0.027, thick=0.008, chip=0.0, steps=4):
         """Corrugated roofing sheet in the local XY plane, waves across X, origin at the lower middle."""
-        cols = waves * 4
+        cols = waves * steps
         off = self.rng.random() * 3
         cut = [self.rng.random() * chip for _ in range(cols + 1)]
-        pos = lambda i, y, d: m @ Vector((-w / 2 + w * i / cols, y, math.sin(i / 4 * math.tau) * amp + d))
+        pos = lambda i, y, d: m @ Vector((-w / 2 + w * i / cols, y, math.sin(i / steps * math.tau) * amp + d))
         for i in range(cols):
             u0, u1 = off + w * i / cols / TILE, off + w * (i + 1) / cols / TILE
             uv = [(u0, cut[i] / TILE), (u1, cut[i + 1] / TILE), (u1, l / TILE), (u0, l / TILE)]

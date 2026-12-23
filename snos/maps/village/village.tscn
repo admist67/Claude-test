@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/village/village.gd" id="1"]
+
+[node name="VillageMap" type="Node3D"]
+script = ExtResource("1")
+start = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0, 25)
+borders = Rect2(-36, -98, 72, 130)

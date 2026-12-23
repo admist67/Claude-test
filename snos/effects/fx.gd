@@ -143,6 +143,14 @@ func muzzle(at: Vector3, way: Vector3, sound: String, power: float) -> void:
 		_chips[&"spark"].throw_along(at, fly, Color.WHITE, randf_range(0.12, 0.35), 0.06)
 
 
+## A live wire tears.
+func spark(at: Vector3) -> void:
+	sounds.play("metal_hit", at, 0.7, 1.7)
+	for i in 14:
+		var fly := (_around() + Vector3.DOWN * 0.3) * randf_range(1.5, 5.0)
+		_chips[&"spark"].throw_along(at, fly, Color.WHITE, randf_range(0.3, 0.8), 0.05)
+
+
 func give_way(material: DestructMaterial, at: Vector3, area: float) -> void:
 	var size := clampf(sqrt(area), 0.05, 0.6)
 	sounds.play(material.break_sound, at, 0.35 + size, 1.2 - size * 0.5)

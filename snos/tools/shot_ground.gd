@@ -6,6 +6,98 @@ extends SceneTree
 ## Frames drawn before a shot, so that dust has time to grow.
 const LEAD := 5
 const SCENARIOS := {
+	"tower":
+	[
+		["go", Vector3(16.2, 0, -23.8), Vector3(17.4, 0.9, -23.8)],
+		["put"],
+		["go", Vector3(17.0, 0, -21.8), Vector3(17.7, 0.9, -23.1)],
+		["put"],
+		["go", Vector3(17.0, 0, -25.8), Vector3(17.7, 0.9, -24.5)],
+		["put"],
+		["go", Vector3(-3.0, 0, -20), Vector3(16, 5.4, -25)],
+		["bang"],
+		["wait", 1.5],
+		["shot", "1"],
+		["wait", 1.0],
+		["shot", "2"],
+		["wait", 0.7],
+		["shot", "3"],
+		["wait", 3.5],
+		["shot", "4"],
+	],
+	"izba":
+	[
+		["go", Vector3(-8.0, 0, -4.7), Vector3(-9.5, 0.9, -4.7)],
+		["put"],
+		["go", Vector3(-13.0, 0, -9.3), Vector3(-13.0, 0.9, -7.7)],
+		["put"],
+		["go", Vector3(-8.0, 0, -7.2), Vector3(-9.5, 0.9, -7.2)],
+		["put"],
+		["go", Vector3(-0.6, 0, -9.5), Vector3(-12, 2.0, -5.5)],
+		["bang"],
+		["wait", 0.5],
+		["shot", "1"],
+		["wait", 1.5],
+		["shot", "2"],
+		["wait", 5.0],
+		["shot", "3"],
+		["go", Vector3(-5.0, 0, -9.5), Vector3(-13, 1.0, -5.5)],
+		["shot", "4"],
+	],
+	"close":
+	[
+		["go", Vector3(-1.5, 0, 24.5), Vector3(-10, 4.0, 11)],
+		["shot", "0roof"],
+		["go", Vector3(-9.8, 0, -69.5), Vector3(-13.8, 1.0, -64.6)],
+		["shot", "1tractor"],
+		["go", Vector3(-18.6, 0, -62.0), Vector3(-13.8, 1.0, -64.6)],
+		["shot", "2tractor"],
+		["go", Vector3(0.6, 0, -8), Vector3(3.6, 6.0, -18)],
+		["shot", "3wires"],
+	],
+	"yards1":
+	[
+		["go", Vector3(-7.4, 0, 13), Vector3(-18, 2.0, 12)],
+		["shot", "0izba"],
+		["go", Vector3(-13.6, 0, -1.6), Vector3(-24, 0.6, 6)],
+		["shot", "1garden"],
+		["go", Vector3(-9.0, 0, -14.2), Vector3(-24, 1.5, -10)],
+		["shot", "2yard"],
+		["go", Vector3(-7.4, 0, -26), Vector3(-16, 1.8, -24)],
+		["shot", "3cottage"],
+	],
+	"yards2":
+	[
+		["go", Vector3(6.6, 0, 9.4), Vector3(12, 1.8, 4)],
+		["shot", "0veranda"],
+		["go", Vector3(4.6, 0, -30), Vector3(18, 3.4, -36)],
+		["shot", "1office"],
+		["go", Vector3(-10.0, 0, -62), Vector3(-20, 2.0, -74)],
+		["shot", "2farm"],
+		["go", Vector3(13.5, 0, -48.5), Vector3(20, 1.2, -56)],
+		["shot", "3glass"],
+	],
+	"rooms":
+	[
+		["go", Vector3(-15.4, 0.6, 5.8), Vector3(-10, 1.5, 11.6)],
+		["shot", "0izba"],
+		["go", Vector3(-13.6, 0.4, -24.6), Vector3(-10.5, 1.2, -20)],
+		["shot", "1cottage"],
+		["go", Vector3(18.6, 0.6, -34.0), Vector3(23, 1.6, -30)],
+		["shot", "2office"],
+		["go", Vector3(-15.5, 0.1, -72.5), Vector3(-22, 1.5, -70)],
+		["shot", "3barn"],
+	],
+	"street":
+	[
+		["shot", "0start"],
+		["go", Vector3(-0.6, 0, 8), Vector3(-4, 1.8, -20)],
+		["shot", "1street"],
+		["go", Vector3(-1.0, 0, -22), Vector3(12, 3.0, -36)],
+		["shot", "2square"],
+		["go", Vector3(0.5, 0, -44), Vector3(-10, 2.0, -64)],
+		["shot", "3farm"],
+	],
 	"views":
 	[
 		["shot", "start"],
@@ -156,7 +248,8 @@ func _run() -> void:
 	var args := OS.get_cmdline_user_args()
 	_prefix = args[0]
 	seed(5)
-	_scene = load("res://scenes/gyms/test_ground.tscn").instantiate()
+	var place := "gyms/test_ground" if args.size() < 3 else args[2]
+	_scene = load("res://scenes/%s.tscn" % place).instantiate()
 	root.add_child(_scene)
 	root.msaa_3d = Viewport.MSAA_DISABLED  # software rendering is slow enough
 	RenderingServer.directional_shadow_atlas_set_size(2048, true)
@@ -164,6 +257,9 @@ func _run() -> void:
 	(_scene.get_node("Demolition") as Demolition).patient = true
 	_scene.get_node("FrameKeeper").process_mode = Node.PROCESS_MODE_DISABLED
 	RenderingServer.render_loop_enabled = false
+	while not _scene.get("ready_to_play"):
+		await process_frame
+	print("built in %d ms" % Time.get_ticks_msec())
 	await _wait(0.3)
 	for step: Array in SCENARIOS[args[1]]:
 		await call("_do_" + step[0], step)
