@@ -9,7 +9,7 @@ const VISIBLE := 0.12
 
 
 ## Weakens and breaks joints near the point, starting from one shard. Returns joint -> how far it
-## is gone; 1 is broken.
+## is gone; 1 is broken. The hold that shard n has in the ground is joint -1 - n.
 static func spread(
 	structure: Structure, start: int, point: Vector3, energy: float, radius: float, strength: float
 ) -> Dictionary[int, float]:
@@ -25,16 +25,23 @@ static func spread(
 		var rest := 0.0
 		for bond: int in weights.keys():
 			var share := energy * weights[bond] / total
-			var need := structure.bond_toughness(bond) * strength * graph.bond_health[bond]
+			var health := graph.root_health if bond < 0 else graph.bond_health
+			var at := -1 - bond if bond < 0 else bond
+			var sound := structure.root_toughness(at) if bond < 0 else structure.bond_toughness(at)
+			var need := sound * strength * health[at]
+			var left := 0.0
 			if share >= need:
 				rest += share - need
-				graph.bond_health[bond] = 0.0
 				weights.erase(bond)
 				harm[bond] = 1.0
 			else:
-				graph.bond_health[bond] *= 1.0 - share / need
+				left = health[at] * (1.0 - share / need)
 				if share > need * VISIBLE:
-					harm[bond] = 1.0 - graph.bond_health[bond]
+					harm[bond] = 1.0 - left
+			if bond < 0:
+				graph.root_health[at] = left
+			else:
+				graph.bond_health[at] = left
 		energy = rest
 	return harm
 
@@ -54,6 +61,15 @@ static func _weigh(
 	while at < queue.size():
 		var shard := queue[at]
 		at += 1
+		if graph.root_health[shard] > 0.0 and owner == 0:
+			var foot := structure.center[shard]
+			foot.y = 0.0
+			var close := maxf(1.0 - foot.distance_to(point) / radius, 0.0)
+			var grip := structure.root_area(shard)
+			if shard == start:
+				weights[-1 - shard] = STRUCK_SHARE * maxf(close, 0.5) * grip
+			elif close > 0.0:
+				weights[-1 - shard] = close * close * grip
 		for link in range(graph.first[shard], graph.first[shard + 1]):
 			var bond := graph.link_bonds[link]
 			if graph.bond_health[bond] <= 0.0 or weights.has(bond):

@@ -27,12 +27,12 @@ func clear() -> void:
 	_squares.clear()
 
 
-## Everything that rests on something inside the box.
-func resting_in(box: AABB) -> Array[Debris]:
+## Everything that leans on a building inside the box.
+func leaning_in(box: AABB) -> Array[Debris]:
 	var found: Array[Debris] = []
 	for square in _each(_squares_of(box)):
 		for debris: Debris in _squares.get(square, {}):
-			if box.intersects(debris.footprint.grow(0.06)):
+			if debris.on_building and box.intersects(debris.footprint.grow(0.06)):
 				found.append(debris)
 	return found
 

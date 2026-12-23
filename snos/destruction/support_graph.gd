@@ -24,6 +24,8 @@ var bond_a := PackedInt32Array()
 var bond_b := PackedInt32Array()
 ## 1 is sound, 0 is broken.
 var bond_health := PackedFloat32Array()
+## The same for the hold a shard has in the ground; 0 for those that never stood on it.
+var root_health := PackedFloat32Array()
 ## Groups that lost the ground, filled by solve().
 var islands: Array[PackedInt32Array] = []
 ## Bonds that carry more than they can, bond -> load / capacity, filled by solve().
@@ -87,6 +89,7 @@ func restore() -> void:
 	standing.fill(1)
 	bond_health.fill(1.0)
 	burden.fill(0.0)
+	root_health = PackedFloat32Array(Array(anchored))
 	islands.clear()
 	overloaded.clear()
 
@@ -123,13 +126,14 @@ func snapshot() -> SupportGraph:
 	copy.standing = standing.duplicate()
 	copy.bond_health = bond_health.duplicate()
 	copy.burden = burden.duplicate()
+	copy.root_health = root_health.duplicate()
 	return copy
 
 
 ## Finds what lost the ground and which bonds are overloaded. load_factor scales all weights.
 func solve(load_factor := 1.0) -> void:
 	var began := Time.get_ticks_usec()
-	_solve(load_factor, standing, anchored, true)
+	_solve(load_factor, standing, root_health, true)
 	spent_ms = (Time.get_ticks_usec() - began) / 1000.0
 
 
@@ -140,15 +144,15 @@ func solve_chunk(shards: PackedInt32Array, feet: PackedInt32Array, load_factor: 
 	members.resize(mass.size())
 	for shard in shards:
 		members[shard] = 1
-	var ground := PackedInt32Array()
+	var ground := PackedFloat32Array()
 	ground.resize(mass.size())
 	for shard in feet:
-		ground[shard] = 1
+		ground[shard] = 1.0
 	_solve(load_factor, members, ground, false)
 
 
 func _solve(
-	load_factor: float, members: PackedByteArray, ground: PackedInt32Array, burdened: bool
+	load_factor: float, members: PackedByteArray, ground: PackedFloat32Array, burdened: bool
 ) -> void:
 	var way := _find_ways_down(members, ground)
 	var order: PackedInt32Array = way[0]
@@ -174,7 +178,7 @@ func reinforce(ease: float) -> void:
 
 
 ## Shards in order of how easy their way to the ground is, and that ease (buckets instead of a heap).
-func _find_ways_down(members: PackedByteArray, ground: PackedInt32Array) -> Array:
+func _find_ways_down(members: PackedByteArray, ground: PackedFloat32Array) -> Array:
 	var count := mass.size()
 	var distance := PackedInt32Array()
 	distance.resize(count)
@@ -187,7 +191,7 @@ func _find_ways_down(members: PackedByteArray, ground: PackedInt32Array) -> Arra
 		buckets.append(PackedInt32Array())
 	var waiting := 0
 	for i in count:
-		if ground[i] and members[i]:
+		if ground[i] > 0.0 and members[i]:
 			distance[i] = 0
 			buckets[0].append(i)
 			waiting += 1

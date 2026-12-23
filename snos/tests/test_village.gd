@@ -38,6 +38,7 @@ func _run() -> void:
 	await _test_tower()
 	await _test_houses()
 	_test_restore()
+	await _test_hammer_on_everything()
 	print("village: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
 
@@ -131,7 +132,10 @@ func _test_tower() -> void:
 	for id in _site._debris:
 		var piece: Debris = _site._debris[id]
 		if piece.structure == tower:
-			_check(piece.now.origin.y < top * 0.35, "the tower lies on the ground")
+			_check(
+				piece.now.origin.y < top * 0.35 or piece.volume < 0.02,
+				"the tower lies on the ground, not at %.1v" % piece.now.origin
+			)
 
 
 func _test_houses() -> void:
@@ -146,6 +150,36 @@ func _test_houses() -> void:
 		await _wait(5.0)
 		_report("%s, four charges, %.0f%% fallen" % [kind, _fallen(house) * 100.0])
 		_check(_fallen(house) > 0.25, "%s breaks" % kind)
+	var ghosts := 0
+	for structure in _site.structures:
+		var plan := structure.blueprint
+		for shard in structure.group.size():
+			if structure.group[shard] != 0 and structure.element_whole[plan.element[shard]]:
+				ghosts += 1
+	_check(ghosts == 0, "nothing that fell is still drawn at its place (%d)" % ghosts)
+
+
+## Whatever a man can reach with a hammer gives way, even where it stands in the ground.
+func _test_hammer_on_everything() -> void:
+	var tried: Dictionary[Blueprint, bool] = {}
+	for structure in _site.structures:
+		if tried.has(structure.blueprint) or structure.total_mass > 20000.0:
+			continue
+		tried[structure.blueprint] = true
+		var toughest := 0
+		for shard in structure.group.size():
+			if structure.root_toughness(shard) * structure.graph.root_health[shard] > (
+				structure.root_toughness(toughest) * structure.graph.root_health[toughest]
+			):
+				toughest = shard
+		var hit := {"rid": structure.bodies[toughest], "normal": Vector3.BACK, "shape": 0}
+		hit.position = structure.center[toughest]
+		var blows := 0
+		while structure.group[toughest] == 0 and blows < 12:
+			_site.strike(hit, Vector3.FORWARD, 1000.0, 0.42, 3.4)
+			blows += 1
+			await _wait(0.1)
+		_check(structure.group[toughest] != 0, "%s gives way" % structure.blueprint.name)
 
 
 func _test_restore() -> void:

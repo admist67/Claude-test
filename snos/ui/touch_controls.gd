@@ -64,6 +64,8 @@ func let_go() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	# The controls are moved away from the camera cutout, the finger must be too.
+	event = make_input_local(event)
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_begin(event.index, event.position)
@@ -84,7 +86,7 @@ func _input(event: InputEvent) -> void:
 
 func _begin(finger: int, at: Vector2) -> void:
 	for control in covered:
-		if control.is_visible_in_tree() and control.get_global_rect().has_point(at):
+		if control.is_visible_in_tree() and control.get_global_rect().has_point(global_position + at):
 			return
 	for action in _buttons:
 		var button := _buttons[action]

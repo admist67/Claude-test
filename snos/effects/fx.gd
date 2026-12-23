@@ -9,6 +9,8 @@ const SCORCHES := 12
 const PUFFS_PER_TICK := 14
 const SMOKE := Color(0.42, 0.40, 0.38, 0.55)
 
+## Pieces that still draw a streak.
+var smoking: Array[Debris] = []
 var _puffs: ParticlePool
 var _chips: Dictionary[StringName, ParticlePool] = {}
 var _scorches: Array[MeshInstance3D] = []
@@ -116,6 +118,18 @@ func strain(material: DestructMaterial, at: Vector3, loud: bool) -> void:
 		sounds.play(material.strain_sound, at, 0.9, 0.9)
 	dust(material, at, Vector3.DOWN * 0.7, 0.35, 1)
 	chips(material, at, Vector3.DOWN * 0.5, 3, 0.6)
+
+
+## Pieces thrown by a blast draw streaks of dust behind them.
+func trail_all(delta: float) -> void:
+	for n in range(smoking.size() - 1, -1, -1):
+		var debris := smoking[n]
+		debris.smoking -= delta
+		if debris.smoking <= 0.0 or debris.frozen:
+			smoking.remove_at(n)
+		elif Engine.get_physics_frames() % 3 == n % 3:
+			var material := debris.structure.material_of(debris.shards[0])
+			trail(debris.now.origin, material.dust, 0.25 + debris.reach * 0.6, debris.smoking)
 
 
 ## A streak of dust or smoke behind something that flies.

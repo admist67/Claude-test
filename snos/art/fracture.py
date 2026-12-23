@@ -12,6 +12,7 @@ from kit import Kit, TILE
 MATERIALS = ["brick", "wood", "concrete", "glass", "metal", "slate"]
 CORE = {"brick": "brick_core", "wood": "wood_raw", "concrete": "concrete_core", "glass": "glass", "metal": "rebar", "slate": "slate_core"}
 COURSE, HALF = 0.075, 0.13
+REACH = 2.4  # metres above the ground that a hammer gets to
 
 
 class Part:
@@ -136,6 +137,7 @@ class Structure:
         self.name, self.rng, self.elements, self.cluster = name, random.Random(seed), [], 0
         self.seed = seed
         self.inside = False
+        self.fine = True  # whatever a hammer reaches is cut finer
 
     def _kit(self):
         self.seed += 1
@@ -158,7 +160,14 @@ class Structure:
     def _grain(self, k, m, c, h, long, n):
         axis = (m.to_3x3() @ Vector([1 if i == long else 0 for i in range(3)])).normalized()
         squash = Matrix.Identity(3) - Matrix([[axis[i] * axis[j] * 0.80 for j in range(3)] for i in range(3)])
-        seeds = scatter(self.rng, c - h * 0.95, c + h * 0.95, n, m)
+        length = 2 * h[long]
+        if (m @ c).z > REACH: n = min(n, max(1, round(length / 1.35)))
+        elif self.fine: n = max(n, math.ceil(length / 0.9 - 0.2))
+        seeds = []
+        for i in range(n):  # one after another along the grain, so that no piece comes out much longer
+            p = Vector([self.rng.uniform(-0.8, 0.8) * h[a] for a in range(3)])
+            p[long] = ((i + 0.5 + (self.rng.uniform(-0.2, 0.2) if n > 1 else 0)) / n * 2 - 1) * h[long]
+            seeds.append(m @ (c + p))
         return voronoi(k, "wood", seeds, squash)
 
     def log(self, a, b, r, pieces=None, joint=1.0):
@@ -210,6 +219,7 @@ class Structure:
     def masonry(self, m, x0, z0, cols, rows, thick, density=9.0, joint=1.0, inside="plaster", outside="brick"):
         """Brick panel: local X along, Y through (outside is -Y), Z up. Cut along the joints only."""
         w, h = cols * HALF, rows * COURSE
+        if (m @ Vector((x0, 0, z0 + h / 2))).z < REACH: density *= 1.35
         n = max(3, round(w * h * density))
         seeds = [(p.x, p.y) for p in scatter(self.rng, (x0, z0, 0), (x0 + w, z0 + h, 0), n)]
         grid = np.zeros((rows, cols), int)

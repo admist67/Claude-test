@@ -6,6 +6,11 @@ const GRAVITY := 9.8
 const LAYER := 2
 ## Share of its strength a joint may use in the untouched building.
 const BUILT_WITH := 0.33
+## What stands in the ground holds this many times better than its own broken section.
+const DUG_IN := 4.0
+## Share of its toughness that a hollow thing keeps at least.
+const HOLLOW := 0.3
+const LEFT_STANDING := 0.1
 
 var index := 0
 var blueprint: Blueprint
@@ -86,7 +91,27 @@ func bond_toughness(bond: int) -> float:
 	var weaker := minf(
 		material_of(blueprint.bond_a[bond]).toughness, material_of(blueprint.bond_b[bond]).toughness
 	)
-	return weaker * blueprint.bond_area[bond] * blueprint.bond_joint[bond]
+	# A cut through a barrel or a bonnet goes mostly through air.
+	var solid := minf(
+		blueprint.fill[blueprint.bond_a[bond]], blueprint.fill[blueprint.bond_b[bond]]
+	)
+	return (
+		weaker
+		* blueprint.bond_area[bond]
+		* blueprint.bond_joint[bond]
+		* clampf(solid, HOLLOW, 1.0)
+	)
+
+
+## The section of a shard where it stands in the ground, about.
+func root_area(shard: int) -> float:
+	return blueprint.volume[shard] / (2.0 * blueprint.radius[shard])
+
+
+## Joules needed to knock a sound shard out of the ground.
+func root_toughness(shard: int) -> float:
+	var hold := LEFT_STANDING if blueprint.loose else DUG_IN
+	return material_of(shard).toughness * root_area(shard) * hold
 
 
 func _make_graph() -> void:

@@ -1,50 +1,106 @@
 class_name FrameKeeper
 extends Node
-## Keeps the picture smooth: when frames get late it draws the 3D view coarser and lets fewer
-## pieces move at once, and takes that back when the phone has caught up.
+## Keeps the picture smooth. While a lot is falling the physics ticks half as often, in between
+## everything is drawn on its way. When frames still get late fewer pieces may move at once, and
+## only if it is the graphics chip that lags the 3D view is drawn coarser. All of it is taken
+## back when the phone has caught up.
 
-signal changed(scale: float)
-
-const SCALES: Array[float] = [0.9, 0.75, 0.6]
+const SCALES: Array[float] = [1.0, 0.9, 0.8, 0.7]
 ## Milliseconds per frame that are too slow, and that leave room for a better picture.
 const LATE := 20.5
-const EASY := 17.4
+const EASY := 17.6
 const JUDGE := 0.25
-const CALM := 3.0
+const CALM := 1.0
+## Milliseconds of the graphics chip per frame from which it is the one to blame.
+const HEAVY_PICTURE := 12.5
+const LIGHT_PICTURE := 10.0
+## A finer picture that had to be taken back this soon is not tried again for a while.
+const HASTY := 5.0
+const PATIENCE := 40.0
+const TICKS := 60
+const FEW_TICKS := 30
+## So many moving pieces make the ticks rare, and so few make them frequent again.
+const CROWD := 60
+const HANDFUL := 30
 
 var demolition: Demolition
 var level := 0
+## Averages of the last quarter of a second, milliseconds. The chip's is 0 if the phone hides it.
+var frame_ms := 0.0
+var picture_ms := 0.0
 
 var _time := 0.0
 var _frames := 0
+var _picture := 0.0
 var _calm := 0.0
+var _clock := 0.0
+var _refined_at := -HASTY
+var _finest := 0
+var _finest_until := 0.0
+var _view: RID
 
 
 func _ready() -> void:
+	_view = get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(_view, true)
 	_use(0)
 
 
+func _exit_tree() -> void:
+	Engine.physics_ticks_per_second = TICKS
+
+
 func _process(delta: float) -> void:
+	_mind_the_ticks()
 	_time += delta / Engine.time_scale
 	_frames += 1
+	_picture += RenderingServer.viewport_get_measured_render_time_gpu(_view)
 	if _time < JUDGE:
 		return
-	var spent := _time * 1000.0 / _frames
+	frame_ms = _time * 1000.0 / _frames
+	picture_ms = _picture / _frames
+	_clock += _time
 	_time = 0.0
 	_frames = 0
-	demolition.ease = clampf(demolition.ease + (0.1 if spent < LATE else -0.25), 0.0, 1.0)
-	if spent > LATE:
+	_picture = 0.0
+	demolition.ease = clampf(demolition.ease + (0.1 if frame_ms < LATE else -0.25), 0.0, 1.0)
+	if _clock > _finest_until:
+		_finest = 0
+	if frame_ms > LATE:
 		_calm = 0.0
-		if level < SCALES.size() - 1:
-			_use(level + 1)
-	elif spent < EASY and demolition.moving_count() < 20:
+		if picture_ms == 0.0 or picture_ms > HEAVY_PICTURE:
+			_coarser()
+	elif frame_ms < EASY and _has_room():
 		_calm += JUDGE
-		if _calm > CALM and level > 0:
+		if _calm > CALM and level > _finest:
 			_calm = 0.0
+			_refined_at = _clock
 			_use(level - 1)
+	else:
+		_calm = 0.0
+
+
+func _has_room() -> bool:
+	return picture_ms < LIGHT_PICTURE if picture_ms > 0.0 else demolition.moving_count() < CROWD
+
+
+func _coarser() -> void:
+	if level >= SCALES.size() - 1:
+		return
+	if _clock - _refined_at < HASTY:
+		_finest = level + 1
+		_finest_until = _clock + PATIENCE
+	_use(level + 1)
+
+
+func _mind_the_ticks() -> void:
+	var moving := demolition.moving_count()
+	if moving > CROWD:
+		Engine.physics_ticks_per_second = FEW_TICKS
+	elif moving < HANDFUL:
+		Engine.physics_ticks_per_second = TICKS
 
 
 func _use(new_level: int) -> void:
 	level = new_level
 	get_viewport().scaling_3d_scale = SCALES[level]
-	changed.emit(SCALES[level])

@@ -179,6 +179,7 @@ def boards(s, m, length, h, thick=0.026, step=0.17, surface="wood_old", z=0.0, h
 def planks(s, x0, x1, y0, y1, z, step=0.2, thick=0.03, along="x", length=1.3, surface="wood_old", holes=(), m=None):
     """Floor or ceiling. holes: (x0, x1, y0, y1)."""
     a0, a1, b0, b1 = (x0, x1, y0, y1) if along == "x" else (y0, y1, x0, x1)
+    s.fine = False  # nobody hammers at the floor
     n = max(1, round((b1 - b0) / step)); w = (b1 - b0) / n
     for i in range(n):
         c = b0 + (i + 0.5) * w
@@ -189,6 +190,7 @@ def planks(s, x0, x1, y0, y1, z, step=0.2, thick=0.03, along="x", length=1.3, su
         for a, b in spans:
             mid = (a + b) / 2
             s.timber(surface, (mid, c, z) if along == "x" else (c, mid, z), (b - a, w - 0.005, thick) if along == "x" else (w - 0.005, b - a, thick), m, pieces=max(1, round((b - a) / length)), joint=0.8)
+    s.fine = True
 
 
 def steps(s, m, count, rise=0.16, run=0.27, w=1.1, surface="wood_old"):

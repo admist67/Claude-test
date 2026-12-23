@@ -1,6 +1,8 @@
 extends SceneTree
 ## Fingers on the glass drive the whole scene: godot --headless --fixed-fps 60 --path . -s res://tests/test_controls.gd
 
+const CUTOUT := 100.0
+
 var _failed := 0
 var _scene: Node3D
 var _player: Player
@@ -18,6 +20,9 @@ func _run() -> void:
 	_player = _scene.get_node("Player")
 	_demolition = _scene.get_node("Demolition")
 	_demolition.patient = true
+	var glass: Control = _scene.get_node("Hud/Touch")  # as on a phone with a camera cutout
+	glass.offset_left = CUTOUT
+	glass.offset_right = -CUTOUT
 	await _wait(0.5)
 	_screen = root.get_visible_rect().size
 	await _test_walk_and_look()
@@ -58,7 +63,7 @@ func _drag(finger: int, at: Vector2, moved: Vector2) -> void:
 
 ## Offsets as in the scene: from the right bottom corner, or from the right top one.
 func _tap(offset: Vector2, low := true, hold := 0.1) -> void:
-	var at := Vector2(_screen.x - offset.x, _screen.y - offset.y if low else offset.y)
+	var at := Vector2(_screen.x - CUTOUT - offset.x, _screen.y - offset.y if low else offset.y)
 	_touch(5, at, true)
 	await _wait(hold)
 	_touch(5, at, false)
@@ -67,7 +72,8 @@ func _tap(offset: Vector2, low := true, hold := 0.1) -> void:
 
 ## The strip of tools stands at the bottom middle.
 func _take(tool: int) -> void:
-	await _tap(Vector2(_screen.x * 0.5 - (tool - 1.5) * TouchControls.STRIP_STEP, 62))
+	var middle := _screen.x * 0.5 - CUTOUT
+	await _tap(Vector2(middle - (tool - 1.5) * TouchControls.STRIP_STEP, 62))
 	_check(_player.tool_index == tool, "the strip gives tool %d" % tool)
 
 

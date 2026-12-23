@@ -2,12 +2,18 @@ class_name ShardCanvas
 extends Node3D
 ## Draws every building and all its debris with a handful of merged meshes. Each vertex knows the
 ## number of its shard; a state texture says which body the shard flies with (or that it is hidden),
-## a slot texture holds where that body is. Nothing is cut or rebuilt while playing.
+## a slot texture holds where that body was a tick ago and is now, the shader draws it in between.
+## Nothing is cut or rebuilt while playing.
 
 const STATE_SIDE := 128
 const SLOTS := 2048
 const SLOTS_PER_ROW := 32
-const HIDDEN := -1.0
+const HIDDEN := 65535
+## Numbers per body in the slot texture: three rows of its transform.
+const POSE := 12
+## The widest a shard bends, metres; stored as a root so that hair cracks do not vanish.
+const MOST_BENT := 0.15
+const PART := &"slot_part"
 ## Slot 0 never moves: everything that still stands uses it.
 const STILL := 0
 ## How far from its place debris may lie and still be drawn whenever that place is in view.
@@ -17,12 +23,15 @@ const FAR_INSIDE := 34.0
 const FAR_SMALL := 85.0
 const SMALL := 3.0
 
-var _state := PackedFloat32Array()
+# Four bytes per shard: number of its slot (two), how far it bends, how sooty it is.
+var _state := PackedByteArray()
 var _slots := PackedFloat32Array()
+var _slots_before := PackedFloat32Array()
 var _state_texture: ImageTexture
 var _slot_texture: ImageTexture
 var _state_dirty := false
-var _slots_dirty := false
+# Ticks for which the slots must still be sent: a body that stopped needs one more.
+var _slots_dirty := 0
 var _used := 0
 var _free_slots: Array[int] = []
 # building number -> cluster -> mesh with that cluster's shards
@@ -32,7 +41,8 @@ var _ranges: Array[Vector3i] = []
 
 func _init() -> void:
 	_state.resize(STATE_SIDE * 4)
-	_slots.resize(SLOTS * 12)
+	_slots.resize(SLOTS * POSE)
+	_slots_before.resize(SLOTS * POSE)
 	_state_texture = ImageTexture.create_from_image(_state_image())
 	_slot_texture = ImageTexture.create_from_image(_slot_image())
 	_clear_slots()
@@ -109,10 +119,10 @@ func _look(surface: String) -> ShaderMaterial:
 
 ## All buildings whole again, all debris gone.
 func restore() -> void:
-	_state.fill(0.0)
+	_state.fill(0)
 	for at in _ranges:
 		for ident in range(at.x, at.x + at.y):
-			_state[ident * 4] = HIDDEN
+			_state.encode_u16(ident * 4, HIDDEN)
 	for meshes in _shard_meshes:
 		for cluster: int in meshes:
 			(meshes[cluster] as MeshInstance3D).visible = false
@@ -123,34 +133,34 @@ func restore() -> void:
 ## Replaces a whole element by its shards, which still sit exactly where they were.
 func crack_open(structure: Structure, element: int) -> void:
 	structure.element_whole[element] = 0
-	_state[(structure.element_ident + element) * 4] = HIDDEN
+	_state.encode_u16((structure.element_ident + element) * 4, HIDDEN)
 	var plan := structure.blueprint
 	for shard in range(plan.element_first[element], plan.element_first[element + 1]):
-		_state[(structure.shard_ident + shard) * 4] = STILL
+		_state.encode_u16((structure.shard_ident + shard) * 4, STILL)
 	(_shard_meshes[structure.index][plan.element_cluster[element]] as MeshInstance3D).visible = true
 	_state_dirty = true
 
 
 func move_shard(structure: Structure, shard: int, slot: int) -> void:
-	_state[(structure.shard_ident + shard) * 4] = slot
+	_state.encode_u16((structure.shard_ident + shard) * 4, slot)
 	_state_dirty = true
 
 
 func hide_shard(structure: Structure, shard: int) -> void:
-	_state[(structure.shard_ident + shard) * 4] = HIDDEN
+	_state.encode_u16((structure.shard_ident + shard) * 4, HIDDEN)
 	_state_dirty = true
 
 
 ## Opens cracks around a shard, or buckles it if it is metal.
 func bend(structure: Structure, shard: int, amount: float) -> void:
-	var at := (structure.shard_ident + shard) * 4 + 1
-	_state[at] = maxf(_state[at], amount)
+	var at := (structure.shard_ident + shard) * 4 + 2
+	_state[at] = maxi(_state[at], ceili(sqrt(minf(amount / MOST_BENT, 1.0)) * 255.0))
 	_state_dirty = true
 
 
 func soot(structure: Structure, shard: int, amount: float) -> void:
-	var at := (structure.shard_ident + shard) * 4 + 2
-	_state[at] = minf(_state[at] + amount, 1.0)
+	var at := (structure.shard_ident + shard) * 4 + 3
+	_state[at] = mini(_state[at] + roundi(amount * 255.0), 255)
 	_state_dirty = true
 
 
@@ -166,8 +176,9 @@ func free_slot_count() -> int:
 	return _free_slots.size()
 
 
+## Where the body is after this tick.
 func place_slot(slot: int, basis: Basis, offset: Vector3) -> void:
-	var at := slot * 12
+	var at := slot * POSE
 	_slots[at] = basis.x.x
 	_slots[at + 1] = basis.y.x
 	_slots[at + 2] = basis.z.x
@@ -180,16 +191,30 @@ func place_slot(slot: int, basis: Basis, offset: Vector3) -> void:
 	_slots[at + 9] = basis.y.z
 	_slots[at + 10] = basis.z.z
 	_slots[at + 11] = offset.z
-	_slots_dirty = true
+	_slots_dirty = 2
 
 
+## A body that has just appeared: a tick ago it was where it stood, or a part of the body in `from`.
+func put_slot(slot: int, basis: Basis, offset: Vector3, from := STILL) -> void:
+	place_slot(slot, basis, offset)
+	for i in POSE:
+		_slots_before[slot * POSE + i] = _slots_before[from * POSE + i]
+
+
+## Call once per tick, after the bodies have been placed.
 func flush() -> void:
 	if _state_dirty:
 		_state_texture.update(_state_image())
 		_state_dirty = false
-	if _slots_dirty:
+	if _slots_dirty > 0:
 		_slot_texture.update(_slot_image())
-		_slots_dirty = false
+		_slots_before = _slots.duplicate()
+		_slots_dirty -= 1
+
+
+## Call every frame: how far the time is between the last two ticks.
+func show_part(part: float) -> void:
+	RenderingServer.global_shader_parameter_set(PART, part)
 
 
 func _clear_slots() -> void:
@@ -197,19 +222,18 @@ func _clear_slots() -> void:
 	for slot in range(SLOTS - 1, 0, -1):
 		_free_slots.append(slot)
 	place_slot(STILL, Basis.IDENTITY, Vector3.ZERO)
+	_slots_before = _slots.duplicate()
 
 
 func _state_image() -> Image:
 	return Image.create_from_data(
-		STATE_SIDE,
-		_state.size() / STATE_SIDE / 4,
-		false,
-		Image.FORMAT_RGBAF,
-		_state.to_byte_array()
+		STATE_SIDE, _state.size() / STATE_SIDE / 4, false, Image.FORMAT_RGBA8, _state
 	)
 
 
 func _slot_image() -> Image:
+	var both := _slots_before.to_byte_array()
+	both.append_array(_slots.to_byte_array())
 	return Image.create_from_data(
-		SLOTS_PER_ROW * 3, SLOTS / SLOTS_PER_ROW, false, Image.FORMAT_RGBAF, _slots.to_byte_array()
+		SLOTS_PER_ROW * 3, SLOTS / SLOTS_PER_ROW * 2, false, Image.FORMAT_RGBAF, both
 	)

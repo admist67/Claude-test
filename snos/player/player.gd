@@ -21,6 +21,8 @@ var tool_index := 0
 var _yaw := 0.0
 var _pitch := 0.0
 var _walked := 0.0
+## Part of the step, 0 … 1; moves every frame.
+var _stride := 0.0
 var _shake := 0.0
 var _shake_time := 0.0
 var _dip := 0.0
@@ -188,7 +190,9 @@ func _process(delta: float) -> void:
 	_shake_time += delta * 34.0
 	var power := _shake * _shake * Tuning.value("shake")
 	var at := get_global_transform_interpolated().origin + Vector3.UP * (EYES - _dip)
-	at.y += sin(_walked / STEP_LENGTH * PI) * 0.028 * minf(velocity.length() / WALK, 1.4)
+	var pace := Vector2(velocity.x, velocity.z).length()
+	_stride = fposmod(_stride + pace / STEP_LENGTH * delta, 1.0)
+	at.y += sin(_stride * PI) * 0.028 * minf(pace / WALK, 1.4)
 	var wobble := Vector3(
 		sin(_shake_time), sin(_shake_time * 1.31 + 1.0), sin(_shake_time * 0.77 + 2.0)
 	)

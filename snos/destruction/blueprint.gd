@@ -30,6 +30,7 @@ var bond_area: PackedFloat32Array
 var bond_joint: PackedFloat32Array
 var bond_middle: PackedVector3Array
 var surfaces: Array = []
+var name := ""
 ## Only stands there by its own weight: a good knock takes the whole thing off its place.
 var loose := false
 ## One convex shape per shard, points relative to the shard's centre.
@@ -48,6 +49,7 @@ var _layout: Dictionary
 static func read(building: String) -> Blueprint:
 	if not _cache.has(building):
 		var blueprint := Blueprint.new()
+		blueprint.name = building
 		blueprint._load("res://buildings/%s/%s" % [building, building])
 		_cache[building] = blueprint
 	return _cache[building]
