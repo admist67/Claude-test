@@ -2,9 +2,11 @@
 
 [ext_resource type="Script" path="res://core/daylight.gd" id="1"]
 [ext_resource type="Shader" path="res://materials/sky.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://materials/textures/clouds.webp" id="3"]
 
 [sub_resource type="ShaderMaterial" id="sky_mat"]
 shader = ExtResource("2")
+shader_parameter/clouds = ExtResource("3")
 
 [sub_resource type="Sky" id="sky"]
 sky_material = SubResource("sky_mat")
@@ -39,5 +41,5 @@ shadow_bias = 0.04
 shadow_normal_bias = 1.0
 directional_shadow_mode = 1
 directional_shadow_split_1 = 0.3
-directional_shadow_max_distance = 48.0
+directional_shadow_max_distance = 42.0
 directional_shadow_blend_splits = true

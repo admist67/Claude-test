@@ -138,6 +138,7 @@ static func _special(surface: String) -> Material:
 			ground.shader = load("res://materials/ground.gdshader")
 			set_maps(ground, "turf", "turf_map", "turf_normal", "")
 			set_maps(ground, "dirt", "dirt_map", "dirt_normal", "dirt_orm")
+			ground.set_shader_parameter("dirt_soft", load(TEXTURES + "dirt_a.webp"))
 			return ground
 		"leaves":
 			var leaves := ShaderMaterial.new()

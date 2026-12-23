@@ -11,9 +11,7 @@ func apply(look: Dictionary, ground: ShaderMaterial) -> void:
 	_sun.light_color = look.sun
 	_sun.light_energy = look.energy
 	var sky: ShaderMaterial = _environment.sky.sky_material
-	for key: String in [
-		"zenith", "middle", "horizon", "glow", "cloud_light", "cloud_dark", "cover"
-	]:
+	for key: String in ["zenith", "middle", "horizon", "glow", "cloud_light", "cloud_dark"]:
 		sky.set_shader_parameter(key, look[key])
 	sky.set_shader_parameter("forest_color", look.forest)
 	_environment.ambient_light_energy = look.ambient

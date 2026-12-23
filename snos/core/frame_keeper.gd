@@ -4,10 +4,14 @@ extends Node
 ## everything is drawn on its way. When frames still get late fewer pieces may move at once, and
 ## only if it is the graphics chip that lags the 3D view is drawn coarser, with shadows and small
 ## detail near the eye only. All of it is taken back when the phone has caught up.
+## A phone slows its chip down while the view is light, and after a sharp turn to a heavy one it
+## needs a second or two to speed up: then the view gets coarser at once, for that long only.
 
 const SCALES: Array[float] = [1.0, 0.9, 0.8, 0.7]
 ## Metres up to which things throw shadows.
-const SHADOWS: Array[float] = [48.0, 42.0, 36.0, 30.0]
+const SHADOWS: Array[float] = [42.0, 38.0, 34.0, 30.0]
+## Small detail near the eye is left out from the level after this one.
+const DETAILED := 1
 ## Milliseconds per frame that are too slow, and that leave room for a better picture.
 const LATE := 20.5
 const EASY := 17.6
@@ -18,6 +22,11 @@ const FITS := 13.0
 const HEAVY_PICTURE := 16.0
 ## It is to blame only if it lags this long: a phone needs a moment to speed the chip up.
 const LAGS := 0.9
+## So many frames in a row that the chip cannot make in time are a jump of its load.
+const JUMP := 3
+const TOO_LONG := 17.5
+## A finer picture is a small jump of its own; the chip gets this long to follow.
+const GRACE := 0.6
 ## A finer picture that had to be taken back this soon is not tried again for a while.
 const HASTY := 5.0
 const PATIENCE := 40.0
@@ -42,6 +51,11 @@ var _picture := 0.0
 var _busy := 0.0
 var _lagging := 0.0
 var _calm := 0.0
+var _jump := 0
+var _jump_ms := 0.0
+var _jump_picture := 0.0
+var _shade := 0
+var _detail := 1.0
 var _clock := 0.0
 var _refined_at := -HASTY
 var _finest := 0
@@ -61,7 +75,13 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_mind_the_ticks()
 	# The engine never tells more than two ticks, however long the frame was.
-	_time += maxf(delta / Engine.time_scale, parts.whole / 1000.0)
+	var passed := maxf(delta / Engine.time_scale, parts.whole / 1000.0)
+	_clock += passed
+	_show_detail(passed)
+	if _load_jumped():
+		_start_over()
+		return
+	_time += passed
 	_frames += 1
 	_picture += parts.picture
 	_busy += parts.busy()
@@ -70,13 +90,45 @@ func _process(delta: float) -> void:
 	frame_ms = _time * 1000.0 / _frames
 	picture_ms = _picture / _frames
 	busy_ms = _busy / _frames
-	_clock += _time
+	_start_over()
+	demolition.ease = clampf(demolition.ease + (0.1 if frame_ms < LATE else -0.25), 0.0, 1.0)
+	_judge()
+
+
+func _start_over() -> void:
 	_time = 0.0
 	_frames = 0
 	_picture = 0.0
 	_busy = 0.0
-	demolition.ease = clampf(demolition.ease + (0.1 if frame_ms < LATE else -0.25), 0.0, 1.0)
-	_judge()
+
+
+## True if the picture has just been made coarser because of a sudden load.
+func _load_jumped() -> bool:
+	if parts.picture < TOO_LONG or parts.picture < parts.busy():
+		_jump = 0
+		_jump_ms = 0.0
+		_jump_picture = 0.0
+		return false
+	_jump += 1
+	_jump_ms += parts.whole
+	_jump_picture += parts.picture
+	# The chip works on several frames at once, so a long time alone does not make them late.
+	if _jump < JUMP or _jump_ms < EASY * _jump or _clock - _refined_at < GRACE:
+		return false
+	var picture := _jump_picture / _jump
+	_jump = 0
+	_jump_ms = 0.0
+	_jump_picture = 0.0
+	if level == SCALES.size() - 1:
+		return false
+	if _clock - _refined_at < HASTY:
+		# Mostly the view has changed again; only if it goes on and on the chip is too weak for it.
+		_finest = mini(_finest + 1, level + 1)
+		_finest_until = _clock + PATIENCE
+	_lagging = 0.0
+	_calm = 0.0
+	use(_fitting(picture), _shade)
+	return true
 
 
 func _judge() -> void:
@@ -92,7 +144,7 @@ func _judge() -> void:
 		if _calm > CALM and level > _finest:
 			_calm = 0.0
 			_refined_at = _clock
-			use(level - 1)
+			use(level - 1, _shade)
 	else:
 		_calm = 0.0
 
@@ -104,19 +156,30 @@ func _chip_lags() -> bool:
 	return picture_ms > HEAVY_PICTURE and picture_ms > busy_ms
 
 
-## Goes at once to where the picture should fit in: every change costs a hitch of its own.
 func _coarser() -> void:
-	var last := SCALES.size() - 1
-	if level >= last:
+	if level >= SCALES.size() - 1:
 		return
-	var next := level + 1
-	var fits := FITS / maxf(picture_ms, FITS) * SCALES[level] * SCALES[level]
-	while picture_ms > 0.0 and next < last and SCALES[next] * SCALES[next] > fits:
-		next += 1
 	if _clock - _refined_at < HASTY:
 		_finest = level + 1
 		_finest_until = _clock + PATIENCE
-	use(next)
+	use(_fitting(picture_ms))
+
+
+## The level at which the picture should fit in; at once, since every change costs a hitch.
+func _fitting(picture: float) -> int:
+	var next := level + 1
+	var fits := FITS / maxf(picture, FITS) * SCALES[level] * SCALES[level]
+	while picture > 0.0 and next < SCALES.size() - 1 and SCALES[next] * SCALES[next] > fits:
+		next += 1
+	return next
+
+
+## Comes and goes smoothly: it is right before the eyes.
+func _show_detail(passed: float) -> void:
+	var wanted := 1.0 if level <= DETAILED else 0.0
+	if _detail != wanted:
+		_detail = move_toward(_detail, wanted, passed * 2.0)
+		RenderingServer.global_shader_parameter_set(&"fineness", _detail)
 
 
 func _mind_the_ticks() -> void:
@@ -127,9 +190,20 @@ func _mind_the_ticks() -> void:
 		Engine.physics_ticks_per_second = TICKS
 
 
-func use(new_level: int) -> void:
+## The finest picture, and no memory of what was too much.
+func start_afresh() -> void:
+	_finest = 0
+	_finest_until = 0.0
+	_refined_at = _clock - HASTY
+	_calm = 0.0
+	_lagging = 0.0
+	use(0)
+
+
+## `shade` is the level for the shadows: for a moment's help they stay as they are.
+func use(new_level: int, shade := new_level) -> void:
 	level = new_level
+	_shade = mini(shade, level)
 	get_viewport().scaling_3d_scale = SCALES[level]
-	RenderingServer.global_shader_parameter_set(&"fineness", 1.0 if level == 0 else 0.0)
 	if sun:
-		sun.directional_shadow_max_distance = SHADOWS[level]
+		sun.directional_shadow_max_distance = SHADOWS[_shade]

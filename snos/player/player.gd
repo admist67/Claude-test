@@ -71,6 +71,10 @@ func look(moved: Vector2) -> void:
 	_pitch = clampf(_pitch - moved.y * speed, -1.5, 1.5)
 
 
+func turn(angle: float) -> void:
+	_yaw = wrapf(_yaw + angle, -PI, PI)
+
+
 func jump() -> void:
 	if is_on_floor():
 		velocity.y = JUMP

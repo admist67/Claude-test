@@ -22,6 +22,36 @@ var _stick_center := Vector2.ZERO
 var _look_finger := -1
 var _buttons: Dictionary[StringName, Dictionary] = {}
 var _held: Dictionary[int, StringName] = {}
+# Drawn once and then only moved: a thumb on the glass moves them every frame.
+var _ring := _drawing(
+	func(ring: Control) -> void:
+		ring.draw_circle(Vector2.ZERO, REACH, Color(0.10, 0.07, 0.05, 0.28))
+		ring.draw_arc(Vector2.ZERO, REACH, 0, TAU, 64, Color(1, 0.93, 0.82, 0.45), 2.5, true)
+)
+var _knob := _drawing(
+	func(knob: Control) -> void: knob.draw_circle(Vector2.ZERO, 42.0, Color(1, 0.93, 0.82, 0.55))
+)
+
+
+func _ready() -> void:
+	add_child(_ring)
+	_ring.add_child(_knob)
+	resized.connect(_show_stick)
+	_show_stick()
+
+
+func _drawing(paint: Callable) -> Control:
+	var node := Control.new()
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.draw.connect(paint.bind(node))
+	return node
+
+
+func _show_stick() -> void:
+	var at_rest := _stick_finger < 0
+	_ring.position = Vector2(200, size.y - 190) if at_rest else _stick_center
+	_ring.modulate.a = 0.45 if at_rest else 1.0
+	_knob.position = stick * REACH * 0.8
 
 
 ## `corner` 1 counts the offset from the right bottom, 0 from the right top.
@@ -58,6 +88,7 @@ func let_go() -> void:
 	_stick_finger = -1
 	_look_finger = -1
 	stick = Vector2.ZERO
+	_show_stick()
 	queue_redraw()
 
 
@@ -77,7 +108,7 @@ func _input(event: InputEvent) -> void:
 			stick = pull.limit_length(1.0) if pull.length() > DEAD else Vector2.ZERO
 			if pull.length() > 1.4:  # the base follows a thumb that slid away
 				_stick_center = event.position - pull.normalized() * REACH * 1.4
-			queue_redraw()
+			_show_stick()
 		elif event.index == _look_finger:
 			looked.emit(event.relative)
 		elif _held.get(event.index, &"") == &"use":
@@ -103,7 +134,7 @@ func _begin(finger: int, at: Vector2) -> void:
 		_stick_center = at
 	elif at.x >= size.x * 0.42 and _look_finger < 0:
 		_look_finger = finger
-	queue_redraw()
+	_show_stick()
 
 
 func _end(finger: int) -> void:
@@ -116,6 +147,7 @@ func _end(finger: int) -> void:
 		var action := _held[finger]
 		_held.erase(finger)
 		released.emit(action)
+	_show_stick()
 	queue_redraw()
 
 
@@ -129,11 +161,6 @@ func _place(button: Dictionary) -> Vector2:
 func _draw() -> void:
 	draw_circle(size * 0.5, 5.0, Color(0.10, 0.07, 0.05, 0.5))
 	draw_circle(size * 0.5, 3.0, Color(1, 0.96, 0.9, 0.9))
-	var base := _stick_center if _stick_finger >= 0 else Vector2(200, size.y - 190)
-	var strength := 1.0 if _stick_finger >= 0 else 0.45
-	draw_circle(base, REACH, Color(0.10, 0.07, 0.05, 0.28 * strength))
-	draw_arc(base, REACH, 0, TAU, 64, Color(1, 0.93, 0.82, 0.45 * strength), 2.5, true)
-	draw_circle(base + stick * REACH * 0.8, 42.0, Color(1, 0.93, 0.82, 0.55 * strength))
 	var font := get_theme_default_font()
 	for action in _buttons:
 		var button := _buttons[action]

@@ -152,7 +152,7 @@ size_flags_horizontal = 3
 custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
 theme_override_font_sizes/font_size = 24
-text = "Замер обвала (20 секунд)"
+text = "Замер: обвал и повороты (25 секунд)"
 
 [node name="Restore" type="Button" parent="Hud/Safe/Panel/Margin/Rows"]
 custom_minimum_size = Vector2(0, 58)

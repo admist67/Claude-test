@@ -82,6 +82,7 @@ jobs:
           {
             godot --headless --path . --import
             godot --headless --path . -s res://tests/test_support_graph.gd
+            godot --headless --path . -s res://tests/test_frame_keeper.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_collapse.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_controls.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_village.gd

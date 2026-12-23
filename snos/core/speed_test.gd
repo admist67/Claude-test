@@ -1,8 +1,8 @@
 class_name SpeedTest
 extends Control
-## Finds out what the phone spends its time on: brings the biggest house down twice, as in the
-## game and with a very light picture, and shows how long every part of a frame took. Also
-## remembers the heaviest frame of the game since the last test.
+## Finds out what the phone spends its time on: brings the biggest house down, then turns sharply
+## from an empty field to the village, with the quick help of FrameKeeper and without it, and shows
+## how long every part of a frame took. Also remembers the heaviest frame since the last test.
 
 signal finished
 
@@ -13,6 +13,14 @@ const EYES := 1.6
 const CHARGE := 60000.0
 ## So many moving pieces are a collapse; hitches without one are none of the game's.
 const COLLAPSE := 30
+## From the corner of the village: out into the field, then in.
+const CORNER := Vector3(-33, 0.05, -95)
+const FIELD := Vector3(-1, 0, -1)
+const VILLAGE := Vector3(0.45, 0, 0.9)
+const REST := 3.5
+const TURN := 0.3
+const AFTER := 3.0
+const MOMENT := 500.0
 const LATE := 25.0
 const JERK := 50.0
 
@@ -50,16 +58,13 @@ func run() -> void:
 	var before := Transform3D(game.player.eyes().basis, game.player.global_position)
 	var lines := PackedStringArray(["В среднем (в худшем кадре), мс"])
 	lines.append(await _watch("как в игре"))
-	var sun: DirectionalLight3D = game.get_node("Daylight/Sun")
-	_keeper.process_mode = Node.PROCESS_MODE_DISABLED
-	get_viewport().scaling_3d_scale = 0.5
-	sun.shadow_enabled = false
-	Engine.physics_ticks_per_second = FrameKeeper.FEW_TICKS
-	lines.append(await _watch("лёгкая картинка"))
-	sun.shadow_enabled = true
-	_keeper.use(0)
-	_keeper.process_mode = Node.PROCESS_MODE_INHERIT
 	game.restore()
+	_keeper.start_afresh()
+	lines.append(await _turn("поворот с помощью"))
+	_keeper.start_afresh()
+	_keeper.process_mode = Node.PROCESS_MODE_DISABLED
+	lines.append(await _turn("поворот без неё"))
+	_keeper.process_mode = Node.PROCESS_MODE_INHERIT
 	game.player.stand_at(before)
 	lines.append(_heaviest())
 	_text.text = "\n\n".join(lines)
@@ -109,6 +114,53 @@ func _watch(title: String) -> String:
 	_most_moving = 0
 	await get_tree().create_timer(WATCH, true, false, true).timeout
 	return _sum_up(title)
+
+
+## What the player feels on a sharp turn: the worst half a second right after it.
+func _turn(title: String) -> String:
+	_text.text = "Замер: %s…\nНичего не нажимай" % title
+	var from := Basis.looking_at(FIELD)
+	var to := Basis.looking_at(VILLAGE)
+	game.player.stand_at(Transform3D(from, CORNER))
+	await get_tree().create_timer(REST, true, false, true).timeout
+	_frames.clear()
+	var way := wrapf(to.get_euler().y - from.get_euler().y, -PI, PI)
+	var turned := 0.0
+	while turned < 1.0:
+		var step := minf(get_process_delta_time() / TURN, 1.0 - turned)
+		game.player.turn(way * step)
+		turned += step
+		await get_tree().process_frame
+	await get_tree().create_timer(AFTER, true, false, true).timeout
+	return _sum_up_turn(title)
+
+
+func _sum_up_turn(title: String) -> String:
+	var half_seconds: Array[float] = []
+	var chip: Array[float] = []
+	var passed := 0.0
+	var count := 0
+	var picture := 0.0
+	var worst := 0.0
+	for frame in _frames:
+		passed += frame[0]
+		count += 1
+		picture += frame[4]
+		worst = maxf(worst, frame[0])
+		if passed >= MOMENT:
+			half_seconds.append(count * 1000.0 / passed)
+			chip.append(picture / count)
+			passed = 0.0
+			count = 0
+			picture = 0.0
+	return (
+		"%s: худший кадр %.0f мс\nFPS по полсекунды: %s\nвидеочип, мс: %s"
+		% [title.to_upper(), worst, _row(half_seconds), _row(chip)]
+	)
+
+
+func _row(numbers: Array[float]) -> String:
+	return " · ".join(numbers.map(func(number: float) -> String: return "%.0f" % number))
 
 
 func _biggest() -> Structure:
