@@ -21,6 +21,10 @@ for the vertical slice; full — later. Before a mechanic — research research/
 Do not propose rejected ideas again. Do not implement unapproved ones. -->
 | id | idea | why it's fun | cost S/M/L | point (phase) | status |
 |---|---|---|---|---|---|
+| G01 | Точный завал: уронить башню в размеченный коридор, не задев избу | читаешь, куда завалится, и рискуешь | S | 1 | proposed |
+| G02 | Три заряда: снести дом тремя зарядами, оценка по проценту | ищешь слабое место, хочется переиграть | S | 1 | proposed |
+| G03 | Ювелир: снести кирпичный дом, соседние забор и изба целы | сила против аккуратности | S | 1 | proposed |
+| G04 | Цепная реакция: один удар, счёт частей, упавших следом | охота за самым длинным обвалом | M | 1 | proposed |
 
 ## Content
 <!-- phase 8 (references/production.md): one line per unit. Statuses: sketch → blockout → art → final. -->

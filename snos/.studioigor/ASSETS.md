@@ -21,3 +21,8 @@
 ## License registry
 | asset / pack | source (URL) | license | author | path | attribution |
 |---|---|---|---|---|---|
+
+## Сделано в проекте
+- Текстуры: art/textures/make_textures.py (numpy), стороннего нет. Poly Haven и ambientCG закрыты сетью среды.
+- Модели: art/kit.py, buildings.py, props.py; сборка сцены стиля art/style_scene.py. Дома собраны из отдельных элементов.
+- Долг для телефона: сцена стиля — 1,2–1,7 млн треугольников с тенями, бюджет 400 тыс.; трава и кроны должны стать легче.

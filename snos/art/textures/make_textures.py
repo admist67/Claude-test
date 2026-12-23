@@ -1,0 +1,299 @@
+"""Tileable PBR textures from numpy only: <name>_a colour, <name>_n normal, <name>_r (webp)
+occlusion/roughness/metal. Run: python make_textures.py OUT_DIR [name ...]"""
+import sys, zlib
+from multiprocessing import Pool
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, map_coordinates, distance_transform_edt
+from scipy.spatial import cKDTree
+
+N = 1024
+Y, X = np.mgrid[0:N, 0:N] / N
+
+
+def noise(rng, scale=4.0, slope=2.0, stretch=(1, 1)):
+    """Periodic fractal noise 0..1; scale is the size of the largest blobs, blobs per tile.
+    stretch[0] < 1 draws the blobs out along Y."""
+    f = np.fft.fft2(rng.standard_normal((N, N)))
+    ky = np.fft.fftfreq(N) * N * stretch[1]
+    kx = np.fft.fftfreq(N) * N * stretch[0]
+    k = np.hypot(ky[:, None], kx[None, :])
+    amp = np.where(k < scale * 0.5, 0, 1 / np.maximum(k, 1) ** slope)
+    out = np.real(np.fft.ifft2(f * amp))
+    lo, hi = np.percentile(out, [0.5, 99.5])
+    return np.clip((out - lo) / (hi - lo), 0, 1)
+
+
+def cells(rng, count):
+    pts = rng.random((count, 2))
+    d, i = cKDTree(pts, boxsize=1).query(np.stack([Y, X], -1).reshape(-1, 2) % 1, k=2)
+    return d[:, 0].reshape(N, N), d[:, 1].reshape(N, N), i[:, 0].reshape(N, N)
+
+
+def smooth(lo, hi, x):
+    t = np.clip((x - lo) / (hi - lo), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def mix(a, b, t):
+    t = t[..., None] if np.ndim(t) in (1, 2) else t
+    return a * (1 - t) + b * t
+
+
+def rgb(*c):
+    return np.array(c, float) / 255
+
+
+def blur(x, s):
+    return gaussian_filter(x, s, mode="wrap")
+
+
+def finish(name, out, col, h, rough, metal=0.0, metres=2.0, bump=1.0):
+    """h is a height in millimetres."""
+    px = metres * 1000 / N
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * px) * bump
+    gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / (2 * px) * bump
+    n = np.stack([-gx, gy, np.ones_like(h)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    ao = np.clip(1 - np.maximum(blur(h, 6) - h, 0) * 0.09, 0.35, 1)
+    save = lambda a, s: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"{out}/{name}_{s}.webp", quality=91, method=4)
+    save(col, "a")
+    save(n * 0.5 + 0.5, "n")
+    save(np.stack([ao, np.broadcast_to(rough, h.shape), np.broadcast_to(metal, h.shape)], -1), "r")
+
+
+def brick_layout(rng, rows=28, cols=8, joint=0.13):
+    warp = (noise(rng, 24, 1.6) - 0.5) * 0.10
+    v = Y * rows + warp
+    row = np.floor(v).astype(int)
+    u = X * cols + (row % 2) * 0.5 + warp * 0.35
+    col = np.floor(u).astype(int)
+    fu, fv = u - col, v - row
+    edge = np.minimum(np.minimum(fv, 1 - fv) * 75, np.minimum(fu, 1 - fu) * 260)
+    ident = (row % rows) * cols + col % cols
+    return edge, ident, fu, fv
+
+
+def tex_brick(rng, out, name="brick"):
+    edge, ident, fu, fv = brick_layout(rng)
+    chip, grain, dirt = noise(rng, 30, 1.3), noise(rng, 90, 0.8), noise(rng, 3, 1.8)
+    r = rng.random(300)[ident]
+    r2 = rng.random(300)[ident]
+    face = smooth(4.0, 7.5, edge - (chip - 0.45) * 9)
+    spalled = smooth(0.62, 0.74, chip + (r2 > 0.9) * 0.28) * face
+    base = mix(rgb(128, 58, 42), rgb(172, 90, 62), r)
+    base = mix(base, rgb(98, 46, 40), (r2 < 0.14).astype(float) * 0.8)
+    base = mix(base, rgb(188, 116, 84), spalled * 0.7)
+    base = base * (0.80 + 0.36 * grain[..., None])
+    mortar = mix(rgb(142, 132, 118), rgb(176, 166, 148), noise(rng, 60, 1.0))
+    col = mix(mortar, base, face)
+    col = mix(col, col * rgb(150, 140, 125), smooth(0.5, 0.95, dirt) * 0.6)
+    col = mix(col, rgb(196, 186, 172), smooth(0.80, 0.97, noise(rng, 8, 1.7)) * 0.35)
+    tilt = (rng.random(300)[ident] - 0.5) * (fu - 0.5) * 3 + (rng.random(300)[ident]) * 2.0
+    h = face * (8 + tilt) - spalled * 4.5 + grain * 1.3 + chip * 1.4
+    finish(name, out, col, h, 0.93 - 0.08 * face, metres=2.08)
+
+
+def tex_brick_core(rng, out):
+    """The broken inside of a wall: rough clay, mortar smears."""
+    edge, ident, _, _ = brick_layout(rng)
+    lump, grain = noise(rng, 14, 1.5), noise(rng, 80, 0.8)
+    r = rng.random(300)[ident]
+    face = smooth(1.0, 6.0, edge)
+    col = mix(rgb(176, 88, 58), rgb(206, 118, 80), r) * (0.72 + 0.5 * grain[..., None])
+    col = mix(rgb(178, 168, 150), col, face * smooth(0.25, 0.45, lump))
+    finish("brick_core", out, col, lump * 26 + grain * 3 + face * 3, 0.96, metres=2.08)
+
+
+def tex_plaster(rng, out):
+    big, fine = noise(rng, 5, 1.7), noise(rng, 60, 0.9)
+    peel = smooth(0.70, 0.725, big + (fine - 0.5) * 0.10)
+    d1, d2, i = cells(rng, 26)
+    w = (noise(rng, 14, 1.6) - 0.5) * 0.012
+    crack = (1 - smooth(0.0, 0.0035, d2 - d1 + np.abs(w))) * smooth(0.45, 0.65, noise(rng, 4, 2))
+    edge, ident, fu, fv = brick_layout(np.random.default_rng(5))
+    r = rng.random(300)[ident]
+    face = smooth(3, 7, edge)
+    brick = mix(rgb(150, 138, 120), mix(rgb(132, 62, 44), rgb(170, 92, 64), r), face) * (0.8 + 0.35 * fine[..., None])
+    wall = mix(rgb(206, 192, 164), rgb(224, 213, 190), noise(rng, 6, 1.6)) * (0.92 + 0.13 * fine[..., None])
+    streak = noise(rng, 5, 1.6, (0.12, 1))
+    wall = mix(wall, rgb(142, 126, 102), smooth(0.55, 0.95, streak) * 0.45)
+    wall = mix(wall, rgb(110, 96, 80), crack * 0.8)
+    rim = smooth(0.0, 1.0, peel) * (1 - peel) * 4
+    col = mix(mix(wall, rgb(238, 230, 214), np.clip(rim, 0, 1) * 0.6), brick, peel)
+    h = (1 - peel) * 14 + peel * face * 6 + fine * 1.6 + noise(rng, 10, 1.8) * 5 * (1 - peel) - crack * 5
+    finish("plaster", out, col, h, 0.9 + 0.05 * peel, metres=2.08)
+
+
+def grain_field(rng, along=0, knots=5, lines=26):
+    """Wood grain running along Y; returns fine fibres, rings pattern and knot mask."""
+    warp = (noise(rng, 3, 2.4, (0.3, 1)) - 0.5) * 0.035
+    knot = np.zeros((N, N))
+    for _ in range(knots):
+        cy, cx = rng.random(2)
+        dy = (Y - cy + 0.5) % 1 - 0.5
+        dx = (X - cx + 0.5) % 1 - 0.5
+        g = np.exp(-((dx / 0.018) ** 2 + (dy / 0.03) ** 2))
+        warp += np.exp(-((dx / 0.05) ** 2 + (dy / 0.10) ** 2)) * 0.03 * np.sign(dx + 1e-6)
+        knot = np.maximum(knot, g)
+    rings = 0.5 + 0.5 * np.sin((X + warp) * 2 * np.pi * lines + noise(rng, 3, 2, (0.2, 1)) * 4)
+    fibre = noise(rng, 26, 0.9, (0.035, 1))
+    return fibre, rings, knot
+
+
+def wood(rng, dark, light, silver=0.0, knots=5):
+    fibre, rings, knot = grain_field(rng, knots=knots)
+    col = mix(dark, light, 0.55 * fibre + 0.45 * rings)
+    col = mix(col, rgb(150, 143, 132), silver * smooth(0.3, 0.8, noise(rng, 5, 1.6, (0.25, 1))))
+    split = smooth(0.80, 0.92, noise(rng, 16, 1.2, (0.03, 1)))
+    col = mix(col, dark * 0.35, split * 0.85)
+    col = mix(col, dark * 0.45, smooth(0.3, 0.9, knot))
+    h = fibre * 2.2 + rings * 1.0 - split * 5 - knot * 1.5
+    return col, h
+
+
+def tex_wood_old(rng, out):
+    col, h = wood(rng, rgb(74, 54, 40), rgb(142, 112, 84), 0.6)
+    col = mix(col, rgb(70, 62, 48), smooth(0.6, 0.95, noise(rng, 4, 1.8)) * 0.5)
+    finish("wood_old", out, col, h, 0.88)
+
+
+def tex_wood_raw(rng, out):
+    col, h = wood(rng, rgb(176, 122, 70), rgb(230, 186, 126), 0.0, 3)
+    finish("wood_raw", out, col, h * 1.8, 0.82)
+
+
+def tex_wood_end(rng, out):
+    warp = (noise(rng, 4, 2) - 0.5) * 0.05
+    d = np.hypot(X - 0.5, Y - 0.5) + warp
+    rings = 0.5 + 0.5 * np.sin(d * 2 * np.pi * 26)
+    a = np.arctan2(Y - 0.5, X - 0.5)
+    ray = np.zeros((N, N))
+    for t in rng.uniform(-np.pi, np.pi, 7):
+        ray = np.maximum(ray, (1 - smooth(0.0, 0.05, np.abs(np.angle(np.exp(1j * (a - t)))))) * smooth(0.02, 0.2, d))
+    col = mix(rgb(120, 86, 54), rgb(186, 144, 94), rings * 0.6 + noise(rng, 50, 1) * 0.4)
+    col = mix(col, rgb(116, 106, 94), 0.35 + 0.3 * noise(rng, 5, 1.7))
+    col = mix(col, rgb(38, 28, 20), ray * 0.8)
+    finish("wood_end", out, col, rings * 2 - ray * 8, 0.9, metres=0.4)
+
+
+def tex_paint(rng, out):
+    wcol, wh = wood(rng, rgb(84, 64, 48), rgb(150, 122, 94), 0.5)
+    flake = smooth(0.50, 0.545, noise(rng, 14, 1.4, (0.3, 1)) * 0.75 + noise(rng, 3, 2) * 0.25)
+    paint = rgb(236, 236, 232) * (0.86 + 0.16 * noise(rng, 8, 1.4)[..., None])
+    finish("paint", out, mix(paint, wcol * 1.1, flake), (1 - flake) * 4 + wh * (0.3 + 0.7 * flake), 0.62 + 0.25 * flake)
+
+
+def tex_slate(rng, out):
+    fine, blot = noise(rng, 70, 0.8), noise(rng, 5, 1.6)
+    col = mix(rgb(112, 110, 106), rgb(158, 154, 146), blot) * (0.82 + 0.3 * fine[..., None])
+    streak = noise(rng, 14, 1.4, (0.08, 1))
+    col = mix(col, rgb(70, 66, 62), smooth(0.55, 0.9, streak) * 0.55)
+    moss = smooth(0.66, 0.82, noise(rng, 9, 1.3) * 0.7 + blot * 0.3)
+    col = mix(col, mix(rgb(74, 80, 38), rgb(122, 118, 62), fine), moss * 0.8)
+    finish("slate", out, col, fine * 1.5 + moss * (4 + 4 * fine), 0.92)
+
+
+def tex_concrete(rng, out):
+    fine, mid, blot = noise(rng, 90, 0.7), noise(rng, 20, 1.3), noise(rng, 4, 1.8)
+    pits = smooth(0.84, 0.92, noise(rng, 60, 1.0))
+    col = mix(rgb(122, 118, 110), rgb(168, 162, 150), blot * 0.6 + mid * 0.4) * (0.86 + 0.22 * fine[..., None])
+    d1, _, i = cells(rng, 900)
+    stone = (1 - smooth(0.006, 0.010, d1)) * smooth(0.55, 0.7, mid)
+    col = mix(col, mix(rgb(96, 88, 80), rgb(150, 138, 122), rng.random(900)[i]), stone * 0.6)
+    finish("concrete", out, mix(col, col * 0.5, pits), fine * 1.4 + mid * 3 - pits * 5 + stone * 3, 0.93)
+
+
+def tex_rust(rng, out):
+    blot, mid, fine = noise(rng, 4, 1.7), noise(rng, 20, 1.2), noise(rng, 70, 0.8)
+    streak = noise(rng, 9, 1.5, (0.1, 1))
+    bare = smooth(0.42, 0.5, blot * 0.55 + streak * 0.35 + (mid - 0.5) * 0.35)
+    rust = mix(rgb(92, 44, 24), rgb(168, 88, 42), mid) * (0.7 + 0.5 * fine[..., None])
+    paint = mix(rgb(116, 134, 128), rgb(150, 160, 148), streak) * (0.9 + 0.12 * fine[..., None])
+    paint = mix(paint, rgb(140, 84, 50), smooth(0.45, 0.85, streak) * 0.5)
+    finish("rust", out, mix(paint, rust, bare), (1 - bare) * 1.5 + fine * bare * 2.5 + mid * bare * 2, 0.55 + 0.35 * bare, 0.15)
+
+
+def tex_dirt(rng, out):
+    big, mid, fine = noise(rng, 5, 1.7), noise(rng, 24, 1.3), noise(rng, 90, 0.7)
+    d1, d2, i = cells(rng, 1300)
+    size = rng.random(1300)[i]
+    peb = (1 - smooth(0.004, 0.009, d1 / (0.35 + size))) * (size > 0.45)
+    col = mix(rgb(94, 72, 50), rgb(144, 114, 80), big * 0.5 + mid * 0.5) * (0.78 + 0.4 * fine[..., None])
+    col = mix(col, mix(rgb(120, 108, 92), rgb(176, 162, 140), rng.random(1300)[i]), peb * 0.75)
+    finish("dirt", out, col, big * 14 + mid * 8 + fine * 2 + peb * 7, 0.97)
+
+
+def tex_turf(rng, out):
+    big, fine = noise(rng, 5, 1.6), noise(rng, 90, 0.7)
+    h = np.zeros((N, N)); tone = np.zeros((N, N))
+    img = np.zeros((N, N)); val = np.zeros((N, N))
+    for k in range(9000):
+        x, y, a, l = rng.random(), rng.random(), rng.random() * 2 * np.pi, rng.uniform(12, 46)
+        t = np.arange(0, l)
+        bend = rng.uniform(-0.012, 0.012)
+        px = (x * N + np.cos(a + bend * t) * t).astype(int) % N
+        py = (y * N + np.sin(a + bend * t) * t).astype(int) % N
+        z = k / 9000 + t / l * 0.4
+        for o in (0, 1):
+            img[py, (px + o) % N] = z
+            val[py, (px + o) % N] = rng.random()
+    blade = smooth(0.1, 0.4, img)
+    col = mix(rgb(70, 56, 36), rgb(98, 80, 50), fine)
+    grass = mix(rgb(84, 92, 40), rgb(176, 154, 88), np.clip(val * 0.75 + big * 0.35, 0, 1)) * (0.5 + 0.55 * np.clip(img, 0, 1.2)[..., None])
+    finish("turf", out, mix(col, grass, blade), img * 13 + big * 10, 0.95)
+
+
+def tex_bark(rng, out):
+    f = noise(rng, 12, 1.2, (0.18, 1)); g = noise(rng, 60, 0.9)
+    ridge = smooth(0.35, 0.65, f)
+    col = mix(rgb(44, 34, 27), rgb(118, 98, 78), ridge) * (0.75 + 0.45 * g[..., None])
+    finish("bark", out, col, ridge * 16 + g * 3, 0.95, metres=1.0)
+
+
+def tex_leaves(rng, out):
+    """A twig card with alpha, leaves overlap from the stem outwards."""
+    n = 512
+    yy, xx = np.mgrid[0:n, 0:n] / n
+    col, a, z = np.zeros((n, n, 3)), np.zeros((n, n)), np.full((n, n), 0.5)
+    nrm = np.zeros((n, n, 2))
+    leaves = []
+    for s in range(5):
+        ang = np.pi / 2 + (s - 2) * 0.42 + rng.normal(0, 0.05)
+        ln = rng.uniform(0.62, 0.86) * (1 - 0.10 * abs(s - 2))
+        for t in np.linspace(0.12, 1, 11):
+            for side in (-1, 1):
+                leaves.append((0.5 + np.cos(ang) * ln * t, 0.98 - np.sin(ang) * ln * t, ang + side * rng.uniform(0.5, 1.15), t))
+        t = np.linspace(0, 1, 500)
+        px = np.clip(((0.5 + np.cos(ang) * ln * t) * n).astype(int), 0, n - 1)
+        py = np.clip(((0.98 - np.sin(ang) * ln * t) * n).astype(int), 0, n - 1)
+        for o in range(-1, 2):
+            a[py, np.clip(px + o, 0, n - 1)] = 1; col[py, np.clip(px + o, 0, n - 1)] = rgb(84, 66, 46)
+    rng.shuffle(leaves)
+    for cx, cy, an, t in leaves:
+        L, W = rng.uniform(0.085, 0.125), rng.uniform(0.028, 0.040)
+        dx, dy = np.cos(an), -np.sin(an)
+        u = ((xx - cx) * dx + (yy - cy) * dy) / L
+        v = (-(xx - cx) * dy + (yy - cy) * dx) / W
+        m = (u > 0) & (u < 1) & (np.abs(v) < np.sin(np.pi * np.clip(u, 0, 1) ** 0.75))
+        tone = rng.random()
+        c = mix(rgb(96, 118, 46), rgb(164, 170, 74), np.full(m.sum(), tone)) * (0.84 + 0.18 * np.minimum(np.abs(v[m]) * 3, 1))[:, None]
+        col[m] = c; a[m] = 1
+    pad = distance_transform_edt(a == 0, return_distances=False, return_indices=True)
+    col = col[pad[0], pad[1]]
+    Image.fromarray((np.clip(np.dstack([col, a]), 0, 1) * 255).astype(np.uint8)).save(f"{out}/leaves_a.webp", quality=92)
+
+
+ALL = {k[4:]: v for k, v in globals().items() if k.startswith("tex_")}
+
+
+def job(a):
+    ALL[a[0]](np.random.default_rng(zlib.crc32(a[0].encode())), a[1])
+    return a[0]
+
+
+if __name__ == "__main__":
+    out = sys.argv[1]
+    with Pool(4) as pool:
+        for n in pool.imap_unordered(job, [(n, out) for n in (sys.argv[2:] or ALL)]):
+            print(n, end=" ", flush=True)
