@@ -88,6 +88,7 @@ jobs:
             godot --headless --path . --export-release Android build/snos.apk
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
           test -s build/snos.apk
+          tools/try_apk.sh build/snos.apk 2>&1 | tee -a "$RUNNER_TEMP/build.log"
           # Godot exits 0 on script errors, so look for them explicitly.
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$RUNNER_TEMP/build.log"; then exit 1; fi
           BT="$ANDROID_HOME/build-tools/36.1.0"

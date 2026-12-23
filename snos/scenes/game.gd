@@ -63,6 +63,7 @@ func _build() -> void:
 	_touch.visible = not get_tree().paused
 	_loading.visible = false
 	ready_to_play = true
+	print("%s: ready to play" % map.name)
 
 
 func restore() -> void:
