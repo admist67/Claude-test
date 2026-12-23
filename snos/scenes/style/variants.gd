@@ -1,5 +1,5 @@
 class_name StyleVariants
-## Looks offered for the village. Degrees: azimuth 0 is straight ahead of the camera, + to the right.
+## Looks offered for the village. Azimuth 0 is straight ahead of the camera, + to the right.
 
 const ALL: Array[Dictionary] = [
 	{

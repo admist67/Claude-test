@@ -2,30 +2,6 @@ extends Node3D
 ## The village corner used to choose the look: same models, different light, weather and season.
 
 const MODELS := "res://maps/village/style/"
-const TEXTURES := "res://materials/textures/"
-## GLB material name -> texture set, tint, saturation, extra shader parameters.
-const SURFACES := {
-	"brick": ["brick", Color(0.92, 0.88, 0.85), 0.85, {}],
-	"brick_core": ["brick_core", Color(0.95, 0.9, 0.86), 0.9, {}],
-	"plaster": ["plaster", Color(0.86, 0.88, 0.80), 0.9, {}],
-	"wallpaper": ["plaster", Color(0.62, 0.76, 0.62), 0.9, {}],
-	"concrete": ["concrete", Color(0.95, 0.94, 0.9), 1.0, {}],
-	"log": ["wood_old", Color(1.0, 0.9, 0.78), 1.1, {}],
-	"wood_old": ["wood_old", Color(0.85, 0.80, 0.74), 0.8, {}],
-	"fence": ["wood_old", Color(1.05, 1.02, 0.98), 0.6, {}],
-	"wood_raw": ["wood_raw", Color(1, 1, 1), 0.95, {"splash": 0.0}],
-	"wood_end": ["wood_end", Color(1.1, 1.05, 1.0), 0.9, {}],
-	"wood_fresh_end": ["wood_end", Color(1.5, 1.35, 1.1), 1.0, {}],
-	"bark": ["bark", Color(1.1, 1.05, 1.0), 0.9, {}],
-	"paint_white": ["paint", Color(0.92, 0.90, 0.84), 1.0, {}],
-	"paint_blue": ["paint", Color(0.36, 0.56, 0.68), 1.0, {}],
-	"slate": ["slate", Color(1.0, 0.98, 0.95), 0.9, {}],
-	"rust": ["rust", Color(1, 1, 1), 0.85, {"metal": 0.12}],
-	"rebar": ["rust", Color(0.55, 0.42, 0.36), 1.0, {}],
-	"zinc": ["concrete", Color(0.9, 0.95, 1.0), 0.5, {"metal": 0.1}],
-	"cloth": ["concrete", Color(0.80, 0.62, 0.55), 1.0, {}],
-	"steel": ["concrete", Color(0.62, 0.63, 0.66), 0.4, {"splash": 0.0, "uv_scale": 3.0}],
-}
 const TREES := [
 	# kind, x, z, scale, turn
 	[0, -15.5, -21.0, 1.0, 10.0],
@@ -67,11 +43,8 @@ const BUSHES := [
 
 @export var variant := 0
 
-var _materials: Dictionary[String, Material] = {}
-
 
 func _ready() -> void:
-	_build_materials()
 	_place(MODELS + "style_village.glb", Transform3D.IDENTITY)
 	for t: Array in TREES:
 		var turn := Basis(Vector3.UP, deg_to_rad(t[4])).scaled(Vector3.ONE * t[3])
@@ -87,35 +60,8 @@ func _ready() -> void:
 
 
 func apply(index: int) -> void:
-	var look := StyleVariants.ALL[index]
-	var sun: DirectionalLight3D = $Sun
-	sun.rotation = Vector3(-deg_to_rad(look.elevation), PI - deg_to_rad(look.azimuth), 0)
-	sun.light_color = look.sun
-	sun.light_energy = look.energy
-	var env: Environment = $Environment.environment
-	var sky: ShaderMaterial = env.sky.sky_material
-	for key: String in [
-		"zenith", "middle", "horizon", "glow", "cloud_light", "cloud_dark", "cover"
-	]:
-		sky.set_shader_parameter(key, look[key])
-	sky.set_shader_parameter("forest_color", look.forest)
-	env.ambient_light_energy = look.ambient
-	env.fog_light_color = look.fog
-	env.fog_density = look.fog_density
-	env.fog_sun_scatter = look.scatter
-	env.tonemap_exposure = look.exposure
-	env.adjustment_contrast = look.contrast
-	env.adjustment_saturation = look.saturation
-	for key: String in ["leaf_a", "leaf_b", "sun_glow", "grass_low", "grass_high", "wetness"]:
-		var value: Variant = look[key]
-		# Colour globals reach the shader as they are, without the usual sRGB conversion.
-		if value is Color:
-			value = (value as Color).srgb_to_linear()
-		RenderingServer.global_shader_parameter_set(key, value)
-	var ground: ShaderMaterial = _materials["ground"]
-	ground.set_shader_parameter("turf_tint", look.turf)
-	ground.set_shader_parameter("dirt_tint", look.dirt)
-	ground.set_shader_parameter("litter", look.litter)
+	var ground: ShaderMaterial = SurfaceLibrary.solid("ground")
+	($Daylight as Daylight).apply(StyleVariants.ALL[index], ground)
 
 
 func hold(tool_path: String) -> void:
@@ -127,73 +73,19 @@ func hold(tool_path: String) -> void:
 	)
 
 
-func _build_materials() -> void:
-	var shader: Shader = load("res://materials/surface.gdshader")
-	for key: String in SURFACES:
-		var spec: Array = SURFACES[key]
-		var material := ShaderMaterial.new()
-		material.shader = shader
-		_set_maps(material, spec[0], "albedo_map", "normal_map", "orm_map")
-		material.set_shader_parameter("tint", spec[1])
-		material.set_shader_parameter("saturation", spec[2])
-		for extra: String in spec[3]:
-			material.set_shader_parameter(extra, spec[3][extra])
-		_materials[key] = material
-	var ground := ShaderMaterial.new()
-	ground.shader = load("res://materials/ground.gdshader")
-	_set_maps(ground, "turf", "turf_map", "turf_normal", "")
-	_set_maps(ground, "dirt", "dirt_map", "dirt_normal", "dirt_orm")
-	_materials["ground"] = ground
-	var leaves := ShaderMaterial.new()
-	leaves.shader = load("res://materials/foliage.gdshader")
-	leaves.set_shader_parameter("albedo_map", load(TEXTURES + "leaves_a.webp"))
-	_materials["leaves"] = leaves
-	var grass := ShaderMaterial.new()
-	grass.shader = load("res://materials/grass.gdshader")
-	_materials["grass"] = grass
-	_materials["glass"] = _plain(Color(0.10, 0.13, 0.14, 0.72), 0.04)
-	_materials["wire"] = _plain(Color(0.03, 0.03, 0.03), 0.7)
-	_materials["ceramic"] = _plain(Color(0.75, 0.74, 0.70), 0.25)
-
-
-func _plain(color: Color, roughness: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	if color.a < 1.0:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return material
-
-
-func _set_maps(material: ShaderMaterial, texture: String, a: String, n: String, r: String) -> void:
-	material.set_shader_parameter(a, load(TEXTURES + texture + "_a.webp"))
-	material.set_shader_parameter(n, load(TEXTURES + texture + "_n.webp"))
-	if r:
-		material.set_shader_parameter(r, load(TEXTURES + texture + "_r.webp"))
-
-
 func _place(path: String, at: Transform3D) -> Node3D:
 	var node: Node3D = load(path).instantiate()
 	node.transform = at
 	add_child(node)
-	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
-		_dress(mesh.mesh)
+	SurfaceLibrary.dress(node)
 	return node
-
-
-func _dress(mesh: Mesh) -> void:
-	for i in mesh.get_surface_count():
-		var current := mesh.surface_get_material(i)
-		if current and _materials.has(current.resource_name):
-			mesh.surface_set_material(i, _materials[current.resource_name])
 
 
 func _place_ground() -> void:
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(400, 400)
-	plane.material = _materials["ground"]
+	plane.material = SurfaceLibrary.solid("ground")
 	ground.mesh = plane
 	add_child(ground)
 
@@ -205,7 +97,7 @@ func _road_axis(z: float) -> float:
 func _sow(model: String, count: int, density_bias: float) -> void:
 	var source: Node3D = load(MODELS + model).instantiate()
 	var mesh := (source.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
-	_dress(mesh)
+	SurfaceLibrary.dress_mesh(mesh)
 	source.free()
 	var random := RandomNumberGenerator.new()
 	random.seed = hash(model)

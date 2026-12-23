@@ -1,0 +1,145 @@
+class_name SurfaceLibrary
+extends RefCounted
+## Looks of all solids by the name their models use.
+
+const SPECIAL: Array[String] = ["ground", "leaves", "grass", "glass", "wire", "ceramic"]
+const TEXTURES := "res://materials/textures/"
+## name -> texture set, tint, saturation, extra shader parameters.
+const SURFACES := {
+	"brick": ["brick", Color(0.92, 0.88, 0.85), 0.85, {}],
+	"brick_core": ["brick_core", Color(0.95, 0.9, 0.86), 0.9, {}],
+	"plaster": ["plaster", Color(0.86, 0.88, 0.80), 0.9, {}],
+	"wallpaper": ["plaster", Color(0.62, 0.76, 0.62), 0.9, {}],
+	"concrete": ["concrete", Color(0.95, 0.94, 0.9), 1.0, {}],
+	"concrete_core": ["concrete", Color(1.12, 1.08, 1.0), 0.8, {"bump": 2.6, "uv_scale": 1.6}],
+	"log": ["wood_old", Color(1.0, 0.9, 0.78), 1.1, {}],
+	"wood_old": ["wood_old", Color(0.85, 0.80, 0.74), 0.8, {}],
+	"fence": ["wood_old", Color(1.05, 1.02, 0.98), 0.6, {}],
+	"wood_raw": ["wood_raw", Color(1, 1, 1), 0.95, {"splash": 0.0, "bump": 1.6}],
+	"wood_end": ["wood_end", Color(1.1, 1.05, 1.0), 0.9, {}],
+	"wood_fresh_end": ["wood_end", Color(1.5, 1.35, 1.1), 1.0, {}],
+	"bark": ["bark", Color(1.1, 1.05, 1.0), 0.9, {}],
+	"paint_white": ["paint", Color(0.92, 0.90, 0.84), 1.0, {}],
+	"paint_blue": ["paint", Color(0.36, 0.56, 0.68), 1.0, {}],
+	"slate": ["slate", Color(1.0, 0.98, 0.95), 0.9, {}],
+	"slate_core": ["concrete", Color(1.15, 1.13, 1.1), 0.5, {"splash": 0.0}],
+	"rust": ["rust", Color(1, 1, 1), 0.85, {"metal": 0.12}],
+	"rebar": ["rust", Color(0.55, 0.42, 0.36), 1.0, {}],
+	"zinc": ["concrete", Color(0.9, 0.95, 1.0), 0.5, {"metal": 0.1}],
+	"cloth": ["concrete", Color(0.80, 0.62, 0.55), 1.0, {}],
+	"steel": ["concrete", Color(0.62, 0.63, 0.66), 0.4, {"splash": 0.0, "uv_scale": 3.0}],
+	"dynamite": ["concrete", Color(0.85, 0.14, 0.09), 1.0, {"splash": 0.0, "uv_scale": 2.0}],
+	"tape": ["concrete", Color(0.10, 0.10, 0.11), 1.0, {"splash": 0.0}],
+	"glove":
+	["concrete", Color(0.62, 0.42, 0.24), 1.6, {"splash": 0.0, "uv_scale": 4.0, "bump": 1.6}],
+	"sleeve": ["concrete", Color(0.22, 0.30, 0.36), 1.4, {"splash": 0.0, "uv_scale": 6.0}],
+}
+
+static var _solids: Dictionary[String, Material] = {}
+static var _held: Dictionary[String, ShaderMaterial] = {}
+static var _shards: Dictionary[String, ShaderMaterial] = {}
+
+
+static func solid(surface: String) -> Material:
+	if not _solids.has(surface):
+		_solids[surface] = _special(surface)
+		if _solids[surface] == null:
+			_solids[surface] = _make(surface, load("res://materials/surface.gdshader"))
+	return _solids[surface]
+
+
+static func shard(surface: String) -> ShaderMaterial:
+	if not _shards.has(surface):
+		if surface == "glass":
+			var glass := ShaderMaterial.new()
+			glass.shader = load("res://materials/shard_glass.gdshader")
+			_shards[surface] = glass
+		else:
+			_shards[surface] = _make(surface, load("res://materials/shard.gdshader"))
+	return _shards[surface]
+
+
+static func held(surface: String) -> ShaderMaterial:
+	if not _held.has(surface):
+		_held[surface] = _make(surface, load("res://materials/held.gdshader"))
+	return _held[surface]
+
+
+## Gives every mesh under the node the look its material names ask for.
+static func dress(node: Node, in_hands := false) -> void:
+	for mesh_node: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		for i in mesh_node.mesh.get_surface_count():
+			var current := mesh_node.mesh.surface_get_material(i)
+			if (
+				current
+				and (SURFACES.has(current.resource_name) or current.resource_name in SPECIAL)
+			):
+				var surface := current.resource_name
+				mesh_node.set_surface_override_material(
+					i, held(surface) if in_hands else solid(surface)
+				)
+		if in_hands:
+			mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Same for a bare mesh, for grass fields.
+static func dress_mesh(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, solid(mesh.surface_get_material(i).resource_name))
+
+
+static func set_maps(
+	material: ShaderMaterial, texture: String, a: String, n: String, r: String
+) -> void:
+	material.set_shader_parameter(a, load(TEXTURES + texture + "_a.webp"))
+	material.set_shader_parameter(n, load(TEXTURES + texture + "_n.webp"))
+	if r:
+		material.set_shader_parameter(r, load(TEXTURES + texture + "_r.webp"))
+
+
+static func _special(surface: String) -> Material:
+	match surface:
+		"ground":
+			var ground := ShaderMaterial.new()
+			ground.shader = load("res://materials/ground.gdshader")
+			set_maps(ground, "turf", "turf_map", "turf_normal", "")
+			set_maps(ground, "dirt", "dirt_map", "dirt_normal", "dirt_orm")
+			return ground
+		"leaves":
+			var leaves := ShaderMaterial.new()
+			leaves.shader = load("res://materials/foliage.gdshader")
+			leaves.set_shader_parameter("albedo_map", load(TEXTURES + "leaves_a.webp"))
+			return leaves
+		"grass":
+			var grass := ShaderMaterial.new()
+			grass.shader = load("res://materials/grass.gdshader")
+			return grass
+		"glass":
+			return _plain(Color(0.10, 0.13, 0.14, 0.72), 0.04)
+		"wire":
+			return _plain(Color(0.03, 0.03, 0.03), 0.7)
+		"ceramic":
+			return _plain(Color(0.75, 0.74, 0.70), 0.25)
+	return null
+
+
+static func _plain(color: Color, roughness: float) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = roughness
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if color.a < 1.0:
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return material
+
+
+static func _make(surface: String, shader: Shader) -> ShaderMaterial:
+	var spec: Array = SURFACES[surface]
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	set_maps(material, spec[0], "albedo_map", "normal_map", "orm_map")
+	material.set_shader_parameter("tint", spec[1])
+	material.set_shader_parameter("saturation", spec[2])
+	for extra: String in spec[3]:
+		material.set_shader_parameter(extra, spec[3][extra])
+	return material

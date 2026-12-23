@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DestructMaterial" format=3]
+
+[ext_resource type="Script" path="res://destruction/destruct_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Дерево"
+density = 560.0
+compression = 900.0
+shear = 90.0
+tension = 60.0
+toughness = 5500.0
+crumble = 260000.0
+crumb_volume = 0.00012
+keep_volume = 0.004
+warning = Vector2(0.5, 1.7)
+give = 0.005
+friction = 0.7
+bounce = 0.08
+dust = Color(0.62, 0.52, 0.4, 1)
+dust_amount = 0.35
+chip = &"splinter"
+chip_color = Color(0.78, 0.56, 0.32, 1)
+hit_sound = &"wood_hit"
+break_sound = &"wood_crack"
+strain_sound = &"wood_creak"

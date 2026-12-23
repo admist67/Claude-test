@@ -1,0 +1,145 @@
+class_name TouchControls
+extends Control
+## Fingers on the glass: joystick anywhere on the left, looking by swipes on the right, round
+## buttons. Handles every finger itself, so walking, looking and striking work together.
+
+signal looked(moved: Vector2)
+signal pressed(action: StringName)
+signal released(action: StringName)
+
+const REACH := 105.0
+const DEAD := 0.12
+
+## Where the joystick points, x right and y back, up to 1.
+var stick := Vector2.ZERO
+## Touches inside these controls belong to them.
+var covered: Array[Control] = []
+
+var _stick_finger := -1
+var _stick_center := Vector2.ZERO
+var _look_finger := -1
+var _buttons: Dictionary[StringName, Dictionary] = {}
+var _held: Dictionary[int, StringName] = {}
+
+
+## `corner` 1 counts the offset from the right bottom, 0 from the right top.
+func add_button(
+	action: StringName, icon: Texture2D, offset: Vector2, radius: float, low := true
+) -> void:
+	_buttons[action] = {
+		"icon": icon,
+		"offset": offset,
+		"radius": radius,
+		"low": low,
+		"shown": true,
+		"note": "",
+		"lit": false
+	}
+	queue_redraw()
+
+
+func change_button(action: StringName, change: Dictionary) -> void:
+	_buttons[action].merge(change, true)
+	queue_redraw()
+
+
+func let_go() -> void:
+	for finger: int in _held.keys():
+		_end(finger)
+	_stick_finger = -1
+	_look_finger = -1
+	stick = Vector2.ZERO
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_begin(event.index, event.position)
+		else:
+			_end(event.index)
+	elif event is InputEventScreenDrag:
+		if event.index == _stick_finger:
+			var pull: Vector2 = (event.position - _stick_center) / REACH
+			stick = pull.limit_length(1.0) if pull.length() > DEAD else Vector2.ZERO
+			if pull.length() > 1.4:  # the base follows a thumb that slid away
+				_stick_center = event.position - pull.normalized() * REACH * 1.4
+			queue_redraw()
+		elif event.index == _look_finger:
+			looked.emit(event.relative)
+		elif _held.get(event.index, &"") == &"use":
+			looked.emit(event.relative)
+
+
+func _begin(finger: int, at: Vector2) -> void:
+	for control in covered:
+		if control.is_visible_in_tree() and control.get_global_rect().has_point(at):
+			return
+	for action in _buttons:
+		var button := _buttons[action]
+		if button.shown and at.distance_to(_place(button)) < button.radius * 1.15:
+			_held[finger] = action
+			pressed.emit(action)
+			queue_redraw()
+			return
+	if at.x < size.x * 0.42 and _stick_finger < 0:
+		_stick_finger = finger
+		_stick_center = at
+	elif at.x >= size.x * 0.42 and _look_finger < 0:
+		_look_finger = finger
+	queue_redraw()
+
+
+func _end(finger: int) -> void:
+	if finger == _stick_finger:
+		_stick_finger = -1
+		stick = Vector2.ZERO
+	elif finger == _look_finger:
+		_look_finger = -1
+	elif _held.has(finger):
+		var action := _held[finger]
+		_held.erase(finger)
+		released.emit(action)
+	queue_redraw()
+
+
+func _place(button: Dictionary) -> Vector2:
+	var offset: Vector2 = button.offset
+	return Vector2(size.x - offset.x, size.y - offset.y if button.low else offset.y)
+
+
+func _draw() -> void:
+	draw_circle(size * 0.5, 5.0, Color(0.10, 0.07, 0.05, 0.5))
+	draw_circle(size * 0.5, 3.0, Color(1, 0.96, 0.9, 0.9))
+	var base := _stick_center if _stick_finger >= 0 else Vector2(200, size.y - 190)
+	var strength := 1.0 if _stick_finger >= 0 else 0.45
+	draw_circle(base, REACH, Color(0.10, 0.07, 0.05, 0.28 * strength))
+	draw_arc(base, REACH, 0, TAU, 64, Color(1, 0.93, 0.82, 0.45 * strength), 2.5, true)
+	draw_circle(base + stick * REACH * 0.8, 42.0, Color(1, 0.93, 0.82, 0.55 * strength))
+	var font := get_theme_default_font()
+	for action in _buttons:
+		var button := _buttons[action]
+		if not button.shown:
+			continue
+		var at := _place(button)
+		var radius: float = button.radius
+		var held := _held.values().has(action)
+		var fill := Color(0.10, 0.07, 0.05, 0.42)
+		if button.lit:
+			fill = Color(0.86, 0.45, 0.12, 0.75)
+		if held:
+			fill = Color(1.0, 0.66, 0.28, 0.75)
+		draw_circle(at, radius, fill)
+		draw_arc(at, radius, 0, TAU, 64, Color(1, 0.93, 0.82, 0.5), 2.5, true)
+		var half := Vector2.ONE * radius * 0.56
+		draw_texture_rect(
+			button.icon, Rect2(at - half, half * 2.0), false, Color(1, 0.96, 0.9, 0.95)
+		)
+		if button.note:
+			var spot := at + Vector2(radius * 0.7, -radius * 0.7)
+			draw_circle(spot, 19.0, Color(0.86, 0.30, 0.10))
+			draw_string(
+				font, spot + Vector2(-19, 8), button.note, HORIZONTAL_ALIGNMENT_CENTER, 38, 23
+			)

@@ -1,116 +1,238 @@
 class_name SupportGraph
 extends RefCounted
-## What holds what in one building: elements joined by bonds, some elements anchored to the ground.
-## Pure data in packed arrays, no nodes, so it can run on a worker thread.
+## What holds what in one building: shards joined by bonds, some shards stand on the ground.
+## Pure data in packed arrays. Weight flows down the easiest way to the ground: standing on
+## something is easy, leaning on a side neighbour is harder, hanging is hardest.
+
+const FAR := 1 << 30
+const BUCKETS := 64
+
+## How much a load that hangs off to the side bends a joint: share per joint width.
+const BENDING := 2.0
 
 var mass := PackedFloat32Array()
-var anchored := PackedByteArray()
-var alive := PackedByteArray()
+## Kilograms of loose debris that lie on each shard.
+var burden := PackedFloat32Array()
+var center := PackedVector3Array()
+var bond_middle := PackedVector3Array()
+## Width of each joint, metres.
+var bond_width := PackedFloat32Array()
+var anchored := PackedInt32Array()
+## 1 while the shard is part of the standing building.
+var standing := PackedByteArray()
 var bond_a := PackedInt32Array()
 var bond_b := PackedInt32Array()
-var bond_capacity := PackedFloat32Array()
-var bond_alive := PackedByteArray()
-## Load carried by each bond after solve(), in the units of mass.
-var bond_load := PackedFloat32Array()
-## Groups of elements that lost the ground, filled by solve().
+## 1 is sound, 0 is broken.
+var bond_health := PackedFloat32Array()
+## Groups that lost the ground, filled by solve().
 var islands: Array[PackedInt32Array] = []
+## Bonds that carry more than they can, bond -> load / capacity, filled by solve().
+var overloaded: Dictionary[int, float] = {}
 
-# Neighbours of element i sit in _links[_first[i]] … _links[_first[i + 1] - 1].
-var _first := PackedInt32Array()
-var _links := PackedInt32Array()
-var _link_bonds := PackedInt32Array()
-
-
-func add_element(element_mass: float, is_anchored: bool) -> int:
-	mass.append(element_mass)
-	anchored.append(1 if is_anchored else 0)
-	alive.append(1)
-	return mass.size() - 1
-
-
-func add_bond(a: int, b: int, capacity: float) -> int:
-	bond_a.append(a)
-	bond_b.append(b)
-	bond_capacity.append(capacity)
-	bond_alive.append(1)
-	return bond_a.size() - 1
+## Neighbours of shard i sit in links[first[i]] … links[first[i + 1] - 1].
+var first := PackedInt32Array()
+var links := PackedInt32Array()
+var link_bonds := PackedInt32Array()
+# What link i carries when its shard rests on that neighbour; how hard it is for the neighbour
+# to reach the ground through this shard.
+var _link_capacity := PackedFloat32Array()
+var _link_cost := PackedInt32Array()
 
 
-## Call once after all elements and bonds are added.
-func build() -> void:
+## rest_on_b[bond] is what the bond carries when shard a rests on shard b, rest_on_a the other way.
+func setup(
+	rest_on_b: PackedFloat32Array,
+	rest_on_a: PackedFloat32Array,
+	cost_on_b: PackedInt32Array,
+	cost_on_a: PackedInt32Array
+) -> void:
 	var count := mass.size()
-	bond_load.resize(bond_a.size())
-	_first.resize(count + 1)
-	_first.fill(0)
-	for bond in bond_a.size():
-		_first[bond_a[bond] + 1] += 1
-		_first[bond_b[bond] + 1] += 1
+	var bonds := bond_a.size()
+	standing.resize(count)
+	burden.resize(count)
+	bond_health.resize(bonds)
+	first.resize(count + 1)
+	first.fill(0)
+	for bond in bonds:
+		first[bond_a[bond] + 1] += 1
+		first[bond_b[bond] + 1] += 1
 	for i in count:
-		_first[i + 1] += _first[i]
-	_links.resize(bond_a.size() * 2)
-	_link_bonds.resize(bond_a.size() * 2)
-	var cursor := _first.duplicate()
-	for bond in bond_a.size():
+		first[i + 1] += first[i]
+	links.resize(bonds * 2)
+	link_bonds.resize(bonds * 2)
+	_link_capacity.resize(bonds * 2)
+	_link_cost.resize(bonds * 2)
+	var cursor := first.duplicate()
+	for bond in bonds:
 		var a := bond_a[bond]
 		var b := bond_b[bond]
-		_links[cursor[a]] = b
-		_link_bonds[cursor[a]] = bond
+		var at := cursor[a]
+		links[at] = b
+		link_bonds[at] = bond
+		_link_capacity[at] = rest_on_b[bond]
+		_link_cost[at] = clampi(cost_on_a[bond], 1, BUCKETS - 1)
 		cursor[a] += 1
-		_links[cursor[b]] = a
-		_link_bonds[cursor[b]] = bond
+		at = cursor[b]
+		links[at] = a
+		link_bonds[at] = bond
+		_link_capacity[at] = rest_on_a[bond]
+		_link_cost[at] = clampi(cost_on_b[bond], 1, BUCKETS - 1)
 		cursor[b] += 1
+	restore()
 
 
-## Finds what lost the ground and passes the weight of the rest down to it.
-## Every element leans on neighbours one step closer to the ground, stronger bonds take more.
-func solve() -> void:
-	var count := mass.size()
-	var steps := PackedInt32Array()
-	steps.resize(count)
-	steps.fill(-1)
-	var order := PackedInt32Array()
-	for i in count:
-		if anchored[i] and alive[i]:
-			steps[i] = 0
-			order.append(i)
-	_spread(order, steps)
-
+func restore() -> void:
+	standing.fill(1)
+	bond_health.fill(1.0)
+	burden.fill(0.0)
 	islands.clear()
-	bond_load.fill(0.0)
-	var carried := mass.duplicate()
-	for at in range(order.size() - 1, -1, -1):
-		var element := order[at]
-		var step := steps[element]
-		if step == 0:
-			break
-		var strength := 0.0
-		for link in range(_first[element], _first[element + 1]):
-			var bond := _link_bonds[link]
-			if bond_alive[bond] and steps[_links[link]] == step - 1:
-				strength += bond_capacity[bond]
-		var share := carried[element] / strength
-		for link in range(_first[element], _first[element + 1]):
-			var bond := _link_bonds[link]
-			if bond_alive[bond] and steps[_links[link]] == step - 1:
-				var part := share * bond_capacity[bond]
-				bond_load[bond] = part
-				carried[_links[link]] += part
+	overloaded.clear()
 
+
+## Finds what lost the ground and which bonds are overloaded. load_factor scales all weights.
+func solve(load_factor := 1.0) -> void:
+	_solve(load_factor, standing, anchored, true)
+
+
+## Same question for a chunk that hits something: it rests on `feet` and weighs load_factor times
+## more while it brakes. The standing building is not touched.
+func solve_chunk(shards: PackedInt32Array, feet: PackedInt32Array, load_factor: float) -> void:
+	var members := PackedByteArray()
+	members.resize(mass.size())
+	for shard in shards:
+		members[shard] = 1
+	var ground := PackedInt32Array()
+	ground.resize(mass.size())
+	for shard in feet:
+		ground[shard] = 1
+	_solve(load_factor, members, ground, false)
+
+
+func _solve(
+	load_factor: float, members: PackedByteArray, ground: PackedInt32Array, burdened: bool
+) -> void:
+	var way := _find_ways_down(members, ground)
+	var order: PackedInt32Array = way[0]
+	var distance: PackedInt32Array = way[1]
+	_pass_weight(order, distance, load_factor, burdened)
+	islands.clear()
+	for i in mass.size():
+		if members[i] and distance[i] == FAR:
+			islands.append(_collect(i, distance, members))
+
+
+## The building stands as it was built: joints that took more than `ease` of their strength get
+## as much more strength as they need.
+func reinforce(ease: float) -> void:
+	for attempt in 30:
+		solve(1.0 / ease)
+		if overloaded.is_empty():
+			return
+		for link in links.size():
+			var bond := link_bonds[link]
+			if overloaded.has(bond):
+				_link_capacity[link] *= overloaded[bond] * 1.05
+
+
+## Shards in order of how easy their way to the ground is, and that ease (buckets instead of a heap).
+func _find_ways_down(members: PackedByteArray, ground: PackedInt32Array) -> Array:
+	var count := mass.size()
+	var distance := PackedInt32Array()
+	distance.resize(count)
+	distance.fill(FAR)
+	var order := PackedInt32Array()
+	var done := PackedByteArray()
+	done.resize(count)
+	var buckets: Array[PackedInt32Array] = []
+	for i in BUCKETS:
+		buckets.append(PackedInt32Array())
+	var waiting := 0
 	for i in count:
-		if alive[i] and steps[i] < 0:
-			var island := PackedInt32Array([i])
-			steps[i] = 0
-			_spread(island, steps)
-			islands.append(island)
+		if ground[i] and members[i]:
+			distance[i] = 0
+			buckets[0].append(i)
+			waiting += 1
+	var reach := 0
+	while waiting > 0:
+		var slot := reach % BUCKETS
+		var current := buckets[slot]
+		buckets[slot] = PackedInt32Array()
+		waiting -= current.size()
+		for shard in current:
+			if done[shard]:
+				continue
+			done[shard] = 1
+			order.append(shard)
+			for link in range(first[shard], first[shard + 1]):
+				var other := links[link]
+				if done[other] or not members[other] or bond_health[link_bonds[link]] <= 0.0:
+					continue
+				var next := reach + _link_cost[link]
+				if next < distance[other]:
+					distance[other] = next
+					buckets[next % BUCKETS].append(other)
+					waiting += 1
+		reach += 1
+	return [order, distance]
 
 
-func _spread(order: PackedInt32Array, steps: PackedInt32Array) -> void:
+func _pass_weight(
+	order: PackedInt32Array, distance: PackedInt32Array, load_factor: float, burdened: bool
+) -> void:
+	overloaded.clear()
+	var carried := mass.duplicate()
+	# Where the carried weight sits, multiplied by the weight.
+	var at_x := PackedFloat32Array()
+	var at_z := PackedFloat32Array()
+	at_x.resize(mass.size())
+	at_z.resize(mass.size())
+	for shard in order:
+		if burdened:
+			carried[shard] += burden[shard]
+		var place := center[shard]
+		at_x[shard] = place.x * carried[shard]
+		at_z[shard] = place.z * carried[shard]
+	for at in range(order.size() - 1, -1, -1):
+		var shard := order[at]
+		var here := distance[shard]
+		if here == 0:
+			continue
+		var from := first[shard]
+		var to := first[shard + 1]
+		var strength := 0.0
+		for link in range(from, to):
+			var bond := link_bonds[link]
+			if bond_health[bond] > 0.0 and distance[links[link]] < here:
+				strength += _link_capacity[link] * bond_health[bond]
+		var weight := carried[shard]
+		var stress := weight / strength
+		var x := at_x[shard] / weight
+		var z := at_z[shard] / weight
+		for link in range(from, to):
+			var bond := link_bonds[link]
+			var support := links[link]
+			if bond_health[bond] > 0.0 and distance[support] < here:
+				var part := stress * _link_capacity[link] * bond_health[bond]
+				carried[support] += part
+				at_x[support] += part * x
+				at_z[support] += part * z
+				var middle := bond_middle[bond]
+				var arm := Vector2(middle.x - x, middle.z - z).length()
+				var strain := stress * load_factor * (1.0 + BENDING * arm / bond_width[bond])
+				if strain > 1.0:
+					overloaded[bond] = strain
+
+
+func _collect(start: int, distance: PackedInt32Array, members: PackedByteArray) -> PackedInt32Array:
+	var group := PackedInt32Array([start])
+	distance[start] = 0
 	var at := 0
-	while at < order.size():
-		var element := order[at]
+	while at < group.size():
+		var shard := group[at]
 		at += 1
-		for link in range(_first[element], _first[element + 1]):
-			var other := _links[link]
-			if steps[other] < 0 and alive[other] and bond_alive[_link_bonds[link]]:
-				steps[other] = steps[element] + 1
-				order.append(other)
+		for link in range(first[shard], first[shard + 1]):
+			var other := links[link]
+			if distance[other] == FAR and members[other] and bond_health[link_bonds[link]] > 0.0:
+				distance[other] = 0
+				group.append(other)
+	return group

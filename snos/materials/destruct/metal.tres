@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DestructMaterial" format=3]
+
+[ext_resource type="Script" path="res://destruction/destruct_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Металл"
+density = 7800.0
+compression = 6000.0
+shear = 1800.0
+tension = 1800.0
+toughness = 26000.0
+crumble = 1000000000000.0
+crumb_volume = 0.0
+keep_volume = 0.0
+warning = Vector2(0.5, 1.4)
+give = 0.12
+friction = 0.5
+bounce = 0.15
+dust = Color(0.45, 0.3, 0.22, 1)
+dust_amount = 0.15
+chip = &"spark"
+chip_color = Color(1.0, 0.72, 0.32, 1)
+hit_sound = &"metal_hit"
+break_sound = &"metal_hit"
+strain_sound = &"metal_creak"

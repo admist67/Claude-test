@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="DestructMaterial" format=3]
+
+[ext_resource type="Script" path="res://destruction/destruct_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Шифер"
+density = 1900.0
+compression = 500.0
+shear = 160.0
+tension = 120.0
+toughness = 420.0
+crumble = 30000.0
+crumb_volume = 0.0004
+keep_volume = 0.0032
+warning = Vector2(0.1, 0.5)
+give = 0.003
+friction = 0.7
+bounce = 0.03
+dust = Color(0.66, 0.65, 0.62, 1)
+dust_amount = 0.5
+chip = &"crumb"
+chip_color = Color(0.62, 0.61, 0.58, 1)
+hit_sound = &"slate_hit"
+break_sound = &"slate_hit"
+strain_sound = &"slate_hit"

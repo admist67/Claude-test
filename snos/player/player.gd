@@ -1,0 +1,186 @@
+class_name Player
+extends CharacterBody3D
+## First person: walks, runs, jumps, steps over rubble and carries tools.
+
+const WALK := 3.4
+const RUN := 6.0
+const JUMP := 4.6
+const GRIP := 12.0
+const AIR_GRIP := 2.5
+const STEP := 0.42
+const EYES := 1.64
+const LOOK_SPEED := 0.0042
+const STICK_TURN := 2.6
+const STEP_LENGTH := 1.55
+
+## -1 … 1 on both axes, x to the right and y back. Its length past 0.9 means running.
+var wish := Vector2.ZERO
+var tools: Array[PlayerTool] = []
+var tool_index := 0
+
+var _yaw := 0.0
+var _pitch := 0.0
+var _walked := 0.0
+var _shake := 0.0
+var _shake_time := 0.0
+var _dip := 0.0
+var _was_falling := 0.0
+var _home := Transform3D.IDENTITY
+
+@onready var _head: Node3D = $Head
+@onready var _camera: Camera3D = $Head/Camera
+
+
+func _ready() -> void:
+	_home = global_transform
+	_yaw = rotation.y
+	rotation = Vector3.ZERO
+
+
+## Gives the player what the map has to break and the tools to do it.
+func equip(demolition: Demolition, scenes: Array[PackedScene]) -> void:
+	demolition.fx.shaken.connect(_on_shaken)
+	for scene in scenes:
+		var item: PlayerTool = scene.instantiate()
+		item.player = self
+		item.demolition = demolition
+		item.visible = tools.is_empty()
+		_camera.add_child(item)
+		tools.append(item)
+	take(0)
+
+
+func tool() -> PlayerTool:
+	return tools[tool_index]
+
+
+func take(index: int) -> void:
+	tool().put_away()
+	tool_index = posmod(index, tools.size())
+	tool().take_out()
+
+
+func look(moved: Vector2) -> void:
+	var speed := LOOK_SPEED * Tuning.value("look")
+	_yaw = wrapf(_yaw - moved.x * speed, -PI, PI)
+	_pitch = clampf(_pitch - moved.y * speed, -1.5, 1.5)
+
+
+func jump() -> void:
+	if is_on_floor():
+		velocity.y = JUMP
+
+
+func go_home() -> void:
+	global_transform = Transform3D(Basis.IDENTITY, _home.origin)
+	velocity = Vector3.ZERO
+	_yaw = _home.basis.get_euler().y
+	_pitch = 0.0
+	reset_physics_interpolation()
+
+
+func eyes() -> Transform3D:
+	return Transform3D(
+		Basis.from_euler(Vector3(_pitch, _yaw, 0)), global_position + Vector3.UP * EYES
+	)
+
+
+## What is in front of the eyes. Small debris and thin things get a little help with aiming.
+func aim(reach: float) -> Dictionary:
+	var from := eyes()
+	var space := get_world_3d().direct_space_state
+	for offset: Vector2 in [
+		Vector2.ZERO, Vector2(0, -0.09), Vector2(-0.08, 0), Vector2(0.08, 0), Vector2(0, 0.09)
+	]:
+		var way := (-from.basis.z + from.basis.x * offset.x + from.basis.y * offset.y).normalized()
+		var query := PhysicsRayQueryParameters3D.create(from.origin, from.origin + way * reach)
+		query.collision_mask = 1 | Structure.LAYER | Demolition.BIG_LAYER | Demolition.SMALL_LAYER
+		var hit := space.intersect_ray(query)
+		if hit and (hit.collider == null or offset == Vector2.ZERO):
+			hit.way = way
+			return hit
+	return {}
+
+
+func kick(power: float) -> void:
+	_shake = maxf(_shake, power)
+
+
+func _on_shaken(at: Vector3, power: float) -> void:
+	var near := 1.0 / (1.0 + global_position.distance_squared_to(at) * 0.02)
+	_shake = clampf(_shake + power * near, 0.0, 1.2)
+	if power * near > 0.12:
+		Input.vibrate_handheld(int(40 + 160 * power * near), clampf(power * near * 1.2, 0.1, 1.0))
+
+
+func _physics_process(delta: float) -> void:
+	var stick := Input.get_vector("walk_left", "walk_right", "walk_forward", "walk_back")
+	var turn := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if turn:
+		look(turn * turn.length() * STICK_TURN * delta / LOOK_SPEED)
+	if Input.is_action_just_pressed("jump"):
+		jump()
+	var push := wish if wish else stick
+	var speed := RUN if push.length() > 0.9 else WALK * minf(push.length() / 0.75, 1.0)
+	var way := Basis(Vector3.UP, _yaw) * Vector3(push.x, 0, push.y).normalized() * speed
+	var grip := GRIP if is_on_floor() else AIR_GRIP
+	velocity.x = lerpf(velocity.x, way.x, 1.0 - exp(-grip * delta))
+	velocity.z = lerpf(velocity.z, way.z, 1.0 - exp(-grip * delta))
+	if not is_on_floor():
+		velocity.y -= 12.0 * delta
+		_was_falling = velocity.y
+	elif _was_falling < -3.0:
+		_dip = clampf(-_was_falling * 0.02, 0.0, 0.22)
+		_was_falling = 0.0
+	_step_over(delta)
+	move_and_slide()
+	if global_position.y < -5.0:
+		go_home()
+	_walk_sounds(delta)
+
+
+## Lifts the feet over bricks and boards that would stop them.
+func _step_over(delta: float) -> void:
+	var move := Vector3(velocity.x, 0, velocity.z) * delta
+	if not is_on_floor() or move.length_squared() < 1e-6 or not test_move(global_transform, move):
+		return
+	var ahead := move.normalized() * maxf(move.length(), 0.09)
+	var above := global_transform.translated(Vector3.UP * STEP)
+	if test_move(global_transform, Vector3.UP * STEP) or test_move(above, ahead):
+		return
+	var down := KinematicCollision3D.new()
+	if test_move(above.translated(ahead), Vector3.DOWN * STEP, down):
+		var lift := STEP + down.get_travel().y
+		if lift > 0.01 and down.get_normal().y > 0.55:
+			global_position += Vector3.UP * lift
+			_dip = clampf(_dip + lift * 0.6, 0.0, 0.3)
+
+
+func _walk_sounds(delta: float) -> void:
+	if not is_on_floor():
+		return
+	var pace := Vector2(velocity.x, velocity.z).length()
+	_walked += pace * delta
+	if _walked > STEP_LENGTH * (1.25 if pace > WALK else 1.0):
+		_walked = 0.0
+		if tools:
+			tool().demolition.fx.sounds.play("step", global_position, 0.3 + pace * 0.05)
+
+
+func _process(delta: float) -> void:
+	_shake = move_toward(_shake, 0.0, delta * (0.6 + _shake * 2.2))
+	_dip = lerpf(_dip, 0.0, 1.0 - exp(-9.0 * delta))
+	_shake_time += delta * 34.0
+	var power := _shake * _shake * Tuning.value("shake")
+	var at := get_global_transform_interpolated().origin + Vector3.UP * (EYES - _dip)
+	at.y += sin(_walked / STEP_LENGTH * PI) * 0.028 * minf(velocity.length() / WALK, 1.4)
+	var wobble := Vector3(
+		sin(_shake_time), sin(_shake_time * 1.31 + 1.0), sin(_shake_time * 0.77 + 2.0)
+	)
+	_head.global_position = at + wobble * power * 0.03
+	_head.rotation = Vector3(_pitch, _yaw, 0) + wobble * power * 0.055
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("next_tool"):
+		take(tool_index + 1)

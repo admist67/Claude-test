@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="DestructMaterial" format=3]
+
+[ext_resource type="Script" path="res://destruction/destruct_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Стекло"
+density = 2500.0
+compression = 300.0
+shear = 150.0
+tension = 120.0
+softness = 5.0
+toughness = 45.0
+crumble = 1.0
+crumb_volume = 1.0
+keep_volume = 1.0
+warning = Vector2(0.02, 0.1)
+give = 0.001
+friction = 0.4
+bounce = 0.1
+dust = Color(0.8, 0.85, 0.85, 1)
+dust_amount = 0.0
+chip = &"glass"
+chip_color = Color(0.72, 0.84, 0.84, 1)
+hit_sound = &"glass_break"
+break_sound = &"glass_break"
+strain_sound = &"glass_break"

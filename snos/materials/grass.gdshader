@@ -13,11 +13,11 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(grass_low, grass_high, clamp(COLOR.r * 0.75 + tone * 0.45, 0.0, 1.0)) * mix(0.35, 1.05, COLOR.r) * (0.75 + 0.5 * tone);
+	ALBEDO = mix(grass_low, grass_high, clamp(COLOR.r * 0.75 + tone * 0.45, 0.0, 1.0)) * mix(0.75, 1.25, COLOR.r) * (0.75 + 0.5 * tone);
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.15;
-	AO = mix(0.35, 1.0, COLOR.r);
+	AO = mix(0.7, 1.0, COLOR.r);
 	AO_LIGHT_AFFECT = 0.6;
 	BACKLIGHT = sun_glow * ALBEDO * COLOR.r * 1.4;
-	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.6));
+	NORMAL = normalize(mix(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, 0.9));
 }

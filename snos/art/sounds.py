@@ -1,0 +1,142 @@
+"""All sounds of the test ground, synthesised from noise and ringing modes: python sounds.py OUT_DIR"""
+import sys, zlib
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import butter, sosfilt, fftconvolve
+
+R = 44100
+
+
+def rng_of(name): return np.random.default_rng(zlib.crc32(name.encode()))
+def t(sec): return np.arange(round(R * sec)) / R
+def band(x, lo, hi, order=2): return sosfilt(butter(order, [max(lo, 20) / (R / 2), min(hi, 20000) / (R / 2)], "band", output="sos"), x)
+def low(x, f, order=2): return sosfilt(butter(order, f / (R / 2), "low", output="sos"), x)
+def env(sec, attack, decay): x = t(sec); return np.minimum(x / max(attack, 1e-4), 1) * np.exp(-np.maximum(x - attack, 0) / decay)
+def noise(r, sec): return r.standard_normal(round(R * sec))
+
+
+def modes(r, sec, freqs, decays, amps=None, detune=0.01):
+    x = t(sec); out = np.zeros_like(x)
+    for i, (f, d) in enumerate(zip(freqs, decays)):
+        f *= 1 + r.normal(0, detune)
+        out += (amps[i] if amps else 1 / (i + 1)) * np.sin(2 * np.pi * f * x + r.uniform(0, 6.28)) * np.exp(-x / d)
+    return out
+
+
+def put(out, x, at, gain=1.0):
+    i = int(at * R); n = min(len(x), len(out) - i)
+    if n > 0: out[i:i + n] += x[:n] * gain
+
+
+def yard(r, x, amount=0.18, size=0.5):
+    ir = noise(r, size) * np.exp(-t(size) / (size / 5)); ir = low(ir, 3500); ir[: round(0.012 * R)] = 0
+    wet = fftconvolve(x, ir / np.sqrt((ir ** 2).sum()))
+    out = np.zeros(len(wet)); out[: len(x)] = x
+    return out + wet * amount
+
+
+def grains(r, sec, count, make, spread):
+    out = np.zeros(round(R * sec))
+    for _ in range(count): put(out, make(), min(abs(r.exponential(spread)), sec * 0.9), r.uniform(0.15, 1) ** 1.5)
+    return out
+
+
+def thud(r, f, sec=0.35, d=0.07): x = t(sec); return np.sin(2 * np.pi * (f * x + f * 0.6 * 0.03 * (1 - np.exp(-x / 0.03)))) * np.exp(-x / d)
+
+
+def brick_hit(r):
+    o = env(0.5, 0.001, 0.02) * band(noise(r, 0.5), 700, 5200) * 1.2 + np.pad(thud(r, r.uniform(85, 110)), (0, round(0.15 * R)))[: round(0.5 * R)] * 1.3
+    return o + modes(r, 0.5, [1240, 2130, 3010], [0.012, 0.01, 0.008]) * 0.4 + grains(r, 0.5, 14, lambda: env(0.05, 0.0005, 0.006) * band(noise(r, 0.05), 1500, 7000), 0.1) * 0.5
+
+
+def brick_fall(r):
+    return grains(r, 1.1, 46, lambda: env(0.09, 0.0006, r.uniform(0.006, 0.02)) * band(noise(r, 0.09), r.uniform(350, 1100), r.uniform(2600, 6500)) + modes(r, 0.09, [r.uniform(700, 1900)], [0.01]) * 0.35, 0.24) + env(1.1, 0.01, 0.22) * low(noise(r, 1.1), 420) * 0.7
+
+
+def wood_hit(r):
+    f = r.uniform(150, 220)
+    return modes(r, 0.45, [f, f * 2.4, f * 4.1, f * 6.3], [0.07, 0.04, 0.025, 0.015], [1, 0.7, 0.4, 0.25], 0.03) * 1.2 + env(0.45, 0.0008, 0.012) * band(noise(r, 0.45), 500, 4200)
+
+
+def wood_crack(r):
+    o = np.zeros(round(0.9 * R)); at = 0
+    for i in range(r.integers(5, 10)):
+        g = env(0.1, 0.0003, r.uniform(0.004, 0.018)) * band(noise(r, 0.1), r.uniform(900, 1800), 9000) + modes(r, 0.1, [r.uniform(350, 900), r.uniform(1200, 2400)], [0.018, 0.01]) * 0.5
+        put(o, g, at, r.uniform(0.35, 1)); at += r.exponential(0.045)
+    return o + np.pad(wood_hit(r), (0, len(o) - round(0.45 * R))) * 0.6
+
+
+def concrete_hit(r):
+    return env(0.6, 0.001, 0.03) * band(noise(r, 0.6), 300, 3600) * 1.1 + np.pad(thud(r, r.uniform(58, 74), 0.45, 0.10), (0, round(0.15 * R)))[: round(0.6 * R)] * 1.6 + grains(r, 0.6, 10, lambda: env(0.06, 0.0006, 0.008) * band(noise(r, 0.06), 900, 5000), 0.14) * 0.4
+
+
+def concrete_fall(r):
+    return grains(r, 1.4, 34, lambda: env(0.14, 0.001, r.uniform(0.012, 0.035)) * band(noise(r, 0.14), r.uniform(180, 600), r.uniform(1500, 4000)), 0.3) + env(1.4, 0.015, 0.3) * low(noise(r, 1.4), 240) * 1.5
+
+
+def glass_break(r):
+    return grains(r, 1.2, 42, lambda: modes(r, 0.22, [r.uniform(2300, 8200), r.uniform(4000, 12000)], [r.uniform(0.01, 0.06), 0.02]), 0.2) + env(1.2, 0.0005, 0.02) * band(noise(r, 1.2), 2500, 14000) * 1.4
+
+
+def metal_hit(r):
+    f = r.uniform(190, 330)
+    return modes(r, 1.3, [f, f * 1.51, f * 2.37, f * 3.43, f * 4.9, f * 7.2], [0.35, 0.28, 0.2, 0.14, 0.09, 0.05], [0.8, 0.9, 0.8, 0.6, 0.5, 0.35], 0.04) + env(1.3, 0.0005, 0.008) * band(noise(r, 1.3), 1500, 9000)
+
+
+def metal_creak(r): return creak(r, 260, 1.3, 5) * 1.0
+def wood_creak(r): return creak(r, 130, 1.2, 9)
+
+
+def creak(r, f, sec, rough):
+    x = t(sec); rate = 26 + 22 * np.sin(np.pi * x / sec) + low(noise(r, sec), 6) * 900
+    phase = np.cumsum(np.maximum(rate, 6)) / R; ticks = np.diff(np.floor(phase), prepend=0) > 0
+    pulse = np.zeros_like(x); pulse[ticks] = r.uniform(0.4, 1, ticks.sum())
+    body = modes(r, 0.12, [f, f * 2.7, f * 5.2, f * rough], [0.03, 0.02, 0.012, 0.008], None, 0.05)
+    return fftconvolve(pulse, body)[: len(x)] * np.sin(np.pi * x / sec) ** 0.7
+
+
+def stone_creak(r):
+    return grains(r, 1.0, 26, lambda: env(0.05, 0.0004, r.uniform(0.002, 0.01)) * band(noise(r, 0.05), 900, 6000), 0.35) * 0.9 + env(1.0, 0.2, 0.3) * low(noise(r, 1.0), 130) * 1.1
+
+
+def slate_hit(r):
+    return modes(r, 0.5, [900, 1730, 2910], [0.03, 0.02, 0.014], [1, 0.8, 0.5], 0.08) * 0.8 + env(0.5, 0.0005, 0.015) * band(noise(r, 0.5), 1200, 9000) + grains(r, 0.5, 12, lambda: modes(r, 0.05, [r.uniform(1500, 4200)], [0.008]), 0.12) * 0.6
+
+
+def rumble(r):
+    x = noise(r, 3.2); e = np.minimum(t(3.2) / 0.25, 1) * np.exp(-np.maximum(t(3.2) - 0.7, 0) / 0.8)
+    return (low(x, 110, 3) * 3.2 + low(x, 420) * 0.5) * e + grains(r, 3.2, 90, lambda: env(0.12, 0.002, 0.03) * band(noise(r, 0.12), 150, 1800), 0.8) * 0.35
+
+
+def explosion(r):
+    s = 3.0; x = t(s); f = 34 + 95 * np.exp(-x / 0.07)
+    o = np.sin(2 * np.pi * np.cumsum(f) / R) * np.exp(-x / 0.42) * 2.4 + env(s, 0.001, 0.05) * noise(r, s) * 1.5
+    return np.tanh((o + low(noise(r, s), 700) * env(s, 0.004, 0.34) * 2.6 + low(noise(r, s), 160, 3) * env(s, 0.03, 0.9) * 3.4) * 1.1)
+
+
+def swing(r):
+    s = 0.42; x = t(s); e = np.exp(-((x - 0.2) / 0.075) ** 2); n = noise(r, s)
+    return (band(n, 260, 900) * 0.8 + band(n, 700, 2400) * e * 0.5) * e
+
+
+def step(r): return env(0.2, 0.004, 0.03) * band(noise(r, 0.2), 180, 2200) * 0.9 + grains(r, 0.2, 9, lambda: env(0.03, 0.0006, 0.004) * band(noise(r, 0.03), 1200, 6000), 0.05) * 0.4
+def beep(r): return modes(r, 0.12, [2100, 4200], [0.2, 0.1], [1, 0.25], 0) * np.minimum(1, (0.12 - t(0.12)) / 0.01)
+def place(r): return env(0.2, 0.001, 0.012) * band(noise(r, 0.2), 500, 5000) + modes(r, 0.2, [310, 820], [0.03, 0.015])
+
+
+def wind(r):
+    s = 12.0; n = noise(r, s + 1); g = low(noise(r, s + 1), 0.5, 1); g = 0.6 + 0.4 * g / np.abs(g).max()
+    x = band(n, 120, 620) * g + band(n, 1500, 5200) * 0.05 * g
+    k = R; f = np.linspace(0, 1, k); x[:k] = x[:k] * np.sqrt(f) + x[-k:] * np.sqrt(1 - f)
+    return x[: round(s * R)]
+
+
+COUNT = dict(brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1)
+DRY = {"wind", "beep", "swing", "step", "place"}
+if __name__ == "__main__":
+    for name, n in COUNT.items():
+        for i in range(n):
+            r = rng_of(f"{name}{i}"); x = globals()[name](r)
+            if name not in DRY: x = yard(r, x, 0.32 if name == "explosion" else 0.16, 1.2 if name == "explosion" else 0.45)
+            if name != "wind": x = x[: np.nonzero(np.abs(x) > np.abs(x).max() * 0.002)[0][-1] + 1]; k = min(300, len(x)); x[-k:] *= np.linspace(1, 0, k)
+            wavfile.write(f"{sys.argv[1]}/{name}_{i}.wav", R, (x / np.abs(x).max() * (0.5 if name == "wind" else 0.92) * 32767).astype(np.int16))

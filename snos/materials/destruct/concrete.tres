@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="DestructMaterial" format=3]
+
+[ext_resource type="Script" path="res://destruction/destruct_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Бетон"
+density = 2350.0
+compression = 1500.0
+shear = 190.0
+tension = 130.0
+bursts = true
+toughness = 9500.0
+crumble = 400000.0
+crumb_volume = 0.0012
+keep_volume = 0.004
+warning = Vector2(0.4, 1.4)
+give = 0.007
+friction = 0.85
+bounce = 0.02
+dust = Color(0.66, 0.64, 0.6, 1)
+dust_amount = 1.2
+chip = &"crumb"
+chip_color = Color(0.55, 0.54, 0.5, 1)
+hit_sound = &"concrete_hit"
+break_sound = &"concrete_fall"
+strain_sound = &"stone_creak"

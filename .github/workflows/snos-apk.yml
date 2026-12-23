@@ -82,6 +82,8 @@ jobs:
           {
             godot --headless --path . --import
             godot --headless --path . -s res://tests/test_support_graph.gd
+            godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_collapse.gd
+            godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_controls.gd
             godot --headless --path . --export-release Android build/snos.apk
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
           test -s build/snos.apk

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="DestructMaterial" format=3]
+
+[ext_resource type="Script" path="res://destruction/destruct_material.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Кирпич"
+density = 1800.0
+compression = 260.0
+shear = 46.0
+tension = 24.0
+bursts = true
+toughness = 3600.0
+crumble = 52000.0
+crumb_volume = 0.0009
+keep_volume = 0.016
+warning = Vector2(0.3, 1.2)
+give = 0.007
+friction = 0.85
+bounce = 0.03
+dust = Color(0.62, 0.44, 0.34, 1)
+dust_amount = 1.0
+chip = &"crumb"
+chip_color = Color(0.6, 0.27, 0.17, 1)
+hit_sound = &"brick_hit"
+break_sound = &"brick_fall"
+strain_sound = &"stone_creak"

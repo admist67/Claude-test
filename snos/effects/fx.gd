@@ -1,0 +1,263 @@
+class_name Fx
+extends Node3D
+## Everything seen and heard around a break: dust, chips, sparks, fire, soot, sounds, shaking.
+
+## Asks the camera to shake and the phone to buzz. `power` is 1 for a charge next to you.
+signal shaken(at: Vector3, power: float)
+
+const SCORCHES := 12
+const PUFFS_PER_TICK := 26
+
+var _puffs: ParticlePool
+var _chips: Dictionary[StringName, ParticlePool] = {}
+var _scorches: Array[MeshInstance3D] = []
+var _next_scorch := 0
+var _budget := 0
+var _rumbled := 0.0
+
+@onready var sounds: SoundPool = $Sounds
+@onready var _flash: OmniLight3D = $Flash
+
+
+func _ready() -> void:
+	var smoke := ShaderMaterial.new()
+	smoke.shader = load("res://effects/puff.gdshader")
+	smoke.set_shader_parameter("puffs", load("res://effects/puffs.webp"))
+	var sprite := QuadMesh.new()
+	var air := {"gravity": -0.12, "drag": 1.6, "swirl": 0.5, "tumble": 0.0, "ground": 0.15}
+	_puffs = _pool(420, sprite, smoke, air)
+	var chip := ShaderMaterial.new()
+	chip.shader = load("res://effects/chip.gdshader")
+	_chips[&"crumb"] = _pool(700, _lump(Vector3(1.0, 0.75, 0.85)), chip, {"bounce": 0.25})
+	_chips[&"splinter"] = _pool(500, _lump(Vector3(0.22, 0.13, 2.6)), chip, {"bounce": 0.3})
+	_chips[&"glass"] = _pool(600, _flake(), chip, {"bounce": 0.35, "tumble": 14.0})
+	var spark := ShaderMaterial.new()
+	spark.shader = load("res://effects/spark.gdshader")
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.12, 0.12, 2.4)
+	_chips[&"spark"] = _pool(200, streak, spark, {"bounce": 0.5, "tumble": 0.0, "drag": 0.8})
+	_make_scorches()
+
+
+func _physics_process(delta: float) -> void:
+	_budget = PUFFS_PER_TICK
+	_rumbled = maxf(_rumbled - delta, 0.0)
+	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 90.0)
+	_flash.visible = _flash.light_energy > 0.0
+
+
+func restore() -> void:
+	for mark in _scorches:
+		mark.visible = false
+
+
+## A tool struck a surface.
+func hit(material: DestructMaterial, at: Vector3, normal: Vector3, energy: float) -> void:
+	var power := clampf(energy / 900.0, 0.3, 2.5)
+	chips(material, at + normal * 0.03, normal * 2.6 * power, 10 + int(8 * power), 1.0)
+	dust(material, at + normal * 0.08, normal * 0.9, 0.55 * power, 3)
+	sounds.play(material.hit_sound, at, 1.1, 1.0)
+
+
+## A piece landed on something.
+func land(
+	material: DestructMaterial, at: Vector3, energy: float, speed: float, volume: float
+) -> void:
+	var size := clampf(pow(volume, 1.0 / 3.0), 0.05, 2.0)
+	var loud := clampf(energy / 1500.0, 0.0, 1.0)
+	sounds.play(
+		material.break_sound if energy > 260.0 else material.hit_sound,
+		at,
+		0.12 + sqrt(loud) * 1.2,
+		clampf(1.35 - size * 0.6, 0.55, 1.3)
+	)
+	if energy > 60.0:
+		dust(
+			material,
+			at + Vector3.UP * 0.05,
+			Vector3.UP * 0.35,
+			size * 1.1 + loud,
+			1 + int(loud * 4)
+		)
+		chips(
+			material,
+			at + Vector3.UP * 0.05,
+			Vector3.UP * minf(speed, 5.0) * 0.4,
+			int(2 + loud * 10),
+			0.9
+		)
+	if energy > 4000.0:
+		shaken.emit(at, clampf(energy / 60000.0, 0.05, 0.6))
+
+
+## An overloaded joint starts to creak.
+func strain(material: DestructMaterial, at: Vector3) -> void:
+	sounds.play(material.strain_sound, at, 0.9, 0.9)
+	dust(material, at, Vector3.DOWN * 0.7, 0.35, 3)
+
+
+func give_way(material: DestructMaterial, at: Vector3, area: float) -> void:
+	var size := clampf(sqrt(area), 0.05, 0.6)
+	sounds.play(material.break_sound, at, 0.35 + size, 1.2 - size * 0.5)
+	dust(material, at, Vector3.DOWN * 0.3, 0.25 + size, 1)
+	chips(material, at, Vector3.DOWN * 0.6, 3 + int(size * 10.0), 0.8)
+
+
+func come_loose(material: DestructMaterial, at: Vector3, volume: float) -> void:
+	if volume > 0.004:
+		dust(material, at, Vector3.ZERO, clampf(pow(volume, 1.0 / 3.0) * 1.2, 0.25, 1.4), 1)
+	if volume > 0.35 and _rumbled <= 0.0:
+		_rumbled = 0.8
+		sounds.play(
+			"rumble", at, clampf(0.5 + volume * 0.25, 0.5, 1.6), 1.1 - minf(volume * 0.06, 0.4)
+		)
+		shaken.emit(at, clampf(volume * 0.06, 0.05, 0.35))
+
+
+## A piece too small to simulate turns into chips.
+func crumble(material: DestructMaterial, at: Vector3, velocity: Vector3, volume: float) -> void:
+	var size := pow(maxf(volume, 1e-7), 1.0 / 3.0)
+	chips(material, at, velocity * 0.8, clampi(int(size * 60.0), 3, 14), 1.0 + size * 3.0)
+	if material.dust_amount > 0.0:
+		dust(material, at, velocity * 0.2, 0.2 + size * 1.5, 1)
+	if material.chip == &"glass":
+		sounds.play(material.break_sound, at, 0.8, 1.0)
+
+
+func explosion(at: Vector3, radius: float) -> void:
+	sounds.play("explosion", at, 2.0, randf_range(0.9, 1.05))
+	shaken.emit(at, 1.0)
+	_flash.position = at + Vector3.UP * 0.3
+	_flash.light_energy = 16.0
+	_flash.visible = true
+	for i in 18:
+		var out := _around() * randf_range(1.0, 5.5)
+		_puffs.throw(
+			at + out * 0.05,
+			out,
+			Color(0.13, 0.12, 0.11, 1.95),
+			randf_range(0.7, 1.5),
+			radius * randf_range(0.5, 0.95)
+		)
+	for i in 14:
+		var side := (
+			Vector3(randf_range(-1, 1), randf_range(0.0, 0.35), randf_range(-1, 1)).normalized()
+		)
+		_puffs.throw(
+			at,
+			side * randf_range(4.0, 10.0),
+			Color(0.55, 0.49, 0.41, 0.6),
+			randf_range(1.6, 3.4),
+			radius * randf_range(0.7, 1.2)
+		)
+	for i in 46:
+		var fly := (_around() + Vector3.UP * 0.4) * randf_range(4.0, 15.0)
+		_chips[&"spark"].throw_along(
+			at, fly, Color.WHITE, randf_range(0.25, 0.9), randf_range(0.05, 0.14)
+		)
+	if at.y < 1.6:
+		_scorch(at, radius * 1.3)
+
+
+func chips(material: DestructMaterial, at: Vector3, push: Vector3, count: int, size: float) -> void:
+	var pool := _chips[material.chip]
+	var spread := 0.7 + push.length() * 0.45
+	for i in count:
+		var fly := push * randf_range(0.3, 1.2) + _around() * spread * randf_range(0.3, 1.2)
+		if material.chip == &"spark":
+			pool.throw_along(
+				at, fly * 1.8, Color.WHITE, randf_range(0.15, 0.45), randf_range(0.03, 0.08)
+			)
+			continue
+		var color := material.chip_color
+		color.a = 0.0 if material.chip == &"glass" else 1.0
+		pool.throw(
+			at + _around() * 0.06,
+			fly,
+			color,
+			randf_range(3.0, 9.0),
+			size * randf_range(0.012, 0.04)
+		)
+
+
+func dust(material: DestructMaterial, at: Vector3, push: Vector3, size: float, count: int) -> void:
+	var amount := material.dust_amount * Tuning.value("dust")
+	if amount <= 0.05:
+		return
+	for i in count:
+		if _budget <= 0:
+			return
+		_budget -= 1
+		var color := material.dust
+		color.a = clampf(0.5 * amount, 0.0, 0.8)
+		_puffs.throw(
+			at + _around() * size * 0.25,
+			push * randf_range(0.5, 1.4) + _around() * 0.5 * (0.5 + size),
+			color,
+			randf_range(1.2, 2.6) * (0.7 + size * 0.5),
+			size * randf_range(0.8, 1.7) * (0.7 + 0.3 * amount)
+		)
+
+
+func _around() -> Vector3:
+	return Vector3(randfn(0.0, 0.6), randfn(0.0, 0.6), randfn(0.0, 0.6))
+
+
+func _pool(count: int, shape: Mesh, look: Material, motion: Dictionary) -> ParticlePool:
+	var pool := ParticlePool.new(count, shape, look, motion)
+	add_child(pool)
+	return pool
+
+
+## An uneven little box.
+func _lump(size: Vector3) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	var corners: Array[Vector3] = []
+	for i in 8:
+		var side := Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1)
+		var skew := 0.65 + 0.35 * fposmod(i * 0.618 + 0.3, 1.0)
+		corners.append(side * size * 0.5 * skew)
+	for face: Array in [
+		[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]
+	]:
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			tool.add_vertex(corners[face[i]])
+	tool.generate_normals()
+	return tool.commit()
+
+
+func _flake() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for corner: Vector3 in [Vector3(-0.9, -0.5, 0), Vector3(1.1, -0.2, 0), Vector3(-0.1, 1.0, 0)]:
+		tool.set_normal(Vector3.BACK)
+		tool.add_vertex(corner)
+	return tool.commit()
+
+
+func _make_scorches() -> void:
+	var look := StandardMaterial3D.new()
+	look.albedo_texture = load("res://effects/scorch.webp")
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	look.roughness = 1.0
+	look.render_priority = -1
+	var plane := PlaneMesh.new()
+	plane.material = look
+	for i in SCORCHES:
+		var mark := MeshInstance3D.new()
+		mark.mesh = plane
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mark.visible = false
+		add_child(mark)
+		_scorches.append(mark)
+
+
+func _scorch(at: Vector3, size: float) -> void:
+	var mark := _scorches[_next_scorch]
+	_next_scorch = (_next_scorch + 1) % SCORCHES
+	var turn := Basis(Vector3.UP, randf() * TAU).scaled(Vector3(size, 1.0, size))
+	mark.transform = Transform3D(turn, Vector3(at.x, 0.012 + 0.001 * _next_scorch, at.z))
+	mark.visible = true
+	mark.reset_physics_interpolation()

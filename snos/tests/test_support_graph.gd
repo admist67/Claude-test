@@ -1,13 +1,20 @@
 extends SceneTree
 ## godot --headless --path . -s res://tests/test_support_graph.gd   (exit 0 = green)
 
+const BUILDINGS: Array[String] = [
+	"test_brick_wall", "test_log_wall", "test_concrete", "test_glass", "test_metal", "test_house"
+]
+
 var _failed := 0
 
 
 func _initialize() -> void:
-	_test_tower_loads()
+	_test_tower()
 	_test_cut_tower_falls_as_one()
 	_test_two_posts_share_a_beam()
+	for building in BUILDINGS:
+		_test_building_stands(building)
+	_test_house_without_a_wall()
 	print("support graph: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
 
@@ -18,44 +25,109 @@ func _check(ok: bool, what: String) -> void:
 		printerr("[Failed] " + what)
 
 
-func _tower(height: int) -> SupportGraph:
+func _graph(masses: Array, anchored: Array, bonds: Array) -> SupportGraph:
 	var graph := SupportGraph.new()
-	for i in height:
-		graph.add_element(10.0, i == 0)
-		if i > 0:
-			graph.add_bond(i - 1, i, 100.0)
-	graph.build()
+	graph.mass = PackedFloat32Array(masses)
+	graph.anchored = PackedInt32Array(anchored)
+	graph.center.resize(masses.size())
+	graph.bond_middle.resize(bonds.size())
+	graph.bond_width.resize(bonds.size())
+	graph.bond_width.fill(1.0)
+	var capacity := PackedFloat32Array()
+	var easy := PackedInt32Array()
+	var hard := PackedInt32Array()
+	for bond: Array in bonds:  # upper, lower, capacity
+		graph.bond_a.append(bond[0])
+		graph.bond_b.append(bond[1])
+		capacity.append(bond[2])
+		easy.append(1)
+		hard.append(6)
+	graph.setup(capacity, capacity, easy, hard)
 	return graph
 
 
-func _test_tower_loads() -> void:
-	var graph := _tower(5)
+func _tower() -> SupportGraph:
+	return _graph(
+		[10, 10, 10, 10, 10, 10],
+		[1, 0, 0, 0, 0, 0],
+		[[1, 0, 45], [2, 1, 45], [3, 2, 45], [4, 3, 45], [5, 4, 45]]
+	)
+
+
+func _test_tower() -> void:
+	var graph := _tower()
 	graph.solve()
 	_check(graph.islands.is_empty(), "a standing tower has no islands")
-	_check(is_equal_approx(graph.bond_load[0], 40.0), "the lowest bond carries all above it")
-	_check(is_equal_approx(graph.bond_load[3], 10.0), "the top bond carries one block")
+	_check(
+		graph.overloaded.size() == 1 and graph.overloaded.has(0),
+		"only the lowest bond is overloaded"
+	)
+	graph.solve(0.5)
+	_check(graph.overloaded.is_empty(), "half the weight overloads nothing")
 
 
 func _test_cut_tower_falls_as_one() -> void:
-	var graph := _tower(6)
-	graph.alive[2] = 0
+	var graph := _tower()
+	graph.bond_health[2] = 0.0
 	graph.solve()
 	_check(graph.islands.size() == 1, "one island above the cut")
 	_check(graph.islands[0].size() == 3, "the island keeps all three blocks")
-	_check(is_equal_approx(graph.bond_load[0], 10.0), "the stump carries only itself")
+	_check(graph.overloaded.is_empty(), "the stump carries only itself")
 
 
 func _test_two_posts_share_a_beam() -> void:
-	var graph := SupportGraph.new()
-	graph.add_element(5.0, true)
-	graph.add_element(5.0, true)
-	graph.add_element(30.0, false)
-	var strong := graph.add_bond(0, 2, 200.0)
-	var weak := graph.add_bond(1, 2, 100.0)
-	graph.build()
+	var graph := _graph([5, 5, 30], [1, 1, 0], [[2, 0, 24], [2, 1, 12]])
 	graph.solve()
-	_check(is_equal_approx(graph.bond_load[strong], 20.0), "the strong post takes two thirds")
-	_check(is_equal_approx(graph.bond_load[weak], 10.0), "the weak post takes one third")
-	graph.bond_alive[strong] = 0
+	_check(graph.overloaded.is_empty(), "two posts hold the beam")
+	graph.bond_health[0] = 0.0
 	graph.solve()
-	_check(is_equal_approx(graph.bond_load[weak], 30.0), "the last post takes everything")
+	_check(is_equal_approx(graph.overloaded.get(1, 0.0), 2.5), "the weak post alone is overloaded")
+
+
+func _structure(building: String) -> Structure:
+	return Structure.new(building, Transform3D.IDENTITY, RID())
+
+
+func _test_building_stands(building: String) -> void:
+	var structure := _structure(building)
+	var began := Time.get_ticks_usec()
+	structure.graph.solve()
+	var spent := (Time.get_ticks_usec() - began) / 1000.0
+	_check(structure.graph.islands.is_empty(), building + " has loose shards")
+	structure.graph.solve(100.0)  # so that every loaded bond is reported
+	var worst := 0.0
+	var worst_bond := -1
+	for bond in structure.graph.overloaded:
+		if structure.graph.overloaded[bond] > worst:
+			worst = structure.graph.overloaded[bond]
+			worst_bond = bond
+	worst /= 100.0
+	var where := structure.bond_middle[worst_bond] if worst_bond >= 0 else Vector3.ZERO
+	var what := structure.material_of(structure.blueprint.bond_a[worst_bond]).title
+	print(
+		(
+			"%s: %.0f kg, strained to %d%% (%s at %.1v), solved in %.2f ms"
+			% [building, structure.total_mass, worst * 100.0, what, where, spent]
+		)
+	)
+	_check(worst < 0.75, building + " can hardly carry itself")
+	structure.free_bodies()
+
+
+func _test_house_without_a_wall() -> void:
+	var structure := _structure("test_house")
+	for shard in structure.center.size():
+		if structure.center[shard].z > 1.7 and structure.center[shard].y < 1.2:
+			structure.graph.standing[shard] = 0
+	structure.graph.solve()
+	var fallen := 0
+	for island in structure.graph.islands:
+		fallen += island.size()
+	print(
+		(
+			"house without the foot of the front wall: %d shards loose, %d bonds overloaded"
+			% [fallen, structure.graph.overloaded.size()]
+		)
+	)
+	_check(fallen + structure.graph.overloaded.size() > 0, "a house without a wall must suffer")
+	structure.free_bodies()

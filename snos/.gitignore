@@ -30,3 +30,4 @@
 /build/
 *.tmp
 # <<< studioigor:godot
+__pycache__/

@@ -1,0 +1,74 @@
+class_name SoundPool
+extends Node3D
+## Plays variants of a sound at a place. Quiet repeats within a few hundredths are dropped.
+
+const FOLDER := "res://audio/"
+const VARIANTS := {
+	"brick_hit": 3,
+	"brick_fall": 3,
+	"wood_hit": 3,
+	"wood_crack": 3,
+	"concrete_hit": 3,
+	"concrete_fall": 3,
+	"glass_break": 3,
+	"metal_hit": 3,
+	"slate_hit": 3,
+	"wood_creak": 3,
+	"stone_creak": 3,
+	"metal_creak": 2,
+	"rumble": 2,
+	"explosion": 2,
+	"swing": 2,
+	"step": 4,
+	"beep": 1,
+	"place": 1,
+}
+const VOICES := 24
+const GAP := 0.05
+
+var _streams: Dictionary[String, Array] = {}
+var _voices: Array[AudioStreamPlayer3D] = []
+var _last: Dictionary[String, float] = {}
+var _loudness: Array[float] = []
+
+
+func _ready() -> void:
+	for key: String in VARIANTS:
+		var variants := []
+		for i in VARIANTS[key]:
+			variants.append(load("%s%s_%d.wav" % [FOLDER, key, i]))
+		_streams[key] = variants
+	for i in VOICES:
+		var voice := AudioStreamPlayer3D.new()
+		voice.unit_size = 9.0
+		voice.max_db = 4.0
+		voice.attenuation_filter_cutoff_hz = 9000.0
+		voice.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(voice)
+		_voices.append(voice)
+		_loudness.append(0.0)
+
+
+func play(key: String, at: Vector3, loudness := 1.0, pitch := 1.0) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if loudness < 0.03 or now - _last.get(key, -1.0) < GAP and loudness < 0.9:
+		return
+	var chosen := -1
+	for i in VOICES:
+		if not _voices[i].playing:
+			chosen = i
+			break
+		if _loudness[i] < loudness and (chosen < 0 or _loudness[i] < _loudness[chosen]):
+			chosen = i
+	if chosen < 0:
+		return
+	_last[key] = now
+	_loudness[chosen] = loudness
+	var voice := _voices[chosen]
+	voice.stream = _streams[key].pick_random()
+	voice.position = at
+	voice.volume_db = linear_to_db(minf(loudness, 2.0))
+	voice.pitch_scale = maxf(
+		pitch * randf_range(0.92, 1.08) * lerpf(0.45, 1.0, Engine.time_scale), 0.1
+	)
+	voice.play()
