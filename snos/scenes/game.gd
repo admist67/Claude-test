@@ -46,7 +46,7 @@ func _ready() -> void:
 	player.equip(demolition, TOOLS)
 	($FrameKeeper as FrameKeeper).demolition = demolition
 	($FrameKeeper as FrameKeeper).sun = $Daylight/Sun
-	_speed.game = self
+	_speed.start(self, $FrameKeeper)
 	_panel.speed_test_asked.connect(_test_speed)
 	player.tools[1].connect(&"count_changed", _on_charges_changed)
 	_make_buttons()
@@ -146,7 +146,7 @@ func _on_charges_changed(count: int) -> void:
 
 
 func _set_paused(paused: bool) -> void:
-	if not ready_to_play:
+	if not ready_to_play or _speed.busy:
 		return
 	get_tree().paused = paused
 	_pause.visible = paused

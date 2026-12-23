@@ -17,6 +17,7 @@ var _placed: Array[Node3D] = []
 var _riders: Array[Dictionary] = []
 var _homes: Array[Transform3D] = []
 var _fuse := -1.0
+var _wanted := false
 var _place_time := 9.0
 var _remote_time := 9.0
 
@@ -30,8 +31,12 @@ func _ready() -> void:
 
 
 func press() -> void:
-	if _placed.size() >= MOST or _place_time < 0.3 or _fuse >= 0.0:
-		return
+	_wanted = _placed.size() < MOST and _place_time >= 0.3 and _fuse < 0.0
+
+
+## Only within a tick: between ticks the physics runs in its own thread and answers nothing.
+func _place() -> void:
+	_wanted = false
 	var hit := player.aim(REACH)
 	if hit.is_empty():
 		return
@@ -71,6 +76,7 @@ func clear() -> void:
 	_riders.clear()
 	_homes.clear()
 	_fuse = -1.0
+	_wanted = false
 	count_changed.emit(0)
 
 
@@ -92,6 +98,8 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _wanted:
+		_place()
 	if _fuse < 0.0:
 		return
 	_fuse -= delta

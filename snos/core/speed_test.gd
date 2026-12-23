@@ -1,28 +1,30 @@
 class_name SpeedTest
 extends Control
-## Finds out what the phone spends its time on: switches parts of the picture off one after another
-## and shows what each of them costs. Also remembers the heaviest moments since the last test.
+## Finds out what the phone spends its time on: brings the biggest house down twice, as in the
+## game and with a very light picture, and shows how long every part of a frame took. Also
+## remembers the heaviest frame of the game since the last test.
 
 signal finished
 
-const SETTLE := 0.35
-const MEASURE := 0.9
-const DUST_AHEAD := 9.0
-const INTRO := "Замер: стой на месте, %d из %d"
+const WATCH := 8.0
+const SETTLE := 1.0
+const MARGIN := 9.0
+const EYES := 1.6
+const CHARGE := 60000.0
+## So many moving pieces are a collapse; hitches without one are none of the game's.
+const COLLAPSE := 30
+const LATE := 25.0
+const JERK := 50.0
 
 var game: Game
+var busy := false
 
-var _rows: Array[String] = []
-var _busy := false
-# Milliseconds the scripts took in the longest tick of this second and of the one before.
-var _tick_began := 0
-var _script_now := 0.0
-var _script_before := 0.0
-var _seen := 0.0
-var _worst_physics := 0.0
-var _worst_script := 0.0
+var _keeper: FrameKeeper
+var _frames: Array[PackedFloat32Array] = []
+var _most_moving := 0
+var _worst := PackedFloat32Array()
 var _worst_moving := 0
-var _worst_drawing := 0.0
+var _jerks := 0
 
 @onready var _text: Label = $Panel/Rows/Text
 @onready var _close: Button = $Panel/Rows/Close
@@ -30,119 +32,165 @@ var _worst_drawing := 0.0
 
 func _ready() -> void:
 	visible = false
-	process_physics_priority = 1000
 	_close.pressed.connect(func() -> void: visible = false)
-	get_tree().physics_frame.connect(func() -> void: _tick_began = Time.get_ticks_usec())
 
 
-func _physics_process(_delta: float) -> void:
-	_script_now = maxf(_script_now, (Time.get_ticks_usec() - _tick_began) / 1000.0)
-
-
-func _process(_delta: float) -> void:
-	if _busy or not game or not game.ready_to_play:
-		return
-	var view := get_viewport().get_viewport_rid()
-	var drawing := RenderingServer.viewport_get_measured_render_time_cpu(view)
-	_worst_drawing = maxf(_worst_drawing, drawing + RenderingServer.get_frame_setup_time_cpu())
-	# The engine tells the longest tick of every second once a second.
-	var physics := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
-	if physics == _seen:
-		return
-	_seen = physics
-	if physics > _worst_physics:
-		_worst_physics = physics
-		_worst_script = minf(maxf(_script_now, _script_before), physics)
-		_worst_moving = game.demolition.moving_count()
-	_script_before = _script_now
-	_script_now = 0.0
+func start(new_game: Game, keeper: FrameKeeper) -> void:
+	game = new_game
+	_keeper = keeper
+	keeper.parts.measured.connect(_note)
 
 
 func run() -> void:
-	if _busy:
+	if busy:
 		return
-	_busy = true
+	busy = true
 	visible = true
 	_close.visible = false
-	var heavy := (
-		"Самое тяжёлое до замера:\nфизика %.0f мс, из них скрипты %.0f (двигалось %d)\nотрисовка на процессоре %.0f мс"
-		% [_worst_physics, _worst_script, _worst_moving, _worst_drawing]
-	)
-	var keeper: FrameKeeper = game.get_node("FrameKeeper")
-	var level := keeper.level
-	keeper.process_mode = Node.PROCESS_MODE_DISABLED
-	keeper.use(0)
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	_rows.clear()
-	var parts := _parts()
-	for i in parts.size():
-		_text.text = INTRO % [i + 1, parts.size()]
-		var part: Array = parts[i]
-		(part[1] as Callable).call(true)
-		await _measure(part[0])
-		(part[1] as Callable).call(false)
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
-	keeper.use(level)
-	keeper.process_mode = Node.PROCESS_MODE_INHERIT
-	var screen := get_viewport().get_visible_rect().size
-	_text.text = (
-		"Видео / кадр, мс  (%d×%d, обломков %d)\n%s\n\n%s"
-		% [screen.x, screen.y, game.demolition.debris_count(), "\n".join(_rows), heavy]
-	)
-	_worst_physics = 0.0
-	_worst_drawing = 0.0
+	var before := Transform3D(game.player.eyes().basis, game.player.global_position)
+	var lines := PackedStringArray(["В среднем (в худшем кадре), мс"])
+	lines.append(await _watch("как в игре"))
+	var sun: DirectionalLight3D = game.get_node("Daylight/Sun")
+	_keeper.process_mode = Node.PROCESS_MODE_DISABLED
+	get_viewport().scaling_3d_scale = 0.5
+	sun.shadow_enabled = false
+	Engine.physics_ticks_per_second = FrameKeeper.FEW_TICKS
+	lines.append(await _watch("лёгкая картинка"))
+	sun.shadow_enabled = true
+	_keeper.use(0)
+	_keeper.process_mode = Node.PROCESS_MODE_INHERIT
+	game.restore()
+	game.player.stand_at(before)
+	lines.append(_heaviest())
+	_text.text = "\n\n".join(lines)
+	_worst.clear()
+	_jerks = 0
 	_close.visible = true
-	_busy = false
+	busy = false
 	finished.emit()
 	await _close.pressed
 
 
-func _measure(title: String) -> void:
-	await get_tree().create_timer(SETTLE, true, false, true).timeout
-	var view := get_viewport().get_viewport_rid()
-	var from := Time.get_ticks_usec()
-	var frames := 0
-	var picture := 0.0
-	while Time.get_ticks_usec() - from < MEASURE * 1000000.0:
-		await get_tree().process_frame
-		frames += 1
-		picture += RenderingServer.viewport_get_measured_render_time_gpu(view)
-	var whole := (Time.get_ticks_usec() - from) / 1000.0 / frames
-	_rows.append("%.1f / %.1f   %s" % [picture / frames, whole, title])
-
-
-## What to switch off, and how: the callable gets true to do it and false to take it back.
-func _parts() -> Array[Array]:
-	var view := get_viewport()
-	var sun: DirectionalLight3D = game.get_node("Daylight/Sun")
-	var air: Environment = (game.get_node("Daylight/Environment") as WorldEnvironment).environment
-	var site := game.demolition
-	return [
-		["всё как есть", func(_off: bool) -> void: pass],
-		["картинка 60 %", func(off: bool) -> void: view.scaling_3d_scale = 0.6 if off else 1.0],
-		["без теней", func(off: bool) -> void: sun.shadow_enabled = not off],
-		["без разломанного", func(off: bool) -> void: site.canvas.show_broken(not off)],
-		["без домов и деревьев", func(off: bool) -> void: site.canvas.visible = not off],
-		["без травы и леса", func(off: bool) -> void: game.map.visible = not off],
-		["без свечения", func(off: bool) -> void: air.glow_enabled = not off],
-		["без сглаживания", _drop_smoothing],
-		["без мелких деталей", _drop_detail],
-		["плюс облако пыли", _throw_dust],
-		["ещё раз как есть", func(_off: bool) -> void: pass],
-	]
-
-
-func _drop_smoothing(off: bool) -> void:
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if off else Viewport.MSAA_2X
-
-
-func _drop_detail(off: bool) -> void:
-	RenderingServer.global_shader_parameter_set(&"fineness", 0.0 if off else 1.0)
-
-
-func _throw_dust(on: bool) -> void:
-	if not on:
+func _note() -> void:
+	if not game.ready_to_play:
 		return
-	var eye := get_viewport().get_camera_3d()
-	var at := eye.global_position - eye.global_basis.z * DUST_AHEAD
-	game.demolition.fx.cloud(at, 60)
+	var parts := _keeper.parts
+	var frame := PackedFloat32Array(
+		[parts.whole, parts.physics, parts.scripts, parts.drawing, parts.picture]
+	)
+	var moving := game.demolition.moving_count()
+	if busy:
+		_frames.append(frame)
+		_most_moving = maxi(_most_moving, moving)
+	elif moving >= COLLAPSE and not visible:
+		_jerks += 1 if parts.whole > JERK else 0
+		if _worst.is_empty() or parts.whole > _worst[0]:
+			_worst = frame
+			_worst_moving = moving
+
+
+## One collapse from the same spot; the dice fall the same way each time.
+func _watch(title: String) -> String:
+	_text.text = "Замер: %s…\nНичего не нажимай" % title
+	game.restore()
+	seed(4)
+	var house := _biggest()
+	var middle := house.box.get_center()
+	await get_tree().physics_frame
+	game.player.stand_at(_best_view(house.box))
+	await get_tree().create_timer(SETTLE, true, false, true).timeout
+	for i in 4:
+		var corner := Vector3(sin(i * PI * 0.5 + PI * 0.25), 0, cos(i * PI * 0.5 + PI * 0.25))
+		var at := middle + corner * house.box.size * 0.36
+		at.y = 0.9
+		await get_tree().physics_frame
+		game.demolition.explode(at, CHARGE, 3.4, 9.0)
+	_frames.clear()
+	_most_moving = 0
+	await get_tree().create_timer(WATCH, true, false, true).timeout
+	return _sum_up(title)
+
+
+func _biggest() -> Structure:
+	var biggest := game.demolition.structures[0]
+	for structure in game.demolition.structures:
+		if structure.total_mass > biggest.total_mass:
+			biggest = structure
+	return biggest
+
+
+## The side of the house from which the least stands in the way.
+func _best_view(box: AABB) -> Transform3D:
+	var middle := box.get_center()
+	var space := game.player.get_world_3d().direct_space_state
+	var best := Transform3D.IDENTITY
+	var widest := -1.0
+	for i in 4:
+		var turn := Basis(Vector3.UP, i * PI * 0.5)
+		var away := absf(turn.z.dot(box.size)) * 0.5 + MARGIN
+		var spot := Vector3(middle.x, 0.1, middle.z) + turn.z * away
+		var free := INF
+		for side: float in [-0.3, -0.15, 0.0, 0.15, 0.3]:
+			var from := spot + Vector3.UP * EYES
+			var to := from - turn.z * (MARGIN - 1.0) + turn.x * side * absf(turn.x.dot(box.size))
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to))
+			free = minf(free, from.distance_to(hit.position) if hit else MARGIN)
+		if free > widest:
+			widest = free
+			best = Transform3D(turn, spot)
+	return best
+
+
+func _sum_up(title: String) -> String:
+	var sum := PackedFloat32Array([0, 0, 0, 0, 0])
+	var most := sum.duplicate()
+	var late := 0
+	var slowest := INF
+	var second := 0.0
+	var in_second := 0
+	for frame in _frames:
+		for i in 5:
+			sum[i] += frame[i]
+			most[i] = maxf(most[i], frame[i])
+		late += 1 if frame[0] > LATE else 0
+		second += frame[0]
+		in_second += 1
+		if second >= 1000.0:
+			slowest = minf(slowest, in_second * 1000.0 / second)
+			second = 0.0
+			in_second = 0
+	var count := maxi(_frames.size(), 1)
+	var parts := []
+	for i in range(1, 5):
+		parts.append_array([sum[i] / count, most[i]])
+	return (
+		(
+			"%s: FPS %.0f, худшая секунда %.0f, двигалось %d\n"
+			% [
+				title.to_upper(),
+				count * 1000.0 / maxf(sum[0], 1.0),
+				minf(slowest, 999.0),
+				_most_moving
+			]
+		)
+		+ (
+			"картинка %.0f %%, опоздали %d из %d, худший кадр %.0f\n"
+			% [get_viewport().scaling_3d_scale * 100.0, late, count, most[0]]
+		)
+		+ (
+			"физика %.1f (%.0f) · скрипты %.1f (%.0f)\nотрисовка %.1f (%.0f) · видеочип %.1f (%.0f)"
+			% parts
+		)
+	)
+
+
+func _heaviest() -> String:
+	if _worst.is_empty():
+		return "До замера обвалов в игре не было"
+	return (
+		(
+			"ДО ЗАМЕРА В ИГРЕ: рывков %d, худший кадр %.0f, двигалось %d\n"
+			% [_jerks, _worst[0], _worst_moving]
+		)
+		+ "физика %.0f · скрипты %.0f · отрисовка %.0f · видеочип %.0f" % Array(_worst).slice(1)
+	)

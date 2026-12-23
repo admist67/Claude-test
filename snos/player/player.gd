@@ -77,9 +77,13 @@ func jump() -> void:
 
 
 func go_home() -> void:
-	global_transform = Transform3D(Basis.IDENTITY, _home.origin)
+	stand_at(_home)
+
+
+func stand_at(place: Transform3D) -> void:
+	global_transform = Transform3D(Basis.IDENTITY, place.origin)
 	velocity = Vector3.ZERO
-	_yaw = _home.basis.get_euler().y
+	_yaw = place.basis.get_euler().y
 	_pitch = 0.0
 	reset_physics_interpolation()
 

@@ -160,11 +160,11 @@ func _hang_wires(houses: Array[Structure]) -> void:
 		var lot: Dictionary = VillageLayout.LOTS[link[1]]
 		var point: Vector3 = VillageLayout.frame(lot) * (link[2] as Vector3)
 		var spot := VillageLayout.INSULATORS[0 if lot.side == "west" else 2]
-		_wires.hang(_on(poles[link[0]], spot), _site.ride_nearest(houses[link[1]], point), 0.35)
+		_wires.hang(_on(poles[link[0]], spot), houses[link[1]].ride_nearest(point), 0.35)
 
 
 func _on(pole: Structure, spot: Vector3) -> Dictionary:
-	return _site.ride_nearest(pole, pole.place * spot)
+	return pole.ride_nearest(pole.place * spot)
 
 
 func _grow_wild() -> void:

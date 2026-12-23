@@ -74,20 +74,29 @@ script = ExtResource("7")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 process_mode = 3
-physics_interpolation_mode = 2
 
 [node name="Touch" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("5")
 
 [node name="Safe" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 
 [node name="Counters" type="Label" parent="Hud/Safe"]
+layout_mode = 1
+anchors_preset = -1
 offset_left = 24.0
 offset_top = 16.0
 offset_right = 460.0
@@ -95,6 +104,8 @@ offset_bottom = 140.0
 label_settings = SubResource("small")
 
 [node name="Destroyed" type="Label" parent="Hud/Safe"]
+layout_mode = 1
+anchors_preset = -1
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -200.0
@@ -105,6 +116,8 @@ label_settings = SubResource("big")
 horizontal_alignment = 1
 
 [node name="Panel" type="PanelContainer" parent="Hud/Safe"]
+layout_mode = 1
+anchors_preset = -1
 visible = false
 anchor_left = 0.5
 anchor_right = 0.5
@@ -139,7 +152,7 @@ size_flags_horizontal = 3
 custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
 theme_override_font_sizes/font_size = 24
-text = "Замер скорости (15 секунд)"
+text = "Замер обвала (20 секунд)"
 
 [node name="Restore" type="Button" parent="Hud/Safe/Panel/Margin/Rows"]
 custom_minimum_size = Vector2(0, 58)
@@ -148,14 +161,19 @@ theme_override_font_sizes/font_size = 24
 text = "Вернуть как было"
 
 [node name="SpeedTest" type="Control" parent="Hud/Safe"]
+layout_mode = 1
+anchors_preset = 15
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("speed_test")
 
 [node name="Panel" type="PanelContainer" parent="Hud/Safe/SpeedTest"]
 layout_mode = 1
+anchors_preset = -1
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -330.0
@@ -178,14 +196,20 @@ theme_override_font_sizes/font_size = 24
 text = "Закрыть"
 
 [node name="Loading" type="ColorRect" parent="Hud"]
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 color = Color(0.16, 0.12, 0.11, 1)
 
 [node name="Center" type="CenterContainer" parent="Hud/Loading"]
 layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="Rows" type="VBoxContainer" parent="Hud/Loading/Center"]
 custom_minimum_size = Vector2(520, 0)
@@ -214,15 +238,21 @@ text = "Собираем деревню…"
 horizontal_alignment = 1
 
 [node name="Pause" type="ColorRect" parent="Hud"]
+anchors_preset = 15
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 color = Color(0.07, 0.05, 0.04, 0.6)
 
 [node name="Center" type="CenterContainer" parent="Hud/Pause"]
 layout_mode = 1
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="Rows" type="VBoxContainer" parent="Hud/Pause/Center"]
 custom_minimum_size = Vector2(420, 0)

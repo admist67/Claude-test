@@ -84,6 +84,9 @@ var _building_job := SupportJob.new()
 var _lying_job := SupportJob.new()
 ## Big chunks that lay down: may be too heavy for themselves on the few points they rest on.
 var _to_check: Array[Debris] = []
+## The second half of a tick's work has yet to be done; this very frame had a tick.
+var _owed := false
+var _ticked := false
 
 @onready var fx: Fx = $Fx
 @onready var canvas: ShardCanvas = $Canvas
@@ -149,18 +152,12 @@ func pierce(hit: Dictionary, velocity: Vector3, mass: float, energy: float) -> V
 		_hurt(structure, shard, at, energy * 0.5, 0.6)
 		_topple(structure, at, given)
 		return velocity * clampf(1.0 - structure.total_mass / (mass * 6.0), 0.1, 0.85)
-	var need := 0.0
-	var graph := structure.graph
-	for link in range(graph.first[shard], graph.first[shard + 1]):
-		var bond := graph.link_bonds[link]
-		need += structure.bond_toughness(bond) * graph.bond_health[bond]
-	need += structure.root_toughness(shard) * graph.root_health[shard]
-	need *= Tuning.value("strength")
+	var need := structure.grip_of(shard) * Tuning.value("strength")
 	if need > energy * 0.8:
 		_kick_around(structure, shard, at, way * 3.0, 0.8)
 		_hurt(structure, shard, at, energy, 0.8)
 		return velocity.bounce(hit.normal) * 0.12
-	var shared := velocity * mass / (mass + graph.mass[shard])
+	var shared := velocity * mass / (mass + structure.graph.mass[shard])
 	_kick_around(structure, shard, at, shared * 0.5, 0.7)
 	_hurt(structure, shard, at, (energy - need) * 0.4, 0.75)
 	_cut_loose(structure, shard)
@@ -195,6 +192,7 @@ func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
 func restore() -> void:
 	_building_job.drop()
 	_lying_job.drop()
+	_owed = false
 	_to_check.clear()
 	fx.smoking.clear()
 	get_tree().call_group(RUBBLE, &"queue_free")
@@ -249,18 +247,6 @@ func ride(hit: Dictionary) -> Dictionary:
 	return {}
 
 
-## The standing shard of a building nearest to a point, to hang something on it.
-func ride_nearest(structure: Structure, point: Vector3) -> Dictionary:
-	var nearest := 0
-	for shard in structure.center.size():
-		if (
-			structure.center[shard].distance_squared_to(point)
-			< structure.center[nearest].distance_squared_to(point)
-		):
-			nearest = shard
-	return {"structure": structure, "shard": nearest, "point": point}
-
-
 ## Where a rider is now. Returns null once its shard is gone.
 func ride_transform(rider: Dictionary) -> Variant:
 	var structure: Structure = rider.structure
@@ -282,6 +268,8 @@ func _exit_tree() -> void:
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
+	if _owed:  # no frame came in between
+		_weaken()
 	for id: int in _moving.keys():
 		var debris := _moving[id]
 		if not debris.awake:  # fell asleep by itself
@@ -293,11 +281,11 @@ func _physics_process(delta: float) -> void:
 		debris.awake = false  # the physics server reports again if it still moves
 	_take_impacts()
 	_freeze_settled()
-	_break_overloaded()
-	_solve_next()
 	_unravel()
-	_check_lying()
-	_spawn_pending()
+	_owed = true
+	_ticked = true
+	if Engine.physics_ticks_per_second > FrameKeeper.FEW_TICKS:
+		_weaken()
 	_wake_disturbed()
 	_keep_limits()
 	fx.ease = ease
@@ -312,7 +300,20 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(_delta: float) -> void:
+	if _owed and not _ticked:
+		_weaken()
+	_ticked = false
 	canvas.show_part(Engine.get_physics_interpolation_fraction())
+
+
+## What gives way and what falls off. While ticks are rare this is done in the frame after the
+## tick, or that one would be late. Asks the physics server nothing: it is at work by then.
+func _weaken() -> void:
+	_owed = false
+	_break_overloaded()
+	_solve_next()
+	_check_lying()
+	_spawn_pending()
 
 
 ## The physics server calls this every tick for every body that is awake.
@@ -400,7 +401,7 @@ func _weigh(state: PhysicsDirectBodyState3D, debris: Debris) -> void:
 			debris.under[other] = true
 		elif _shard_of.has(other):
 			debris.on_building = true
-		elif PhysicsServer3D.body_get_collision_layer(other) != GROUND_LAYER:
+		elif not state.get_contact_collider_object(i) is StaticBody3D:  # nor the ground
 			debris.touches = 0  # what it lay on has just gone
 			return
 	if debris.mass < HEAVY:
@@ -599,9 +600,11 @@ func _fall_apart(debris: Debris) -> bool:
 		for part: PackedInt32Array in parts.slice(PARTS_PER_TICK):
 			rest.append_array(part)
 		parts.resize(PARTS_PER_TICK)
-	var spin: Vector3 = PhysicsServer3D.body_get_state(
-		debris.body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY
-	)
+	var spin := Vector3.ZERO
+	if not debris.frozen:
+		spin = PhysicsServer3D.body_get_state(
+			debris.body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY
+		)
 	_remove(debris, false)
 	for part in parts:
 		if _launch(structure, part, debris, spin) == null:

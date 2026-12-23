@@ -187,3 +187,21 @@ func _make_bodies() -> void:
 		)
 		PhysicsServer3D.body_set_space(body, _space)
 		bodies.append(body)
+
+
+## The shard nearest to a point, to hang something on it; see Demolition.ride.
+func ride_nearest(point: Vector3) -> Dictionary:
+	var nearest := 0
+	for shard in center.size():
+		if center[shard].distance_squared_to(point) < center[nearest].distance_squared_to(point):
+			nearest = shard
+	return {"structure": self, "shard": nearest, "point": point}
+
+
+## Energy it takes to tear a shard out of everything that holds it.
+func grip_of(shard: int) -> float:
+	var grip := root_toughness(shard) * graph.root_health[shard]
+	for link in range(graph.first[shard], graph.first[shard + 1]):
+		var bond := graph.link_bonds[link]
+		grip += bond_toughness(bond) * graph.bond_health[bond]
+	return grip

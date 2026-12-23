@@ -9,3 +9,9 @@ if grep -qE 'SCRIPT ERROR|Failed to load|Parse Error' "$dir/log" || ! grep "read
 	echo "SCRIPT ERROR: the packed game does not start"
 	exit 1
 fi
+cp "$(dirname "$0")/check_hud.gd" "$dir/check_hud.gd"
+timeout 60 godot --headless --audio-driver Dummy --path "$dir/assets" --script "$dir/check_hud.gd" > "$dir/log" 2>&1 || true
+if ! grep "hud: ok" "$dir/log"; then
+	grep -E 'ERROR' "$dir/log" | head -10
+	exit 1
+fi
