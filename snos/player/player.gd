@@ -24,6 +24,7 @@ var _walked := 0.0
 var _shake := 0.0
 var _shake_time := 0.0
 var _dip := 0.0
+var _recoil := 0.0
 var _was_falling := 0.0
 var _home := Transform3D.IDENTITY
 
@@ -106,6 +107,14 @@ func kick(power: float) -> void:
 	_shake = maxf(_shake, power)
 
 
+## A shot throws the view up and pushes the body back.
+func recoil(power: float) -> void:
+	_recoil = power
+	kick(power * 6.0)
+	velocity -= Basis(Vector3.UP, _yaw) * Vector3.FORWARD * power * 14.0
+	Input.vibrate_handheld(int(50 + power * 300.0), 1.0)
+
+
 func _on_shaken(at: Vector3, power: float) -> void:
 	var near := 1.0 / (1.0 + global_position.distance_squared_to(at) * 0.02)
 	_shake = clampf(_shake + power * near, 0.0, 1.2)
@@ -170,6 +179,7 @@ func _walk_sounds(delta: float) -> void:
 func _process(delta: float) -> void:
 	_shake = move_toward(_shake, 0.0, delta * (0.6 + _shake * 2.2))
 	_dip = lerpf(_dip, 0.0, 1.0 - exp(-9.0 * delta))
+	_recoil = lerpf(_recoil, 0.0, 1.0 - exp(-7.0 * delta))
 	_shake_time += delta * 34.0
 	var power := _shake * _shake * Tuning.value("shake")
 	var at := get_global_transform_interpolated().origin + Vector3.UP * (EYES - _dip)
@@ -178,7 +188,7 @@ func _process(delta: float) -> void:
 		sin(_shake_time), sin(_shake_time * 1.31 + 1.0), sin(_shake_time * 0.77 + 2.0)
 	)
 	_head.global_position = at + wobble * power * 0.03
-	_head.rotation = Vector3(_pitch, _yaw, 0) + wobble * power * 0.055
+	_head.rotation = Vector3(_pitch + _recoil, _yaw, 0) + wobble * power * 0.055
 
 
 func _unhandled_input(event: InputEvent) -> void:

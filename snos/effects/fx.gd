@@ -6,13 +6,16 @@ extends Node3D
 signal shaken(at: Vector3, power: float)
 
 const SCORCHES := 12
-const PUFFS_PER_TICK := 26
+const PUFFS_PER_TICK := 14
+const SMOKE := Color(0.42, 0.40, 0.38, 0.55)
 
 var _puffs: ParticlePool
 var _chips: Dictionary[StringName, ParticlePool] = {}
 var _scorches: Array[MeshInstance3D] = []
 var _next_scorch := 0
 var _budget := 0
+## Frames the flash is kept faintly lit at the start, so that its shaders are ready in time.
+var _warm_up := 20
 var _rumbled := 0.0
 
 @onready var sounds: SoundPool = $Sounds
@@ -25,7 +28,7 @@ func _ready() -> void:
 	smoke.set_shader_parameter("puffs", load("res://effects/puffs.webp"))
 	var sprite := QuadMesh.new()
 	var air := {"gravity": -0.12, "drag": 1.6, "swirl": 0.5, "tumble": 0.0, "ground": 0.15}
-	_puffs = _pool(420, sprite, smoke, air)
+	_puffs = _pool(280, sprite, smoke, air)
 	var chip := ShaderMaterial.new()
 	chip.shader = load("res://effects/chip.gdshader")
 	_chips[&"crumb"] = _pool(700, _lump(Vector3(1.0, 0.75, 0.85)), chip, {"bounce": 0.25})
@@ -43,7 +46,8 @@ func _physics_process(delta: float) -> void:
 	_budget = PUFFS_PER_TICK
 	_rumbled = maxf(_rumbled - delta, 0.0)
 	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 90.0)
-	_flash.visible = _flash.light_energy > 0.0
+	_warm_up = maxi(_warm_up - 1, 0)
+	_flash.visible = _flash.light_energy > 0.0 or _warm_up > 0
 
 
 func restore() -> void:
@@ -86,14 +90,57 @@ func land(
 			int(2 + loud * 10),
 			0.9
 		)
+	if energy > 2500.0 and at.y < 0.6:
+		_ring(material, at, clampf(size, 0.5, 1.4))
 	if energy > 4000.0:
 		shaken.emit(at, clampf(energy / 60000.0, 0.05, 0.6))
 
 
+## Air pushed out from under a heavy piece carries dust along the ground.
+func _ring(material: DestructMaterial, at: Vector3, size: float) -> void:
+	if _budget < 4:
+		return
+	_budget -= 6
+	var turn := randf() * TAU
+	var color := material.dust.lerp(Color(0.62, 0.52, 0.40), 0.5)
+	color.a = 0.42
+	for i in 6:
+		var way := Vector3(cos(turn + i * TAU / 6.0), 0.12, sin(turn + i * TAU / 6.0))
+		var speed := randf_range(2.2, 3.6) * size
+		_puffs.throw(at + way * size * 0.4, way * speed, color, randf_range(1.3, 2.2), size * 1.3)
+
+
 ## An overloaded joint starts to creak.
-func strain(material: DestructMaterial, at: Vector3) -> void:
-	sounds.play(material.strain_sound, at, 0.9, 0.9)
-	dust(material, at, Vector3.DOWN * 0.7, 0.35, 3)
+func strain(material: DestructMaterial, at: Vector3, loud: bool) -> void:
+	if loud:
+		sounds.play(material.strain_sound, at, 0.9, 0.9)
+	dust(material, at, Vector3.DOWN * 0.7, 0.35, 1)
+	chips(material, at, Vector3.DOWN * 0.5, 3, 0.6)
+
+
+## A streak of dust or smoke behind something that flies.
+func trail(at: Vector3, color: Color, size: float, strength: float) -> void:
+	color.a = clampf(strength, 0.0, 0.5)
+	_puffs.throw(at, _around() * 0.3, color, randf_range(0.6, 1.1), size)
+
+
+## Fire and smoke at the mouth of a gun.
+func muzzle(at: Vector3, way: Vector3, sound: String, power: float) -> void:
+	sounds.play(sound, at, 1.6, 1.0)
+	_flash.position = at
+	_flash.light_energy = 7.0 * power
+	for i in 5:
+		var fire := Color(0.3, 0.28, 0.26, 1.7)
+		_puffs.throw(
+			at + way * 0.1 * i, way * (2.0 + i * 1.6) + _around() * 0.4, fire, 0.55, 0.4 * power
+		)
+	for i in 5:
+		_puffs.throw(
+			at + way * 0.15 * i, way * (1.5 + i * 1.2) + _around() * 0.6, SMOKE, 1.5, 0.9 * power
+		)
+	for i in 10:
+		var fly := way * randf_range(4.0, 11.0) + _around() * 1.4
+		_chips[&"spark"].throw_along(at, fly, Color.WHITE, randf_range(0.12, 0.35), 0.06)
 
 
 func give_way(material: DestructMaterial, at: Vector3, area: float) -> void:
@@ -130,16 +177,16 @@ func explosion(at: Vector3, radius: float) -> void:
 	_flash.position = at + Vector3.UP * 0.3
 	_flash.light_energy = 16.0
 	_flash.visible = true
-	for i in 18:
+	for i in 11:
 		var out := _around() * randf_range(1.0, 5.5)
 		_puffs.throw(
 			at + out * 0.05,
 			out,
 			Color(0.13, 0.12, 0.11, 1.95),
 			randf_range(0.7, 1.5),
-			radius * randf_range(0.5, 0.95)
+			radius * randf_range(0.6, 1.1)
 		)
-	for i in 14:
+	for i in 9:
 		var side := (
 			Vector3(randf_range(-1, 1), randf_range(0.0, 0.35), randf_range(-1, 1)).normalized()
 		)
@@ -148,7 +195,7 @@ func explosion(at: Vector3, radius: float) -> void:
 			side * randf_range(4.0, 10.0),
 			Color(0.55, 0.49, 0.41, 0.6),
 			randf_range(1.6, 3.4),
-			radius * randf_range(0.7, 1.2)
+			radius * randf_range(0.8, 1.35)
 		)
 	for i in 46:
 		var fly := (_around() + Vector3.UP * 0.4) * randf_range(4.0, 15.0)

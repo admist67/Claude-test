@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/cannon/ball.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/cannon/ball.glb" id="2"]
+
+[node name="Ball" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Model" parent="." instance=ExtResource("2")]

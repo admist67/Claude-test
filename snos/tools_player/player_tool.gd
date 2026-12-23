@@ -32,6 +32,11 @@ func release() -> void:
 	trigger = false
 
 
+## 1 right after a shot … 0 when ready again; drawn round the button.
+func waiting() -> float:
+	return 0.0
+
+
 func _sway(delta: float) -> Transform3D:
 	_raise = lerpf(_raise, 0.0, 1.0 - exp(-10.0 * delta))
 	var pace := minf(Vector2(player.velocity.x, player.velocity.z).length() / Player.RUN, 1.0)

@@ -28,6 +28,8 @@ var bond_health := PackedFloat32Array()
 var islands: Array[PackedInt32Array] = []
 ## Bonds that carry more than they can, bond -> load / capacity, filled by solve().
 var overloaded: Dictionary[int, float] = {}
+## Milliseconds the last solve() took.
+var spent_ms := 0.0
 
 ## Neighbours of shard i sit in links[first[i]] … links[first[i + 1] - 1].
 var first := PackedInt32Array()
@@ -89,9 +91,33 @@ func restore() -> void:
 	overloaded.clear()
 
 
+## A copy that another thread may solve while the game goes on breaking this one.
+func snapshot() -> SupportGraph:
+	var copy := SupportGraph.new()
+	for key: StringName in [
+		&"mass",
+		&"center",
+		&"bond_middle",
+		&"bond_width",
+		&"anchored",
+		&"first",
+		&"links",
+		&"link_bonds",
+		&"_link_capacity",
+		&"_link_cost"
+	]:
+		copy.set(key, get(key))  # never change after setup
+	copy.standing = standing.duplicate()
+	copy.bond_health = bond_health.duplicate()
+	copy.burden = burden.duplicate()
+	return copy
+
+
 ## Finds what lost the ground and which bonds are overloaded. load_factor scales all weights.
 func solve(load_factor := 1.0) -> void:
+	var began := Time.get_ticks_usec()
 	_solve(load_factor, standing, anchored, true)
+	spent_ms = (Time.get_ticks_usec() - began) / 1000.0
 
 
 ## Same question for a chunk that hits something: it rests on `feet` and weighs load_factor times
@@ -236,3 +262,27 @@ func _collect(start: int, distance: PackedInt32Array, members: PackedByteArray) 
 				distance[other] = 0
 				group.append(other)
 	return group
+
+
+## Groups of these shards that still hold together by sound bonds.
+func split(shards: PackedInt32Array) -> Array[PackedInt32Array]:
+	var left: Dictionary[int, bool] = {}
+	for shard in shards:
+		left[shard] = true
+	var parts: Array[PackedInt32Array] = []
+	for start in shards:
+		if not left.has(start):
+			continue
+		left.erase(start)
+		var part := PackedInt32Array([start])
+		var at := 0
+		while at < part.size():
+			var shard := part[at]
+			at += 1
+			for link in range(first[shard], first[shard + 1]):
+				var other := links[link]
+				if left.has(other) and bond_health[link_bonds[link]] > 0.0:
+					left.erase(other)
+					part.append(other)
+		parts.append(part)
+	return parts

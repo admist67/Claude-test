@@ -28,6 +28,8 @@ var calm := 0.0
 ## No part of it is farther than this from its middle.
 var reach := 0.0
 var crushed_at := -1.0
+## Seconds it goes on trailing dust after a blast.
+var smoking := 0.0
 ## Its weight on standing shards: (building, shard) -> kilograms.
 var resting: Dictionary[Vector2i, float] = {}
 var weighed_at := 0.0

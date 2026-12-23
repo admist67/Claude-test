@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://ui/touch_controls.gd" id="5"]
 [ext_resource type="Script" path="res://ui/tuning_panel.gd" id="6"]
 
+[ext_resource type="Script" path="res://core/frame_keeper.gd" id="7"]
+
 [sub_resource type="PlaneMesh" id="plane"]
 size = Vector2(400, 400)
 
@@ -47,6 +49,9 @@ shape = SubResource("floor")
 [node name="Demolition" parent="." instance=ExtResource("3")]
 
 [node name="Player" parent="." instance=ExtResource("4")]
+
+[node name="FrameKeeper" type="Node" parent="."]
+script = ExtResource("7")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 process_mode = 3

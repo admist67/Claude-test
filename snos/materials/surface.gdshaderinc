@@ -10,6 +10,9 @@ uniform float bump = 1.0;
 uniform float metal = 0.0;
 uniform float splash = 0.45;
 global uniform float wetness;
+#ifdef HELD
+uniform float cast_metal = 0.0;  // 1 is smooth cast metal with only a trace of the texture
+#endif
 varying float height;
 varying float soot;
 #ifdef SHARDS
@@ -44,6 +47,12 @@ void fragment() {
 	NORMAL_MAP_DEPTH = bump;
 	ROUGHNESS = mix(orm.g, orm.g * 0.55, wetness);
 	METALLIC = metal * orm.b * 6.0;
+#ifdef HELD
+	ALBEDO = mix(ALBEDO, tint * (0.75 + 0.6 * patches * orm.g), cast_metal * 0.85);
+	NORMAL_MAP_DEPTH = bump * (1.0 - 0.85 * cast_metal);
+	ROUGHNESS = mix(ROUGHNESS, 0.3 + 0.25 * orm.g, cast_metal);
+	METALLIC = max(METALLIC, 0.75 * cast_metal);
+#endif
 	SPECULAR = 0.4;
 	AO = orm.r * mix(0.38, 1.0, COLOR.r);
 	AO_LIGHT_AFFECT = 0.35;

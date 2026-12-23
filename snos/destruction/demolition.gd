@@ -12,8 +12,8 @@ const SMALL_VOLUME := 0.0035
 const GRAVITY := Vector3(0, -9.8, 0)
 const NOTICED_IMPACT := 1.4
 const IMPACTS_PER_TICK := 8
-const SPAWNS_PER_TICK := 24
-const SHARDS_PER_TICK := 140
+const SPAWNS_PER_TICK := 14
+const SHARDS_PER_TICK := 90
 const SHAPES_PER_BODY := 180
 const CONTACTS := 4
 const RESERVED_SLOTS := 60
@@ -23,17 +23,34 @@ const CHUNK := 14
 const BRAKING := 0.04
 ## Debris slower than this for a while is put to rest.
 const STILL_SPEED := 0.12
-const STILL_TIME := 0.7
+const STILL_TIME := 0.45
+## Old debris is tired: after this many seconds it is put to rest at a higher speed.
+const TIRED_AGE := 3.0
+const TIRED_SPEED := 0.35
+## How far a woken piece may shift before those lying on it are woken too.
+const SHIFTED := 0.09
 ## Debris from this mass on presses on what still stands under it.
 const HEAVY := 30.0
 const WEIGHING := 0.25
 const BURST_SPEED := 1.8
 ## A blow goes first into the joints of the shard it lands on.
 const STRUCK_SHARE := 5.0
+## This close to a charge, as a share of its radius, small shards are ground to crumbs.
+const CORE := 0.62
+const CORE_VOLUME := 0.02
+const MOST_SPIN := 9.0
+## Joints that show cracks and trickle dust when a building starts to give way.
+const WARNING_SIGNS := 6
+const SMOKING := 6
+const RUBBLE := &"leftovers"
 
 var structures: Array[Structure] = []
 ## Milliseconds the last support calculation took.
 var solve_ms := 0.0
+## 1 when the phone keeps up, down to 0 when it does not: fewer things may move at once.
+var ease := 1.0
+## Tests run faster than real time, so there the game waits for every support calculation.
+var patient := false
 var fallen_in_a_row := 0
 
 var _debris: Dictionary[int, Debris] = {}
@@ -48,6 +65,11 @@ var _settled: Array[int] = []
 var _next_id := 1
 var _clock := 0.0
 var _solve_turn := 0
+var _building_job := SupportJob.new()
+var _lying_job := SupportJob.new()
+## Big chunks that lay down: may be too heavy for themselves on the few points they rest on.
+var _to_check: Array[Debris] = []
+var _smoking: Array[Debris] = []
 
 @onready var fx: Fx = $Fx
 @onready var _canvas: ShardCanvas = $Canvas
@@ -84,6 +106,40 @@ func strike(hit: Dictionary, direction: Vector3, energy: float, radius: float, p
 		_hurt_debris(debris, shard, hit.position, energy, radius)
 
 
+## A heavy fast body meets something on its way. Returns the velocity it goes on with: through the
+## hole it made, or slowly back if it did not get through.
+func pierce(hit: Dictionary, velocity: Vector3, mass: float, energy: float) -> Vector3:
+	var way := velocity.normalized()
+	var at: Vector3 = hit.position
+	if _debris_of.has(hit.rid):
+		var debris := _debris_of[hit.rid]
+		strike(hit, way, energy * 0.5, 0.6, velocity.length() * mass / (mass + debris.mass))
+		return velocity * clampf(1.0 - debris.mass / (mass + debris.mass), 0.1, 0.8)
+	if not _shard_of.has(hit.rid):
+		return Vector3.ZERO
+	var spot := _shard_of[hit.rid]
+	var structure := structures[spot.x]
+	var shard := spot.y
+	fx.hit(structure.material_of(shard), at, hit.normal, energy * 0.12)
+	var need := 0.0
+	var graph := structure.graph
+	for link in range(graph.first[shard], graph.first[shard + 1]):
+		var bond := graph.link_bonds[link]
+		need += structure.bond_toughness(bond) * graph.bond_health[bond]
+	need *= Tuning.value("strength")
+	if need > energy * 0.8 or graph.anchored[shard]:
+		_kick_around(structure, shard, at, way * 3.0, 0.8)
+		_hurt(structure, shard, at, energy, 0.8)
+		return velocity.bounce(hit.normal) * 0.12
+	var shared := velocity * mass / (mass + graph.mass[shard])
+	_kick_around(structure, shard, at, shared * 0.5, 0.7)
+	_hurt(structure, shard, at, (energy - need) * 0.4, 0.75)
+	_cut_loose(structure, shard)
+	structure.kicks[shard] = shared.limit_length(15.0)
+	_let_go(structure, PackedInt32Array([shard]), true)
+	return velocity * sqrt(maxf(0.0, (energy - need) * 0.5 / energy))
+
+
 func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
 	fx.explosion(point, radius)
 	for structure in structures:
@@ -106,6 +162,11 @@ func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
 
 ## The whole map as new, at once.
 func restore() -> void:
+	_building_job.drop()
+	_lying_job.drop()
+	_to_check.clear()
+	_smoking.clear()
+	get_tree().call_group(RUBBLE, &"queue_free")
 	for debris: Debris in _debris.values():
 		PhysicsServer3D.free_rid(debris.body)
 	_debris.clear()
@@ -183,15 +244,19 @@ func _physics_process(delta: float) -> void:
 	_freeze_settled()
 	_break_overloaded()
 	_solve_next()
+	_check_lying()
 	_spawn_pending()
 	_wake_disturbed()
 	_keep_limits()
+	_trail_dust(delta)
 
 
 func _process(_delta: float) -> void:
 	var part := Engine.get_physics_interpolation_fraction()
-	for debris: Debris in _moving.values():
-		_draw(debris, part)
+	for id in _moving:
+		var debris := _moving[id]
+		if debris.calm < 0.1:
+			_draw(debris, part)
 	_canvas.flush()
 
 
@@ -212,25 +277,30 @@ func _on_body_moved(state: PhysicsDirectBodyState3D, debris: Debris) -> void:
 	var was := debris.velocity
 	var velocity := state.linear_velocity
 	debris.velocity = velocity
-	if velocity.length_squared() < STILL_SPEED * STILL_SPEED and state.get_contact_count() > 0:
+	var still := STILL_SPEED if debris.age < TIRED_AGE else TIRED_SPEED
+	var contacts := state.get_contact_count()
+	if contacts > 0 and velocity.length_squared() < still * still:
 		debris.calm += state.step
-		if debris.calm > STILL_TIME and not debris.frozen:
+		# One that was woken for nothing goes back to rest sooner.
+		if (
+			debris.calm > (STILL_TIME if debris.moved_off else STILL_TIME * 0.4)
+			and not debris.frozen
+		):
 			_weigh(state, debris)
 			_settled.append(debris.id)
 	else:
 		debris.calm = 0.0
-	if not debris.moved_off and debris.now.origin.distance_squared_to(debris.rest) > 0.003:
+	if (
+		not debris.moved_off
+		and debris.now.origin.distance_squared_to(debris.rest) > SHIFTED * SHIFTED
+	):
 		debris.moved_off = true
 		_disturbed.append(
 			debris.footprint.merge(AABB(debris.rest, Vector3.ZERO).grow(debris.reach))
 		)
-	if (
-		debris.mass > HEAVY
-		and state.get_contact_count() > 0
-		and _clock - debris.weighed_at > WEIGHING
-	):
+	if contacts > 0 and debris.mass > HEAVY and _clock - debris.weighed_at > WEIGHING:
 		_weigh(state, debris)
-	if state.get_contact_count() == 0 or debris.age < 0.04:
+	if contacts == 0 or debris.age < 0.04:
 		return
 	var change := velocity - was - GRAVITY * state.step
 	if change.length_squared() < NOTICED_IMPACT * NOTICED_IMPACT:
@@ -299,15 +369,15 @@ func _lift(debris: Debris) -> void:
 
 
 ## Debris that calmed down turns into a still body: one trembling brick would otherwise keep the
-## whole heap awake. A chunk that rests on a few points may still be too heavy for itself.
+## whole heap awake.
 func _freeze_settled() -> void:
 	for id in _settled:
 		if not _debris.has(id):
 			continue
 		var debris := _debris[id]
-		if debris.shards.size() >= CHUNK and debris.mass > HEAVY:
-			if _crush(debris, {"feet": debris.feet, "change": 0.0, "was": Vector3.ZERO}):
-				continue
+		if debris.shards.size() >= CHUNK and debris.mass > HEAVY and not debris.feet.is_empty():
+			if not _to_check.has(debris):
+				_to_check.append(debris)
 		debris.frozen = true
 		debris.rest = debris.now.origin
 		debris.before = debris.now
@@ -397,12 +467,34 @@ func _crush(debris: Debris, impact: Dictionary) -> bool:
 	structure.graph.solve_chunk(debris.shards, impact.feet, load_factor)
 	if structure.graph.overloaded.is_empty():
 		return false
-	for bond in structure.graph.overloaded:
-		structure.graph.bond_health[bond] = 0.0
-		_show_damage(structure, bond, 1.0)
+	_snap(structure, structure.graph.overloaded)
 	# What is not stopped by its feet keeps most of its speed.
 	debris.velocity = debris.velocity.lerp(impact.was, 0.6)
 	return _fall_apart(debris)
+
+
+func _snap(structure: Structure, bonds: Dictionary[int, float]) -> void:
+	for bond in bonds:
+		if structure.graph.bond_health[bond] > 0.0:
+			structure.graph.bond_health[bond] = 0.0
+			_show_damage(structure, bond, 1.0)
+
+
+## The same question for chunks at rest, one at a time and in another thread.
+func _check_lying() -> void:
+	if _lying_job.take(patient):
+		var lay: Debris = _lying_job.about
+		if _debris.has(lay.id) and lay.frozen and not _lying_job.graph.overloaded.is_empty():
+			_snap(lay.structure, _lying_job.graph.overloaded)
+			_fall_apart(lay)
+	while not _to_check.is_empty() and not _lying_job.busy():
+		var debris: Debris = _to_check.pop_front()
+		if not _debris.has(debris.id) or not debris.frozen:
+			continue
+		var copy := debris.structure.graph.snapshot()
+		var weight := Tuning.value("weight") / Tuning.value("strength")
+		var work := copy.solve_chunk.bind(debris.shards, debris.feet, weight)
+		_lying_job.begin(debris, copy, work)
 
 
 func _nearest_shard(debris: Debris, point: Vector3) -> int:
@@ -436,13 +528,13 @@ func _hurt_debris(debris: Debris, shard: int, point: Vector3, energy: float, rad
 ## Replaces debris by the groups that still hold together. Returns false if it is still one.
 func _fall_apart(debris: Debris) -> bool:
 	var structure := debris.structure
-	var parts := _split(structure, debris.shards)
+	var parts := structure.graph.split(debris.shards)
 	if parts.size() < 2:
 		return false
 	var spin: Vector3 = PhysicsServer3D.body_get_state(
 		debris.body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY
 	)
-	_remove(debris)
+	_remove(debris, false)
 	for part in parts:
 		_launch(structure, part, debris, spin)
 	return true
@@ -534,6 +626,7 @@ func _blast_structure(
 ) -> void:
 	var nearest := -1
 	var closest := radius
+	var core := PackedInt32Array()
 	var graph := structure.graph
 	for shard in structure.center.size():
 		var away := structure.center[shard] - point
@@ -547,10 +640,28 @@ func _blast_structure(
 		structure.kicks[shard] = (away.normalized() + Vector3.UP * 0.25) * push * near * near
 		if near > 0.45:
 			_open_element(structure, structure.blueprint.element[shard])
+		if near > CORE and structure.blueprint.volume[shard] < CORE_VOLUME:
+			core.append(shard)
 		_canvas.soot(structure, shard, smoothstep(0.25, 0.9, near) * 0.85)
 	if nearest >= 0:
 		var falloff := 1.0 - closest / radius
 		_hurt(structure, nearest, point, energy * falloff, radius)
+	for shard in core:
+		if structure.material_of(shard).keep_volume > 0.0:
+			_cut_loose(structure, shard)
+			structure.stand_down(shard)
+			_crumble(structure, shard, structure.center[shard], structure.kicks[shard])
+			structure.kicks.erase(shard)
+
+
+func _cut_loose(structure: Structure, shard: int) -> void:
+	var graph := structure.graph
+	for link in range(graph.first[shard], graph.first[shard + 1]):
+		var bond := graph.link_bonds[link]
+		if graph.bond_health[bond] > 0.0:
+			graph.bond_health[bond] = 0.0
+			_show_damage(structure, bond, 1.0)
+	structure.needs_solve = true
 
 
 func _break_overloaded() -> void:
@@ -591,46 +702,72 @@ func _burst(structure: Structure, bond: int) -> void:
 	structure.kicks[weaker] = out.normalized() * BURST_SPEED * randf_range(0.6, 1.4)
 
 
-## One building per tick: who lost the ground falls, who carries too much starts to creak.
+## One building at a time, in another thread: who lost the ground falls, who carries too much
+## starts to creak.
 func _solve_next() -> void:
+	if _building_job.take(patient):
+		solve_ms = _building_job.graph.spent_ms
+		_take_answer(_building_job.about, _building_job.graph)
+	if _building_job.busy():
+		return
 	for n in structures.size():
 		_solve_turn = (_solve_turn + 1) % structures.size()
 		var structure := structures[_solve_turn]
 		if not structure.needs_solve:
 			continue
 		structure.needs_solve = false
-		var began := Time.get_ticks_usec()
-		structure.graph.solve(Tuning.value("weight") / Tuning.value("strength"))
-		solve_ms = (Time.get_ticks_usec() - began) / 1000.0
-		for island in structure.graph.islands:
-			_pending.append({"structure": structure, "shards": island})
-			var box := AABB(structure.center[island[0]], Vector3.ZERO)
-			for shard in island:
-				structure.stand_down(shard)
-				box = box.expand(structure.center[shard])
-			_disturbed.append(box.grow(0.3))
-			fallen_in_a_row += island.size()
-		_note_overload(structure)
+		var copy := structure.graph.snapshot()
+		var weight := Tuning.value("weight") / Tuning.value("strength")
+		_building_job.begin(structure, copy, copy.solve.bind(weight))
 		return
 
 
-func _note_overload(structure: Structure) -> void:
-	var overloaded := structure.graph.overloaded
+func _take_answer(structure: Structure, answer: SupportGraph) -> void:
+	for island in answer.islands:
+		var loose := PackedInt32Array()
+		for shard in island:
+			if structure.graph.standing[shard]:  # a ball may have knocked it out meanwhile
+				loose.append(shard)
+		if not loose.is_empty():
+			_let_go(structure, loose)
+	_note_overload(structure, answer.overloaded)
+
+
+## These shards stand no more and wait for a body of their own.
+func _let_go(structure: Structure, shards: PackedInt32Array, first := false) -> void:
+	var box := AABB(structure.center[shards[0]], Vector3.ZERO)
+	for shard in shards:
+		structure.stand_down(shard)
+		box = box.expand(structure.center[shard])
+	_disturbed.append(box.grow(0.3))
+	fallen_in_a_row += shards.size()
+	var next := {"structure": structure, "shards": shards}
+	if first:
+		_pending.push_front(next)
+	else:
+		_pending.append(next)
+
+
+func _note_overload(structure: Structure, overloaded: Dictionary[int, float]) -> void:
 	for bond: int in structure.failing.keys():
 		if not overloaded.has(bond):
 			structure.failing.erase(bond)
-	var loudest := -1
+	var fresh: Array[int] = []
 	for bond in overloaded:
-		if structure.failing.has(bond):
+		if structure.failing.has(bond) or structure.graph.bond_health[bond] <= 0.0:
 			continue
 		var material := structure.material_of(structure.blueprint.bond_a[bond])
 		var delay := randf_range(material.warning.x, material.warning.y) * Tuning.value("warning")
 		structure.failing[bond] = _clock + delay / clampf(overloaded[bond], 1.0, 4.0)
-		if loudest < 0 or overloaded[bond] > overloaded[loudest]:
-			loudest = bond
-	if loudest >= 0:
-		var strained := structure.material_of(structure.blueprint.bond_a[loudest])
-		fx.strain(strained, structure.bond_middle[loudest])
+		fresh.append(bond)
+	if fresh.is_empty():
+		return
+	fresh.sort_custom(func(a: int, b: int) -> bool: return overloaded[a] > overloaded[b])
+	for n in mini(WARNING_SIGNS, fresh.size()):
+		var bond := fresh[n]
+		var strained := structure.material_of(structure.blueprint.bond_a[bond])
+		_show_damage(structure, bond, 0.6)
+		fx.strain(strained, structure.bond_middle[bond], n == 0)
 
 
 func _spawn_pending() -> void:
@@ -638,33 +775,11 @@ func _spawn_pending() -> void:
 	var shards := 0
 	while not _pending.is_empty() and bodies < SPAWNS_PER_TICK and shards < SHARDS_PER_TICK:
 		var next: Dictionary = _pending.pop_front()
-		_launch(next.structure, next.shards, null, Vector3.ZERO)
-		bodies += 1
+		# Blows may have cut the group further while it waited.
+		for part in (next.structure as Structure).graph.split(next.shards):
+			_launch(next.structure, part, null, Vector3.ZERO)
+			bodies += 1
 		shards += (next.shards as PackedInt32Array).size()
-
-
-func _split(structure: Structure, shards: PackedInt32Array) -> Array[PackedInt32Array]:
-	var graph := structure.graph
-	var left: Dictionary[int, bool] = {}
-	for shard in shards:
-		left[shard] = true
-	var parts: Array[PackedInt32Array] = []
-	for start in shards:
-		if not left.has(start):
-			continue
-		left.erase(start)
-		var part := PackedInt32Array([start])
-		var at := 0
-		while at < part.size():
-			var shard := part[at]
-			at += 1
-			for link in range(graph.first[shard], graph.first[shard + 1]):
-				var other := graph.links[link]
-				if left.has(other) and graph.bond_health[graph.link_bonds[link]] > 0.0:
-					left.erase(other)
-					part.append(other)
-		parts.append(part)
-	return parts
 
 
 ## Makes one body out of shards that hold together. `parent` is the debris they broke off from.
@@ -685,10 +800,23 @@ func _launch(structure: Structure, shards: PackedInt32Array, parent: Debris, spi
 		origin += structure.center[shard] * m
 		if structure.kicks.has(shard):
 			kick += structure.kicks[shard] * m
-			structure.kicks.erase(shard)
 	origin /= mass
 	kick /= mass
 	var velocity := kick
+	var reach := 0.0
+	var twist := Vector3.ZERO
+	for shard in shards:
+		var arm := structure.center[shard] - origin
+		reach = maxf(reach, arm.length() + plan.radius[shard])
+		if structure.kicks.has(shard):
+			twist += arm.cross(structure.kicks[shard]) * graph.mass[shard]
+			structure.kicks.erase(shard)
+	# A push that is stronger on one side turns the piece; a lone shard tumbles as it was hit.
+	spin += twist / (mass * maxf(reach * reach * 0.35, 0.01))
+	if parent == null and kick.length_squared() > 1.0:
+		var wild := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0))
+		spin += wild * minf(kick.length() * 0.12 / maxf(reach, 0.1), 5.0)
+	spin = spin.limit_length(MOST_SPIN)
 	if parent:
 		velocity += parent.velocity + spin.cross(frame * origin - parent.now.origin)
 	var material := structure.material_of(shards[0])
@@ -713,11 +841,12 @@ func _launch(structure: Structure, shards: PackedInt32Array, parent: Debris, spi
 	debris.mass = mass
 	debris.volume = volume
 	debris.velocity = velocity
-	for shard in shards:
-		var far := structure.center[shard].distance_to(origin) + plan.radius[shard]
-		debris.reach = maxf(debris.reach, far)
+	debris.reach = reach
 	debris.now = Transform3D(frame.basis, frame * origin)
 	debris.before = debris.now
+	debris.rest = debris.now.origin
+	debris.moved_off = parent == null
+	debris.footprint = AABB(debris.rest, Vector3.ZERO)
 	_make_body(debris, material, velocity, spin, volume < SMALL_VOLUME)
 	_debris[debris.id] = debris
 	_debris_of[debris.body] = debris
@@ -730,6 +859,9 @@ func _launch(structure: Structure, shards: PackedInt32Array, parent: Debris, spi
 		_canvas.move_shard(structure, shard, slot)
 	if parent == null:
 		fx.come_loose(material, frame * origin, volume)
+		if kick.length() > 4.0 and volume > SMALL_VOLUME and _smoking.size() < SMOKING:
+			debris.smoking = randf_range(0.5, 1.1)
+			_smoking.append(debris)
 
 
 func _make_body(
@@ -801,9 +933,11 @@ func _forget(structure: Structure, shard: int) -> void:
 	_canvas.hide_shard(structure, shard)
 
 
-func _remove(debris: Debris) -> void:
+## `leaves_a_hole` is false when its own parts take its place: they tell when they really move.
+func _remove(debris: Debris, leaves_a_hole := true) -> void:
 	_lift(debris)
-	_disturbed.append(AABB(debris.now.origin, Vector3.ZERO).grow(debris.reach + 0.05))
+	if leaves_a_hole:
+		_disturbed.append(AABB(debris.now.origin, Vector3.ZERO).grow(debris.reach + 0.05))
 	PhysicsServer3D.free_rid(debris.body)
 	_debris.erase(debris.id)
 	_debris_of.erase(debris.body)
@@ -811,9 +945,21 @@ func _remove(debris: Debris) -> void:
 	_canvas.give_slot(debris.slot)
 
 
+## Pieces thrown by a blast draw streaks of dust behind them.
+func _trail_dust(delta: float) -> void:
+	for n in range(_smoking.size() - 1, -1, -1):
+		var debris := _smoking[n]
+		debris.smoking -= delta
+		if debris.smoking <= 0.0 or debris.frozen or not _debris.has(debris.id):
+			_smoking.remove_at(n)
+		elif Engine.get_physics_frames() % 3 == n % 3:
+			var material := debris.structure.material_of(debris.shards[0])
+			fx.trail(debris.now.origin, material.dust, 0.25 + debris.reach * 0.6, debris.smoking)
+
+
 ## Too much is moving: slow pieces rest, small ones turn to crumbs. Big ones always stay.
 func _keep_limits() -> void:
-	var extra := _moving.size() - int(Tuning.value("active"))
+	var extra := _moving.size() - int(Tuning.value("active") * lerpf(0.45, 1.0, ease))
 	if extra <= 0:
 		return
 	for debris: Debris in _moving.values():

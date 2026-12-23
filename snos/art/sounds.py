@@ -114,6 +114,22 @@ def explosion(r):
     return np.tanh((o + low(noise(r, s), 700) * env(s, 0.004, 0.34) * 2.6 + low(noise(r, s), 160, 3) * env(s, 0.03, 0.9) * 3.4) * 1.1)
 
 
+def cannon_shot(r):
+    s = 1.8; x = t(s); f = 48 + 120 * np.exp(-x / 0.035)
+    o = np.sin(2 * np.pi * np.cumsum(f) / R) * np.exp(-x / 0.2) * 2.2 + env(s, 0.0006, 0.03) * noise(r, s) * 1.6
+    return np.tanh((o + low(noise(r, s), 900) * env(s, 0.002, 0.14) * 2.4) * 1.2)
+
+
+def rocket_shot(r):
+    s = 1.7; x = t(s); n = noise(r, s)
+    jet = band(n, 300, 5200) * np.minimum(x / 0.03, 1) * np.exp(-x / 0.45) * 1.3 + low(n, 260) * np.exp(-x / 0.3) * 2.2
+    return np.tanh((jet * (1 + 0.25 * low(noise(r, s), 40) * 8) + np.pad(thud(r, 70, 0.4, 0.09), (0, len(x) - round(0.4 * R))) * 1.5 + env(s, 0.0005, 0.012) * n) * 1.1)
+
+
+def reload(r):
+    o = np.zeros(round(0.5 * R)); put(o, metal_hit(r)[: round(0.25 * R)] * np.linspace(1, 0, round(0.25 * R)) * 0.35, 0.0); put(o, place(r), 0.02); put(o, place(r), 0.24, 0.8); return o
+
+
 def swing(r):
     s = 0.42; x = t(s); e = np.exp(-((x - 0.2) / 0.075) ** 2); n = noise(r, s)
     return (band(n, 260, 900) * 0.8 + band(n, 700, 2400) * e * 0.5) * e
@@ -131,12 +147,12 @@ def wind(r):
     return x[: round(s * R)]
 
 
-COUNT = dict(brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1)
+COUNT = dict(cannon_shot=2, rocket_shot=2, reload=2, brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1)
 DRY = {"wind", "beep", "swing", "step", "place"}
 if __name__ == "__main__":
     for name, n in COUNT.items():
         for i in range(n):
             r = rng_of(f"{name}{i}"); x = globals()[name](r)
-            if name not in DRY: x = yard(r, x, 0.32 if name == "explosion" else 0.16, 1.2 if name == "explosion" else 0.45)
+            if name not in DRY: x = yard(r, x, 0.32 if name in ("explosion", "cannon_shot") else 0.16, 1.2 if name in ("explosion", "cannon_shot") else 0.45)
             if name != "wind": x = x[: np.nonzero(np.abs(x) > np.abs(x).max() * 0.002)[0][-1] + 1]; k = min(300, len(x)); x[-k:] *= np.linspace(1, 0, k)
             wavfile.write(f"{sys.argv[1]}/{name}_{i}.wav", R, (x / np.abs(x).max() * (0.5 if name == "wind" else 0.92) * 32767).astype(np.int16))

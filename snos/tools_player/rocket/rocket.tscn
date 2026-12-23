@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/rocket/launcher.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/rocket/launcher.glb" id="2"]
+[ext_resource type="Texture2D" path="res://ui/icons/rocket.svg" id="3"]
+
+[node name="Launcher" type="Node3D"]
+script = ExtResource("1")
+title = "Ракетница"
+icon = ExtResource("3")
+pause = 1.5
+recoil = 0.05
+shot_sound = "rocket_shot"
+muzzle_power = 0.8
+hold = Vector3(0.25, -0.2, -0.5)
+hold_turn = Vector3(0.0, 0.03, -0.25)
+mouth = Vector3(0, 0, -0.5)
+
+[node name="Model" parent="." instance=ExtResource("2")]

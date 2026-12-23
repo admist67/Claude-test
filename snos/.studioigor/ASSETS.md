@@ -30,3 +30,4 @@
 ## Полигон
 - Осколки и дома: `art/test_ground.py` → `buildings/<имя>/`. Звуки: `art/sounds.py` → `audio/`. Руки, кувалда, заряд, пульт: `art/hands.py` → `tools_player/`. Дым и копоть: `art/textures/make_fx.py`. Всё своё, чужих файлов нет.
 - Сцена полигона: 230–450 тыс. треугольников с тенями.
+- Пушка, ядро, ракетница, ракета: `art/hands.py` → `tools_player/cannon|rocket/`; их звуки — `art/sounds.py`. Своё, без реальных марок.

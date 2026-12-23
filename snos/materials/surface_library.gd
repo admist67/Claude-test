@@ -27,7 +27,13 @@ const SURFACES := {
 	"rebar": ["rust", Color(0.55, 0.42, 0.36), 1.0, {}],
 	"zinc": ["concrete", Color(0.9, 0.95, 1.0), 0.5, {"metal": 0.1}],
 	"cloth": ["concrete", Color(0.80, 0.62, 0.55), 1.0, {}],
-	"steel": ["concrete", Color(0.62, 0.63, 0.66), 0.4, {"splash": 0.0, "uv_scale": 3.0}],
+	"steel":
+	["concrete", Color(0.62, 0.63, 0.66), 0.4, {"splash": 0.0, "uv_scale": 3.0, "cast_metal": 0.8}],
+	"bronze":
+	["concrete", Color(0.56, 0.38, 0.17), 0.7, {"splash": 0.0, "uv_scale": 1.5, "cast_metal": 1.0}],
+	"olive": ["paint", Color(0.30, 0.34, 0.19), 1.0, {"splash": 0.0, "uv_scale": 1.5}],
+	"iron":
+	["concrete", Color(0.17, 0.17, 0.19), 0.5, {"splash": 0.0, "uv_scale": 2.0, "metal": 0.1}],
 	"dynamite": ["concrete", Color(0.85, 0.14, 0.09), 1.0, {"splash": 0.0, "uv_scale": 2.0}],
 	"tape": ["concrete", Color(0.10, 0.10, 0.11), 1.0, {"splash": 0.0}],
 	"glove":

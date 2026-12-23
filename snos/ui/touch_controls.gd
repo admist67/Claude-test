@@ -9,6 +9,8 @@ signal released(action: StringName)
 
 const REACH := 105.0
 const DEAD := 0.12
+const STRIP_RADIUS := 44.0
+const STRIP_STEP := 104.0
 
 ## Where the joystick points, x right and y back, up to 1.
 var stick := Vector2.ZERO
@@ -36,6 +38,13 @@ func add_button(
 		"lit": false
 	}
 	queue_redraw()
+
+
+## A row of small buttons at the bottom middle: one touch takes a tool.
+func add_strip(actions: Array[StringName], icons: Array[Texture2D]) -> void:
+	for i in actions.size():
+		add_button(actions[i], icons[i], Vector2.ZERO, STRIP_RADIUS)
+		_buttons[actions[i]].slot = i - (actions.size() - 1) * 0.5
 
 
 func change_button(action: StringName, change: Dictionary) -> void:
@@ -106,6 +115,8 @@ func _end(finger: int) -> void:
 
 
 func _place(button: Dictionary) -> Vector2:
+	if button.has("slot"):
+		return Vector2(size.x * 0.5 + button.slot * STRIP_STEP, size.y - 62.0)
 	var offset: Vector2 = button.offset
 	return Vector2(size.x - offset.x, size.y - offset.y if button.low else offset.y)
 
@@ -137,6 +148,10 @@ func _draw() -> void:
 		draw_texture_rect(
 			button.icon, Rect2(at - half, half * 2.0), false, Color(1, 0.96, 0.9, 0.95)
 		)
+		if button.get("wait", 0.0) > 0.0:
+			draw_arc(
+				at, radius, -PI / 2, -PI / 2 + TAU * button.wait, 48, Color(1, 0.6, 0.2), 7, true
+			)
 		if button.note:
 			var spot := at + Vector2(radius * 0.7, -radius * 0.7)
 			draw_circle(spot, 19.0, Color(0.86, 0.30, 0.10))

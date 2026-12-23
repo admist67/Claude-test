@@ -26,7 +26,7 @@ var _ranges: Array[Vector3i] = []
 
 
 func _init() -> void:
-	_state.resize(STATE_SIDE * STATE_SIDE * 4)
+	_state.resize(STATE_SIDE * 4)
 	_slots.resize(SLOTS * 12)
 	_state_texture = ImageTexture.create_from_image(_state_image())
 	_slot_texture = ImageTexture.create_from_image(_slot_image())
@@ -67,15 +67,17 @@ func add(structure: Structure, place: Transform3D) -> void:
 	for key in meshes:
 		var node := MeshInstance3D.new()
 		node.mesh = meshes[key]
-		node.custom_aabb = WORLD
+		if key.y == 0:  # shards fly anywhere, a whole element never leaves its place
+			node.custom_aabb = WORLD
 		node.visible = key.y == 1
 		add_child(node)
 		if key.y == 0:
 			by_cluster[key.x] = node
 	_shard_meshes.append(by_cluster)
 	_used += plan.shard_count + plan.element_count
-	assert(_used <= STATE_SIDE * STATE_SIDE, "the state texture is full")
+	_state.resize(ceili(_used / float(STATE_SIDE)) * STATE_SIDE * 4)
 	restore()
+	_state_texture.set_image(_state_image())
 
 
 ## All buildings whole again, all debris gone.
@@ -172,7 +174,11 @@ func _clear_slots() -> void:
 
 func _state_image() -> Image:
 	return Image.create_from_data(
-		STATE_SIDE, STATE_SIDE, false, Image.FORMAT_RGBAF, _state.to_byte_array()
+		STATE_SIDE,
+		_state.size() / STATE_SIDE / 4,
+		false,
+		Image.FORMAT_RGBAF,
+		_state.to_byte_array()
 	)
 
 

@@ -29,6 +29,34 @@ const SCENARIOS := {
 		["wait", 1.5],
 		["shot", "brick5"],
 	],
+	"cannon":
+	[
+		["take", 2],
+		["go", Vector3(0.2, 0, -2.5), Vector3(1.0, 1.4, -9.5)],
+		["shot", "0hold"],
+		["fire", 0.1],
+		["shot", "1shot"],
+		["wait", 1.0],
+		["shot", "2hole"],
+		["go", Vector3(-1.5, 0, -1.5), Vector3(-6.0, 1.5, -7.0)],
+		["fire", 1.0],
+		["fire", 1.0],
+		["fire", 1.0],
+		["wait", 1.0],
+		["shot", "3house"],
+	],
+	"rocket":
+	[
+		["take", 3],
+		["go", Vector3(0.6, 0, 1.0), Vector3(-6.0, 1.7, -7.0)],
+		["shot", "0hold"],
+		["fire", 0.12],
+		["shot", "1fly"],
+		["wait", 0.18],
+		["shot", "2bang"],
+		["wait", 0.5],
+		["shot", "3after"],
+	],
 	"walls":
 	[
 		["go", Vector3(4.6, 0, -6.2), Vector3(5.7, 1.2, -7.6)],
@@ -133,6 +161,8 @@ func _run() -> void:
 	root.msaa_3d = Viewport.MSAA_DISABLED  # software rendering is slow enough
 	RenderingServer.directional_shadow_atlas_set_size(2048, true)
 	_player = _scene.get_node("Player")
+	(_scene.get_node("Demolition") as Demolition).patient = true
+	_scene.get_node("FrameKeeper").process_mode = Node.PROCESS_MODE_DISABLED
 	RenderingServer.render_loop_enabled = false
 	await _wait(0.3)
 	for step: Array in SCENARIOS[args[1]]:
@@ -179,6 +209,18 @@ func _do_put(_step: Array) -> void:
 
 func _do_act(step: Array) -> void:
 	_scene.call("_act", step[1])
+
+
+func _do_take(step: Array) -> void:
+	_scene.call("_act", StringName("take_%d" % step[1]))
+	await _wait(0.6)
+
+
+func _do_fire(step: Array) -> void:
+	_player.tool().press()
+	await _wait(0.05)
+	_player.tool().release()
+	await _wait(step[1])
 
 
 func _do_bang(_step: Array) -> void:

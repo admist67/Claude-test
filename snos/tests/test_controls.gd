@@ -17,11 +17,13 @@ func _run() -> void:
 	root.add_child(_scene)
 	_player = _scene.get_node("Player")
 	_demolition = _scene.get_node("Demolition")
+	_demolition.patient = true
 	await _wait(0.5)
 	_screen = root.get_visible_rect().size
 	await _test_walk_and_look()
 	await _test_hammer_through_the_glass()
 	await _test_charge()
+	await _test_guns()
 	await _test_reset_and_pause()
 	print("controls: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
@@ -61,6 +63,12 @@ func _tap(offset: Vector2, low := true, hold := 0.1) -> void:
 	await _wait(hold)
 	_touch(5, at, false)
 	await _wait(0.05)
+
+
+## The strip of tools stands at the bottom middle.
+func _take(tool: int) -> void:
+	await _tap(Vector2(_screen.x * 0.5 - (tool - 1.5) * TouchControls.STRIP_STEP, 62))
+	_check(_player.tool_index == tool, "the strip gives tool %d" % tool)
 
 
 func _test_walk_and_look() -> void:
@@ -104,7 +112,7 @@ func _test_hammer_through_the_glass() -> void:
 
 func _test_charge() -> void:
 	await _stand(Vector3(0.8, 0, -7.4), Vector3(1.0, 0.9, -9.5))
-	await _tap(Vector2(85, 375))
+	await _take(1)
 	await _wait(0.4)
 	var before := _demolition.destroyed()
 	await _tap(Vector2(180, 215))
@@ -122,9 +130,27 @@ func _test_charge() -> void:
 	)
 
 
+func _test_guns() -> void:
+	for shot: Array in [
+		[2, "cannon", Vector3(3.2, 0, -3.8), Vector3(5.7, 1.2, -7.6)],
+		[3, "rocket launcher", Vector3(3.2, 0, -1.0), Vector3(8.7, 1.4, -2.3)],
+	]:
+		await _stand(shot[2], shot[3])
+		await _take(shot[0])
+		await _wait(0.5)
+		var before := _demolition.destroyed()
+		await _tap(Vector2(180, 215))
+		await _wait(2.0)
+		var more := (_demolition.destroyed() - before) * 100.0
+		print("one shot of the %s: destroyed %.2f%% more" % [shot[1], more])
+		_check(more > 0.05, "the %s breaks what it is aimed at" % shot[1])
+
+
 func _test_reset_and_pause() -> void:
 	await _tap(Vector2(162, 62), false)
 	_check(_demolition.destroyed() == 0.0, "the reset button restores the map")
+	await _wait(0.1)
+	_check(get_nodes_in_group(Demolition.RUBBLE).is_empty(), "the reset takes away spent balls")
 	await _tap(Vector2(362, 62), false)
 	_check((_scene.get_node("Hud/Safe/Panel") as Control).visible, "the panel opens")
 	await _tap(Vector2(262, 62), false)

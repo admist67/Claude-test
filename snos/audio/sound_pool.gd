@@ -4,6 +4,9 @@ extends Node3D
 
 const FOLDER := "res://audio/"
 const VARIANTS := {
+	"cannon_shot": 2,
+	"rocket_shot": 2,
+	"reload": 2,
 	"brick_hit": 3,
 	"brick_fall": 3,
 	"wood_hit": 3,

@@ -27,9 +27,11 @@ const TREES := [
 ]
 const TUFTS := 1500
 const SLOW := 0.2
-const COUNTERS := "FPS %d (мин. %d)\nДвижутся %d · обломков %d\nРасчёт связей %.1f мс\nКадр: физика %.1f мс"
+const TAKE := "take_"
+const COUNTERS := "FPS %d (мин. %d)\nДвижутся %d · обломков %d\nРасчёт связей %.1f мс\nФизика %.1f мс · картинка %d%%"
 
 var _slow := false
+var _was_waiting := false
 var _worst_frame := 0.0
 var _shown_fps := 0
 var _since := 0.0
@@ -55,8 +57,11 @@ func _ready() -> void:
 	var hands: Array[PackedScene] = [
 		preload("res://tools_player/hammer/hammer.tscn"),
 		preload("res://tools_player/charge/charge.tscn"),
+		preload("res://tools_player/cannon/cannon.tscn"),
+		preload("res://tools_player/rocket/rocket.tscn"),
 	]
 	player.equip(demolition, hands)
+	($FrameKeeper as FrameKeeper).demolition = demolition
 	player.tools[1].connect(&"count_changed", _on_charges_changed)
 	_make_buttons()
 	_keep_off_the_notch()
@@ -74,8 +79,14 @@ func _make_buttons() -> void:
 	var icon := func(key: String) -> Texture2D: return load("res://ui/icons/%s.svg" % key)
 	_touch.add_button(&"use", icon.call("hammer"), Vector2(180, 215), 82.0)
 	_touch.add_button(&"jump", icon.call("jump"), Vector2(330, 110), 56.0)
-	_touch.add_button(&"next_tool", icon.call("charge"), Vector2(85, 375), 52.0)
 	_touch.add_button(&"detonate", icon.call("blast"), Vector2(355, 270), 62.0)
+	var actions: Array[StringName] = []
+	var icons: Array[Texture2D] = []
+	for i in player.tools.size():
+		actions.append(TAKE + str(i))
+		icons.append(player.tools[i].icon)
+	_touch.add_strip(actions, icons)
+	_show_tool()
 	_touch.add_button(&"pause", icon.call("pause"), Vector2(62, 62), 40.0, false)
 	_touch.add_button(&"reset", icon.call("reset"), Vector2(162, 62), 40.0, false)
 	_touch.add_button(&"slow_motion", icon.call("slow"), Vector2(262, 62), 40.0, false)
@@ -88,6 +99,10 @@ func _make_buttons() -> void:
 
 
 func _act(action: StringName) -> void:
+	if action.begins_with(TAKE):
+		player.take(action.trim_prefix(TAKE).to_int())
+		_show_tool()
+		return
 	match action:
 		&"use":
 			player.tool().press()
@@ -117,9 +132,9 @@ func _stop_acting(action: StringName) -> void:
 
 
 func _show_tool() -> void:
-	var next := player.tools[posmod(player.tool_index + 1, player.tools.size())]
 	_touch.change_button(&"use", {"icon": player.tool().icon})
-	_touch.change_button(&"next_tool", {"icon": next.icon})
+	for i in player.tools.size():
+		_touch.change_button(StringName(TAKE + str(i)), {"lit": i == player.tool_index})
 
 
 func _on_charges_changed(count: int) -> void:
@@ -169,6 +184,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	player.wish = _touch.stick
+	var wait := player.tool().waiting()
+	if wait > 0.0 or _was_waiting:
+		_touch.change_button(&"use", {"wait": wait})
+	_was_waiting = wait > 0.0
 	var real := delta / Engine.time_scale
 	_worst_frame = maxf(_worst_frame, real)
 	_since += real
@@ -183,6 +202,7 @@ func _process(delta: float) -> void:
 			demolition.debris_count(),
 			demolition.solve_ms,
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			roundi(get_viewport().scaling_3d_scale * 100.0),
 		]
 	)
 	_destroyed.text = "Разрушено %d%%" % roundi(demolition.destroyed() * 100.0)

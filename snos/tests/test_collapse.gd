@@ -40,6 +40,7 @@ func _open(building: String) -> Structure:
 		await process_frame
 	seed(3)
 	_site = load("res://destruction/demolition.tscn").instantiate()
+	_site.patient = true
 	root.add_child(_site)
 	return _site.add_building(building, Transform3D.IDENTITY)
 
