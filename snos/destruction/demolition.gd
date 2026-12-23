@@ -107,21 +107,25 @@ func finish_map() -> void:
 	canvas.finish()
 
 
-## One blow. `hit` is what a ray query returned.
-func strike(hit: Dictionary, direction: Vector3, energy: float, radius: float, push: float) -> void:
+## One blow. `hit` is what a ray query returned. A quiet one leaves dust and sound to the tool.
+func strike(
+	hit: Dictionary, direction: Vector3, energy: float, radius: float, push: float, quiet := false
+) -> void:
 	var body: RID = hit.rid
 	if _shard_of.has(body):
 		var at := _shard_of[body]
 		var structure := structures[at.x]
 		_kick_around(structure, at.y, hit.position, direction * push, radius)
 		_hurt(structure, at.y, hit.position, energy, radius)
-		fx.hit(structure.material_of(at.y), hit.position, hit.normal, energy)
+		if not quiet:
+			fx.hit(structure.material_of(at.y), hit.position, hit.normal, energy)
 		var gained := minf(push, energy * 0.35 / structure.total_mass)
 		_topple(structure, hit.position, direction * gained)
 	elif _debris_of.has(body):
 		var debris := _debris_of[body]
 		var shard := debris.shape_shards[clampi(hit.shape, 0, debris.shape_shards.size() - 1)]
-		fx.hit(debris.structure.material_of(shard), hit.position, hit.normal, energy)
+		if not quiet:
+			fx.hit(debris.structure.material_of(shard), hit.position, hit.normal, energy)
 		_wake(debris)
 		if not debris.moved_off:
 			debris.slip_out(direction)
@@ -198,17 +202,11 @@ func restore() -> void:
 	get_tree().call_group(RUBBLE, &"queue_free")
 	for debris: Debris in _debris.values():
 		PhysicsServer3D.free_rid(debris.body)
-	_debris.clear()
-	_debris_of.clear()
-	_moving.clear()
-	_impacts.clear()
-	_pending.clear()
-	_disturbed.clear()
-	_to_wake.clear()
-	_unravelling.clear()
-	_settled.clear()
 	_lying.clear()
-	_creaking.clear()
+	for list: Variant in [_debris, _debris_of, _moving, _impacts, _pending, _disturbed]:
+		list.clear()
+	for list: Variant in [_to_wake, _unravelling, _settled, _creaking]:
+		list.clear()
 	for structure in structures:
 		structure.restore()
 	canvas.restore()

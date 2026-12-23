@@ -4,10 +4,14 @@ extends Node3D
 
 ## Text for the button that uses this tool.
 @export var title := ""
+## What to do with it, shown when it is taken.
+@export var hint := ""
 @export var icon: Texture2D
+## What leaves it. Drawn once while the map loads, or the first shot would wait for its shaders.
+@export var throws: Array[PackedScene] = []
 
 var player: Player
-var demolition: Demolition
+var demolition: Worksite
 ## Held button: the tool decides whether it repeats.
 var trigger := false
 
@@ -30,6 +34,11 @@ func press() -> void:
 
 func release() -> void:
 	trigger = false
+
+
+## Takes back everything it left on the map.
+func clear() -> void:
+	pass
 
 
 ## 1 right after a shot … 0 when ready again; drawn round the button.

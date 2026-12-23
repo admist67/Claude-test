@@ -3,6 +3,7 @@ extends Node3D
 ## Player, tools, buttons and light around whatever map there is to break.
 
 const SLOW := 0.2
+const HINT_TIME := 3.5
 const TAKE := "take_"
 const COUNTERS := (
 	"FPS %d (мин. %d)\nДвижутся %d · обломков %d\n"
@@ -13,6 +14,10 @@ const TOOLS: Array[PackedScene] = [
 	preload("res://tools_player/charge/charge.tscn"),
 	preload("res://tools_player/cannon/cannon.tscn"),
 	preload("res://tools_player/rocket/rocket.tscn"),
+	preload("res://tools_player/saw/saw.tscn"),
+	preload("res://tools_player/breaker/breaker.tscn"),
+	preload("res://tools_player/winch/winch.tscn"),
+	preload("res://tools_player/beacon/beacon.tscn"),
 ]
 
 @export var map_scene: PackedScene
@@ -25,13 +30,15 @@ var _slow := false
 var _was_waiting := false
 var _worst_frame := 0.0
 var _since := 0.0
+var _hint_left := 0.0
 
-@onready var demolition: Demolition = $Demolition
+@onready var demolition: Worksite = $Demolition
 @onready var player: Player = $Player
 @onready var _touch: TouchControls = $Hud/Touch
 @onready var _panel: TuningPanel = $Hud/Safe/Panel
 @onready var _counters: Label = $Hud/Safe/Counters
 @onready var _destroyed: Label = $Hud/Safe/Destroyed
+@onready var _hint: Label = $Hud/Safe/Hint
 @onready var _speed: SpeedTest = $Hud/Safe/SpeedTest
 @onready var _pause: Control = $Hud/Pause
 @onready var _loading: Control = $Hud/Loading
@@ -65,6 +72,7 @@ func _build() -> void:
 	_touch.visible = false
 	await map.build(demolition)
 	demolition.finish_map()
+	await _rehearse()
 	demolition.process_mode = Node.PROCESS_MODE_INHERIT
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	_touch.visible = not get_tree().paused
@@ -73,8 +81,30 @@ func _build() -> void:
 	print("%s: ready to play" % map.name)
 
 
+## Shows all tools and what flies out of them for a few frames behind the loading screen.
+func _rehearse() -> void:
+	var stage := Node3D.new()
+	stage.process_mode = Node.PROCESS_MODE_DISABLED
+	player.get_viewport().get_camera_3d().add_child(stage)
+	stage.position = Vector3(0, 0, -4)
+	for item in player.tools:
+		item.visible = true
+		item.position = Vector3(0, 0, -2)
+		for scene in item.throws:
+			var thing: Node3D = scene.instantiate()
+			stage.add_child(thing)
+			SurfaceLibrary.dress(thing)
+	for i in 4:
+		await get_tree().process_frame
+	stage.queue_free()
+	for item in player.tools:
+		item.visible = item == player.tool()
+		item.position = Vector3.ZERO
+
+
 func restore() -> void:
-	player.tools[1].call(&"clear")
+	for item in player.tools:
+		item.clear()
 	demolition.restore()
 	map.restore()
 
@@ -137,6 +167,8 @@ func _stop_acting(action: StringName) -> void:
 
 func _show_tool() -> void:
 	_touch.change_button(&"use", {"icon": player.tool().icon})
+	_hint.text = player.tool().hint
+	_hint_left = HINT_TIME if _hint.text else 0.0
 	for i in player.tools.size():
 		_touch.change_button(StringName(TAKE + str(i)), {"lit": i == player.tool_index})
 
@@ -202,6 +234,9 @@ func _process(delta: float) -> void:
 	if not ready_to_play:
 		return
 	player.wish = _touch.stick
+	_hint_left = maxf(_hint_left - delta / Engine.time_scale, 0.0)
+	_hint.modulate.a = minf(_hint_left / 0.4, 1.0)
+	_hint.visible = _hint_left > 0.0
 	var wait := player.tool().waiting()
 	if wait > 0.0 or _was_waiting:
 		_touch.change_button(&"use", {"wait": wait})

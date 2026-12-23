@@ -29,6 +29,8 @@ func _run() -> void:
 	await _test_hammer_through_the_glass()
 	await _test_charge()
 	await _test_guns()
+	await _test_machines()
+	await _test_beacon()
 	await _test_reset_and_pause()
 	print("controls: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
@@ -72,8 +74,9 @@ func _tap(offset: Vector2, low := true, hold := 0.1) -> void:
 
 ## The strip of tools stands at the bottom middle.
 func _take(tool: int) -> void:
-	var middle := _screen.x * 0.5 - CUTOUT
-	await _tap(Vector2(middle - (tool - 1.5) * TouchControls.STRIP_STEP, 62))
+	var glass: TouchControls = _scene.get_node("Hud/Touch")
+	var at := glass.strip_place(tool)
+	await _tap(Vector2(glass.size.x - at.x, glass.size.y - at.y))
 	_check(_player.tool_index == tool, "the strip gives tool %d" % tool)
 
 
@@ -150,6 +153,43 @@ func _test_guns() -> void:
 		var more := (_demolition.destroyed() - before) * 100.0
 		print("one shot of the %s: destroyed %.2f%% more" % [shot[1], more])
 		_check(more > 0.05, "the %s breaks what it is aimed at" % shot[1])
+
+
+func _test_machines() -> void:
+	for work: Array in [
+		[4, "saw", Vector3(5.0, 0, -6.3), Vector3(5.9, 1.2, -7.6), 4.0],
+		[5, "breaker", Vector3(0.9, 0, -8.2), Vector3(1.0, 1.4, -9.5), 3.0],
+		[6, "winch", Vector3(0.8, 0, -1.5), Vector3(1.0, 1.4, -9.5), 3.0],
+	]:
+		await _tap(Vector2(162, 62), false)  # everything whole again
+		await _stand(work[2], work[3])
+		await _take(work[0])
+		await _wait(0.4)
+		var before := _demolition.destroyed()
+		await _tap(Vector2(180, 215), true, work[4])
+		await _wait(1.0)
+		var more := (_demolition.destroyed() - before) * 100.0
+		print("%.0f seconds with the %s: destroyed %.2f%% more" % [work[4], work[1], more])
+		_check(more > 0.02, "the %s breaks what it is held against" % work[1])
+	_check(
+		(_player.tools[6].get_node("Cable") as Node3D).visible == false,
+		"the cable is wound up once the button is let go"
+	)
+
+
+func _test_beacon() -> void:
+	await _stand(Vector3(3.2, 0, -1.0), Vector3(-4.0, 1.6, -7.0))
+	await _take(7)
+	await _wait(0.4)
+	var before := _demolition.destroyed()
+	await _tap(Vector2(180, 215))
+	await _wait(1.0)
+	_check(not get_nodes_in_group(Demolition.RUBBLE).is_empty(), "the beacon is thrown")
+	_check(_demolition.destroyed() == before, "a beacon alone breaks nothing")
+	await _wait(5.0)
+	var more := (_demolition.destroyed() - before) * 100.0
+	print("one bomb: destroyed %.2f%% more" % more)
+	_check(more > 1.0, "a bomb falls on the beacon")
 
 
 func _test_reset_and_pause() -> void:

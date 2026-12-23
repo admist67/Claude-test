@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/saw/saw.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/saw/chainsaw.glb" id="2"]
+[ext_resource type="Texture2D" path="res://ui/icons/saw.svg" id="3"]
+[ext_resource type="Script" path="res://tools_player/motor.gd" id="4"]
+[ext_resource type="AudioStream" path="res://audio/saw_run_0.wav" id="5"]
+[ext_resource type="AudioStream" path="res://audio/saw_bite_0.wav" id="6"]
+
+[node name="Saw" type="Node3D"]
+script = ExtResource("1")
+title = "Бензопила"
+hint = "Держите кнопку: пилит дерево"
+icon = ExtResource("3")
+reach = 1.9
+bites = 20.0
+hold = Vector3(0.27, -0.27, -0.50)
+hold_turn = Vector3(0.10, 0.42, 0)
+point = 1.0
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Engine" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("5")
+script = ExtResource("4")
+
+[node name="Chips" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("6")
+script = ExtResource("4")

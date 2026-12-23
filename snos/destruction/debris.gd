@@ -221,8 +221,8 @@ func nearest_shard(point: Vector3) -> int:
 
 ## A piece knocked out of a wall does not jam between its neighbours: it slides past those that are
 ## not straight in its way.
-func slip_out(way: Vector3) -> void:
-	if shards.size() > SLIPS:
+func slip_out(way: Vector3, most := SLIPS) -> void:
+	if shards.size() > most:
 		return
 	var graph := structure.graph
 	for shard in shards:

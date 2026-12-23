@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://destruction/demolition.gd" id="1"]
+[ext_resource type="Script" path="res://destruction/worksite.gd" id="1"]
 [ext_resource type="Script" path="res://destruction/shard_canvas.gd" id="2"]
 [ext_resource type="PackedScene" path="res://effects/fx.tscn" id="3"]
 

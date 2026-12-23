@@ -11,6 +11,9 @@ const REACH := 105.0
 const DEAD := 0.12
 const STRIP_RADIUS := 44.0
 const STRIP_STEP := 104.0
+## The strip of tools stays between the joystick and the jump button: so far from either side.
+const STRIP_LEFT := 330.0
+const STRIP_RIGHT := 400.0
 
 ## Where the joystick points, x right and y back, up to 1.
 var stick := Vector2.ZERO
@@ -20,6 +23,7 @@ var covered: Array[Control] = []
 var _stick_finger := -1
 var _stick_center := Vector2.ZERO
 var _look_finger := -1
+var _strip_count := 0
 var _buttons: Dictionary[StringName, Dictionary] = {}
 var _held: Dictionary[int, StringName] = {}
 # Drawn once and then only moved: a thumb on the glass moves them every frame.
@@ -74,7 +78,8 @@ func add_button(
 func add_strip(actions: Array[StringName], icons: Array[Texture2D]) -> void:
 	for i in actions.size():
 		add_button(actions[i], icons[i], Vector2.ZERO, STRIP_RADIUS)
-		_buttons[actions[i]].slot = i - (actions.size() - 1) * 0.5
+		_buttons[actions[i]].slot = i
+	_strip_count = actions.size()
 
 
 func change_button(action: StringName, change: Dictionary) -> void:
@@ -124,7 +129,7 @@ func _begin(finger: int, at: Vector2) -> void:
 			return
 	for action in _buttons:
 		var button := _buttons[action]
-		if button.shown and at.distance_to(_place(button)) < button.radius * 1.15:
+		if button.shown and at.distance_to(_place(button)) < _radius(button) * 1.15:
 			_held[finger] = action
 			pressed.emit(action)
 			queue_redraw()
@@ -151,9 +156,26 @@ func _end(finger: int) -> void:
 	queue_redraw()
 
 
+## Middle of a button of the strip, counted from 0.
+func strip_place(slot: int) -> Vector2:
+	var middle := size.x * 0.5
+	if _strip_count * STRIP_STEP > size.x - STRIP_RIGHT - STRIP_LEFT:
+		middle = (STRIP_LEFT + size.x - STRIP_RIGHT) * 0.5
+	return Vector2(middle + (slot - (_strip_count - 1) * 0.5) * _strip_step(), size.y - 62.0)
+
+
+func _strip_step() -> float:
+	var room := size.x - STRIP_RIGHT - STRIP_LEFT
+	return minf(STRIP_STEP, room / maxf(_strip_count, 1.0))
+
+
+func _radius(button: Dictionary) -> float:
+	return minf(button.radius, _strip_step() * 0.45) if button.has("slot") else button.radius
+
+
 func _place(button: Dictionary) -> Vector2:
 	if button.has("slot"):
-		return Vector2(size.x * 0.5 + button.slot * STRIP_STEP, size.y - 62.0)
+		return strip_place(button.slot)
 	var offset: Vector2 = button.offset
 	return Vector2(size.x - offset.x, size.y - offset.y if button.low else offset.y)
 
@@ -167,7 +189,7 @@ func _draw() -> void:
 		if not button.shown:
 			continue
 		var at := _place(button)
-		var radius: float = button.radius
+		var radius: float = _radius(button)
 		var held := _held.values().has(action)
 		var fill := Color(0.10, 0.07, 0.05, 0.42)
 		if button.lit:

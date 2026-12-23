@@ -5,13 +5,13 @@ extends Node3D
 
 const MASK := 1 | Structure.LAYER | Demolition.BIG_LAYER | Demolition.SMALL_LAYER
 
-var demolition: Demolition
+var demolition: Worksite
 var velocity := Vector3.ZERO
 var gravity := 0.0
 var _passed: Array[RID] = []
 
 
-func launch(site: Demolition, from: Vector3, speed: Vector3) -> void:
+func launch(site: Worksite, from: Vector3, speed: Vector3) -> void:
 	demolition = site
 	velocity = speed
 	add_to_group(Demolition.RUBBLE)

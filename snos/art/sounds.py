@@ -1,4 +1,4 @@
-"""All sounds of the test ground, synthesised from noise and ringing modes: python sounds.py OUT_DIR"""
+"""All sounds of the test ground, synthesised from noise and ringing modes: python sounds.py OUT_DIR [name ...]"""
 import sys, zlib
 import numpy as np
 from scipy.io import wavfile
@@ -147,12 +147,80 @@ def wind(r):
     return x[: round(s * R)]
 
 
-COUNT = dict(cannon_shot=2, rocket_shot=2, reload=2, brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1)
-DRY = {"wind", "beep", "swing", "step", "place"}
+# Loops: everything in them goes round, so the end runs into the start without a seam.
+def ring_noise(r, sec, lo, hi):
+    n = round(R * sec); f = np.fft.rfftfreq(n, 1 / R); shape = 1 / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4)
+    x = np.fft.irfft(shape * r.uniform(0.6, 1.4, len(f)) * np.exp(2j * np.pi * r.random(len(f))), n); return x / x.std()
+
+
+def ring_pulses(r, sec, rate, body, uneven=0.2, late=0.0):
+    """`body` struck `rate` times a second all round the loop."""
+    n = round(R * sec); hits = np.zeros(n); count = round(rate * sec)
+    for i in range(count): hits[int((i + r.normal(0, late)) * n / count) % n] += 1 + r.normal(0, uneven)
+    full = np.zeros(n); full[: min(n, len(body))] = body[:n]
+    return np.fft.irfft(np.fft.rfft(hits) * np.fft.rfft(full), n)
+
+
+def saw_run(r):
+    s = 2.0; kick = modes(r, 0.05, [205, 430, 980, 2150, 3900], [0.008, 0.006, 0.004, 0.0025, 0.0015], [1, 0.9, 0.7, 0.45, 0.25], 0) + env(0.05, 0.0004, 0.0025) * noise(r, 0.05) * 0.5
+    x = ring_pulses(r, s, 122, kick, 0.16, 0.02); x = x / x.std() + ring_noise(r, s, 1400, 5200) * 0.16 + ring_noise(r, s, 60, 260) * 0.2
+    return np.tanh(x * 0.75)
+
+
+def saw_bite(r):
+    s = 2.0; tooth = env(0.03, 0.0008, 0.005) * band(noise(r, 0.03), 900, 5200) + modes(r, 0.03, [640, 1450], [0.006, 0.004]) * 0.5
+    x = ring_pulses(r, s, 92, tooth, 0.45, 0.12); return np.tanh((x / x.std() + ring_noise(r, s, 700, 4200) * 0.55) * 0.7)
+
+
+def breaker_run(r):
+    s = 2.0; blow = thud(r, 96, 0.075, 0.022) * 1.6 + modes(r, 0.075, [1180, 2470, 4100], [0.014, 0.009, 0.006], [0.7, 0.5, 0.35], 0) + env(0.075, 0.0006, 0.008) * band(noise(r, 0.075), 700, 6500)
+    x = ring_pulses(r, s, 13, blow, 0.12, 0.015); hum = ring_pulses(r, s, 210, modes(r, 0.02, [420, 1260], [0.004, 0.002]), 0.05)
+    return np.tanh((x / np.abs(x).max() * 2.0 + hum / hum.std() * 0.09 + ring_noise(r, s, 900, 3800) * 0.05) * 1.1)
+
+
+def winch_run(r):
+    s = 2.0; x = np.arange(round(R * s)) / R
+    whine = sum(a * np.sin(2 * np.pi * f * x + 0.35 * np.sin(2 * np.pi * 4 * x)) for f, a in ((172, 0.8), (344, 0.7), (516, 0.5), (860, 0.35), (1376, 0.22), (2064, 0.12)))
+    tick = modes(r, 0.03, [1500, 3100, 5200], [0.005, 0.003, 0.002]) + env(0.03, 0.0003, 0.002) * noise(r, 0.03)
+    t1 = ring_pulses(r, s, 26, tick, 0.2, 0.03); return np.tanh(whine * 0.45 + t1 / np.abs(t1).max() * 0.8 + ring_noise(r, s, 300, 2600) * 0.10)
+
+
+def hook_shot(r):
+    s = 0.9; x = t(s); air = band(noise(r, s), 500, 6500) * (env(s, 0.001, 0.05) * 1.5 + np.exp(-x / 0.25) * 0.25)
+    whirr = band(noise(r, s), 1500, 5000) * (0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(95 - 50 * x / s) / R)) * np.minimum(x / 0.05, 1) * np.exp(-x / 0.35) * 0.5
+    return np.tanh((air + whirr + np.pad(thud(r, 105, 0.3, 0.05), (0, len(x) - round(0.3 * R))) * 1.8) * 1.1)
+
+
+def hook_bite(r):
+    o = metal_hit(r)[: round(0.8 * R)] * np.linspace(1, 0, round(0.8 * R)) ** 1.5; put(o, wood_crack(r)[: round(0.4 * R)], 0.0, 0.5)
+    for i in range(6): put(o, modes(r, 0.08, [r.uniform(1700, 4200)], [0.012]), 0.05 + i * r.uniform(0.02, 0.05), 0.3)
+    return o
+
+
+def pin(r):
+    o = np.zeros(round(0.5 * R)); put(o, place(r), 0, 0.7); put(o, modes(r, 0.4, [3350, 5230, 7480], [0.09, 0.06, 0.03], [0.6, 0.4, 0.25]), 0.05, 0.6); put(o, place(r), 0.16, 0.9); return o
+
+
+def hiss(r):
+    s = 5.0; x = t(s); n = noise(r, s)
+    return (band(n, 1800, 9500) * 0.6 + band(n, 350, 1400) * 0.3 * (1 + low(noise(r, s), 12) * 12)) * np.minimum(x / 0.12, 1) * np.minimum((s - x) / 1.2, 1) * (0.7 + 0.6 * np.exp(-x / 0.3))
+
+
+def whistle(r):
+    s = 1.32; x = t(s); f = 2050 * (0.42 ** (x / s)) + 14 * np.sin(2 * np.pi * 9 * x); p = 2 * np.pi * np.cumsum(f) / R
+    e = np.minimum(x / 0.08, 1) * (0.18 + 0.82 * (x / s) ** 1.6) * np.minimum((s - x) / 0.02, 1)
+    return (np.sin(p) + 0.35 * np.sin(2 * p) + 0.15 * np.sin(3 * p) + band(noise(r, s), 500, 3500) * 0.35) * e
+
+
+COUNT = dict(cannon_shot=2, rocket_shot=2, reload=2, brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1,
+             saw_run=1, saw_bite=1, breaker_run=1, winch_run=1, hook_shot=1, hook_bite=2, pin=1, hiss=1, whistle=1)
+LOOPS = {"wind", "saw_run", "saw_bite", "breaker_run", "winch_run"}
+DRY = LOOPS | {"beep", "swing", "step", "place", "pin", "hiss"}
 if __name__ == "__main__":
     for name, n in COUNT.items():
+        if sys.argv[2:] and name not in sys.argv[2:]: continue
         for i in range(n):
             r = rng_of(f"{name}{i}"); x = globals()[name](r)
             if name not in DRY: x = yard(r, x, 0.32 if name in ("explosion", "cannon_shot") else 0.16, 1.2 if name in ("explosion", "cannon_shot") else 0.45)
-            if name != "wind": x = x[: np.nonzero(np.abs(x) > np.abs(x).max() * 0.002)[0][-1] + 1]; k = min(300, len(x)); x[-k:] *= np.linspace(1, 0, k)
+            if name not in LOOPS: x = x[: np.nonzero(np.abs(x) > np.abs(x).max() * 0.002)[0][-1] + 1]; k = min(300, len(x)); x[-k:] *= np.linspace(1, 0, k)
             wavfile.write(f"{sys.argv[1]}/{name}_{i}.wav", R, (x / np.abs(x).max() * (0.5 if name == "wind" else 0.92) * 32767).astype(np.int16))

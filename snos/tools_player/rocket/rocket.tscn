@@ -3,11 +3,13 @@
 [ext_resource type="Script" path="res://tools_player/rocket/launcher.gd" id="1"]
 [ext_resource type="PackedScene" path="res://tools_player/rocket/launcher.glb" id="2"]
 [ext_resource type="Texture2D" path="res://ui/icons/rocket.svg" id="3"]
+[ext_resource type="PackedScene" path="res://tools_player/rocket/flying_rocket.tscn" id="4"]
 
 [node name="Launcher" type="Node3D"]
 script = ExtResource("1")
 title = "Ракетница"
 icon = ExtResource("3")
+throws = Array[PackedScene]([ExtResource("4")])
 pause = 1.5
 recoil = 0.05
 shot_sound = "rocket_shot"

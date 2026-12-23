@@ -3,11 +3,13 @@
 [ext_resource type="Script" path="res://tools_player/cannon/cannon.gd" id="1"]
 [ext_resource type="PackedScene" path="res://tools_player/cannon/cannon.glb" id="2"]
 [ext_resource type="Texture2D" path="res://ui/icons/cannon.svg" id="3"]
+[ext_resource type="PackedScene" path="res://tools_player/cannon/ball.tscn" id="4"]
 
 [node name="Cannon" type="Node3D"]
 script = ExtResource("1")
 title = "Пушка"
 icon = ExtResource("3")
+throws = Array[PackedScene]([ExtResource("4")])
 pause = 0.95
 recoil = 0.1
 hold = Vector3(0.27, -0.27, -0.58)

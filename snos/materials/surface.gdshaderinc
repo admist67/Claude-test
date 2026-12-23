@@ -13,6 +13,8 @@ global uniform float wetness;
 global uniform float fineness;  // 0 when the graphics chip lags: no small detail then
 #ifdef HELD
 uniform float cast_metal = 0.0;  // 1 is smooth cast metal with only a trace of the texture
+uniform float enamel = 0.0;  // 1 is a painted or plastic casing, smooth too
+instance uniform float in_front = 0.9;  // 0 for a blade that goes into the wall
 #endif
 const float FINE = 4.7;
 varying float height;
@@ -30,7 +32,7 @@ void vertex() {
 #ifdef HELD
 	height = 9.0;
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	POSITION.z = mix(POSITION.z, POSITION.w, 0.9);
+	POSITION.z = mix(POSITION.z, POSITION.w, in_front);
 #endif
 }
 
@@ -63,9 +65,10 @@ void fragment() {
 	ROUGHNESS = mix(orm.g, orm.g * 0.55, wetness);
 	METALLIC = metal * orm.b * 6.0;
 #ifdef HELD
-	ALBEDO = mix(ALBEDO, tint * (0.75 + 0.6 * patches * orm.g), cast_metal * 0.85);
-	NORMAL_MAP_DEPTH = bump * (1.0 - 0.85 * cast_metal);
-	ROUGHNESS = mix(ROUGHNESS, 0.3 + 0.25 * orm.g, cast_metal);
+	float even = max(cast_metal, enamel);
+	ALBEDO = mix(ALBEDO, tint * (0.75 + 0.6 * patches * orm.g), even * 0.85);
+	NORMAL_MAP_DEPTH = bump * (1.0 - 0.85 * even);
+	ROUGHNESS = mix(ROUGHNESS, 0.3 + 0.25 * orm.g, even);
 	METALLIC = max(METALLIC, 0.75 * cast_metal);
 	// Half precision again: smooth metal turned away from the eye must not divide by nothing.
 	float facing = dot(NORMAL, VIEW);

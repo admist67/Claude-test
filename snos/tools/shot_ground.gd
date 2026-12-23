@@ -6,6 +6,101 @@ extends SceneTree
 ## Frames drawn before a shot, so that dust has time to grow.
 const LEAD := 5
 const SCENARIOS := {
+	"saw":
+	[
+		["take", 4],
+		["go", Vector3(-3.2, 0, -18.2), Vector3(-4.7, 0.8, -18.9)],
+		["shot", "0ease"],
+		["hold", 0.9],
+		["shot", "1cut"],
+		["wait", 2.2],
+		["let"],
+		["go", Vector3(1.0, 0, -13.0), Vector3(-6.0, 2.5, -19.5)],
+		["shot", "2falls"],
+		["wait", 1.2],
+		["shot", "3lies"],
+	],
+	"saw_wall":
+	[
+		["take", 4],
+		["go", Vector3(-8.0, 0, -6.0), Vector3(-9.5, 1.3, -6.0)],
+		["hold", 0.7],
+		["shot", "0log"],
+		["wait", 1.3],
+		["shot", "1log"],
+		["go", Vector3(-8.0, 0, -6.0), Vector3(-9.5, 0.9, -6.4)],
+		["wait", 2.0],
+		["go", Vector3(-8.0, 0, -6.0), Vector3(-9.5, 1.6, -6.7)],
+		["wait", 2.0],
+		["let"],
+		["shot", "2hole"],
+	],
+	"breaker":
+	[
+		["take", 5],
+		["go", Vector3(-9.5, 0, -22.6), Vector3(-10.0, 1.4, -22.6)],
+		["hold", 0.6],
+		["shot", "0brick"],
+		["wait", 1.4],
+		["shot", "1brick"],
+		["go", Vector3(-9.5, 0, -22.6), Vector3(-10.0, 1.5, -22.0)],
+		["wait", 2.0],
+		["let"],
+		["wait", 0.5],
+		["shot", "2hole"],
+	],
+	"winch":
+	[
+		["take", 6],
+		["go", Vector3(-2.4, 0, -22.0), Vector3(-10.0, 1.5, -22.4)],
+		["hold", 0.12],
+		["shot", "0flies"],
+		["wait", 0.5],
+		["shot", "1pulls"],
+		["wait", 1.4],
+		["shot", "2torn"],
+		["wait", 1.0],
+		["let"],
+		["shot", "3hole"],
+	],
+	"winch_tree":
+	[
+		["take", 6],
+		["go", Vector3(3.0, 0, -14.0), Vector3(-4.7, 3.0, -18.9)],
+		["hold", 0.8],
+		["shot", "0pulls"],
+		["wait", 1.0],
+		["shot", "1falls"],
+		["wait", 1.0],
+		["let"],
+		["shot", "2lies"],
+		["go", Vector3(-9.8, 0, -72.5), Vector3(-13.8, 1.0, -64.6)],
+		["hold", 1.2],
+		["shot", "3tractor"],
+		["let"],
+	],
+	"beacon":
+	[
+		["take", 7],
+		["go", Vector3(-1.2, 0, -5.6), Vector3(-13.0, 5.7, -5.6)],
+		["hold", 0.1],
+		["let"],
+		["go", Vector3(1.6, 0, 7.5), Vector3(-11.5, 4.2, -6.0)],
+		["wait", 1.6],
+		["shot", "0smoke"],
+		["wait", 1.35],
+		["shot", "1bomb"],
+		["wait", 0.62],
+		["shot", "2"],
+		["wait", 0.12],
+		["shot", "3"],
+		["wait", 0.35],
+		["shot", "4"],
+		["wait", 1.0],
+		["shot", "5"],
+		["wait", 3.0],
+		["shot", "6"],
+	],
 	"tower":
 	[
 		["go", Vector3(16.2, 0, -23.8), Vector3(17.4, 0.9, -23.8)],
@@ -317,6 +412,16 @@ func _do_fire(step: Array) -> void:
 	await _wait(0.05)
 	_player.tool().release()
 	await _wait(step[1])
+
+
+## Keeps the button pressed for so long.
+func _do_hold(step: Array) -> void:
+	_player.tool().press()
+	await _wait(step[1])
+
+
+func _do_let(_step: Array) -> void:
+	_player.tool().release()
 
 
 func _do_bang(_step: Array) -> void:

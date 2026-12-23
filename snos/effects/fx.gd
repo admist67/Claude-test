@@ -7,6 +7,7 @@ signal shaken(at: Vector3, power: float)
 
 const SCORCHES := 12
 const PUFFS_PER_TICK := 14
+const BIG_BLAST := 3.2
 const SMOKE := Color(0.42, 0.40, 0.38, 0.55)
 
 ## Pieces that still draw a streak.
@@ -21,6 +22,8 @@ var _budget := 0
 ## Frames the flash is kept faintly lit at the start, so that its shaders are ready in time.
 var _warm_up := 20
 var _rumbled := 0.0
+## Tick from which a machine may raise dust again.
+var _ground_at := 0
 
 @onready var sounds: SoundPool = $Sounds
 @onready var _flash: OmniLight3D = $Flash
@@ -65,6 +68,14 @@ func hit(material: DestructMaterial, at: Vector3, normal: Vector3, energy: float
 	chips(material, at + normal * 0.03, normal * 2.6 * power, 10 + int(8 * power), 1.0)
 	dust(material, at + normal * 0.08, normal * 0.9, 0.55 * power, 3)
 	sounds.play(material.hit_sound, at, 1.1, 1.0)
+
+
+## A machine works on a surface, many times a second: little of everything and no sound.
+func grind(material: DestructMaterial, at: Vector3, push: Vector3, count: int) -> void:
+	chips(material, at, push, count, 0.7)
+	if _ground_at < Engine.get_physics_frames():
+		_ground_at = Engine.get_physics_frames() + 7
+		dust(material, at, push * 0.3, 0.42, 1)
 
 
 ## A piece landed on something.
@@ -140,6 +151,12 @@ func trail(at: Vector3, color: Color, size: float, strength: float) -> void:
 	_puffs.throw(at, _around() * 0.3, color, randf_range(0.6, 1.1), size)
 
 
+## Coloured smoke that climbs from a beacon.
+func signal_smoke(at: Vector3, color: Color) -> void:
+	var up := Vector3.UP * randf_range(1.2, 2.2) + _around() * 0.35
+	_puffs.throw(at, up, color, randf_range(1.4, 2.4), randf_range(0.5, 1.0))
+
+
 ## Fire and smoke at the mouth of a gun.
 func muzzle(at: Vector3, way: Vector3, sound: String, power: float) -> void:
 	sounds.play(sound, at, 1.6, 1.0)
@@ -196,7 +213,8 @@ func crumble(material: DestructMaterial, at: Vector3, velocity: Vector3, volume:
 
 
 func explosion(at: Vector3, radius: float) -> void:
-	sounds.play("explosion", at, 2.0, randf_range(0.9, 1.05))
+	var deep := clampf(2.6 / radius, 0.6, 1.0)
+	sounds.play("explosion", at, 2.0, randf_range(0.9, 1.05) * deep)
 	shaken.emit(at, 1.0)
 	_flash.position = at + Vector3.UP * 0.3
 	_flash.light_energy = 16.0
@@ -226,6 +244,10 @@ func explosion(at: Vector3, radius: float) -> void:
 		_chips[&"spark"].throw_along(
 			at, fly, Color.WHITE, randf_range(0.25, 0.9), randf_range(0.05, 0.14)
 		)
+	if radius > BIG_BLAST:  # a column of smoke stays over it
+		for i in 12:
+			var up := Vector3.UP * randf_range(2.0, 9.0) + _around() * 1.2
+			_puffs.throw(at, up, SMOKE, randf_range(2.4, 4.2), radius * randf_range(0.5, 0.9))
 	if at.y < 1.6:
 		_scorch(at, radius * 1.3)
 

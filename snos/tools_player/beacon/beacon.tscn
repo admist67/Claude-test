@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/beacon/beacon.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/beacon/flare_in_hand.glb" id="2"]
+[ext_resource type="Texture2D" path="res://ui/icons/beacon.svg" id="3"]
+[ext_resource type="PackedScene" path="res://tools_player/beacon/flare.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://tools_player/beacon/bomb.tscn" id="5"]
+
+[node name="Beacon" type="Node3D"]
+script = ExtResource("1")
+title = "Дымовой маяк"
+hint = "Бросьте маяк — туда упадёт бомба. Отойдите!"
+icon = ExtResource("3")
+throws = Array[PackedScene]([ExtResource("4"), ExtResource("5")])
+
+[node name="Model" parent="." instance=ExtResource("2")]

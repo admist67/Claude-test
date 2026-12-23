@@ -43,7 +43,7 @@ func settle(start: Transform3D, borders: Rect2) -> void:
 
 
 ## Gives the player what the map has to break and the tools to do it.
-func equip(demolition: Demolition, scenes: Array[PackedScene]) -> void:
+func equip(demolition: Worksite, scenes: Array[PackedScene]) -> void:
 	demolition.fx.shaken.connect(_on_shaken)
 	for scene in scenes:
 		var item: PlayerTool = scene.instantiate()

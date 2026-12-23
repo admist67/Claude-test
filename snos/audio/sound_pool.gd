@@ -25,6 +25,11 @@ const VARIANTS := {
 	"step": 4,
 	"beep": 1,
 	"place": 1,
+	"hook_shot": 1,
+	"hook_bite": 2,
+	"pin": 1,
+	"hiss": 1,
+	"whistle": 1,
 }
 const VOICES := 24
 const GAP := 0.05
