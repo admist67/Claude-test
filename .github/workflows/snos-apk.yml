@@ -1,0 +1,112 @@
+# Builds the Godot game "Снос" (snos/) and publishes the APK as a GitHub release.
+name: Snos APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'snos/**'
+      - '!snos/.studioigor/**'
+      - '!snos/.claude/**'
+      - '!snos/**.md'
+      - '.github/workflows/snos-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: snos-apk
+
+env:
+  GODOT_VERSION: '4.8'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: snos
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Godot
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-android
+
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          mkdir -p ~/godot-dl/templates && cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o g.zip "$U/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o t.tpz "$U/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q g.zip && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" ~/godot-dl/godot
+          unzip -joq t.tpz 'templates/android_debug.apk' 'templates/android_release.apk' templates/version.txt -d ~/godot-dl/templates
+
+      - name: Set up Godot and Android SDK
+        run: |
+          sudo install -m 755 ~/godot-dl/godot /usr/local/bin/godot
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$T" && cp ~/godot-dl/templates/* "$T/"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.1.0' 'platforms;android-36' 'platform-tools' > /dev/null
+          mkdir -p "$RUNNER_TEMP/p" && echo 'config_version=5' > "$RUNNER_TEMP/p/project.godot"
+          timeout 90 godot --headless --path "$RUNNER_TEMP/p" --import > /dev/null 2>&1 || true
+          ES=~/.config/godot/editor_settings-${GODOT_VERSION}.tres
+          sed -i '/^export\/android\/\(android_sdk_path\|java_sdk_path\|debug_keystore\)/d' "$ES"
+          cat >> "$ES" <<EOF
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          EOF
+
+      # Release template (GDScript runs faster than in debug), signed with the constant debug key.
+      - name: Test and export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/snos/keystore/snos-debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
+        run: |
+          set -o pipefail
+          V=$(tools/set_version.sh ${{ github.run_number }})
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          mkdir -p build
+          {
+            godot --headless --path . --import
+            godot --headless --path . -s res://tests/test_support_graph.gd
+            godot --headless --path . --export-release Android build/snos.apk
+          } 2>&1 | tee "$RUNNER_TEMP/build.log"
+          test -s build/snos.apk
+          # Godot exits 0 on script errors, so look for them explicitly.
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$RUNNER_TEMP/build.log"; then exit 1; fi
+          BT="$ANDROID_HOME/build-tools/36.1.0"
+          "$BT/apksigner" verify --print-certs build/snos.apk | tee cert.txt
+          WANT=$(keytool -list -v -keystore keystore/snos-debug.keystore -storepass android | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          grep -q "$WANT" cert.txt
+          "$BT/aapt2" dump badging build/snos.apk > badging.txt
+          grep "versionCode='${{ github.run_number }}'" badging.txt
+
+      - name: Report build errors as annotations
+        if: failure()
+        run: |
+          grep -E 'ERROR|error:|Failed|\[Failed\]' "$RUNNER_TEMP/build.log" | head -40 > errors.txt || true
+          [ -s errors.txt ] || tail -40 "$RUNNER_TEMP/build.log" > errors.txt || true
+          echo "::error title=build::$(sed -e 's/%/%25/g' errors.txt | awk '{printf "%s%%0A", $0}')"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/snos.apk "$RUNNER_TEMP/snos-$VERSION.apk"
+          gh release create "snos-$VERSION" "$RUNNER_TEMP/snos-$VERSION.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Снос $VERSION" \
+            --notes "APK игры «Снос», коммит ${GITHUB_SHA::7}. Скачай файл на телефон и открой, он встанет поверх прошлой версии."
