@@ -4,7 +4,10 @@ extends Node3D
 
 const SLOW := 0.2
 const TAKE := "take_"
-const COUNTERS := "FPS %d (мин. %d)\nДвижутся %d · обломков %d\nРасчёт связей %.1f мс\nФизика %.1f мс · картинка %d%%"
+const COUNTERS := (
+	"FPS %d (мин. %d)\nДвижутся %d · обломков %d\n"
+	+ "Расчёт связей %.1f мс\nФизика %.1f мс · видео %.1f мс\nКартинка %d%%"
+)
 const TOOLS: Array[PackedScene] = [
 	preload("res://tools_player/hammer/hammer.tscn"),
 	preload("res://tools_player/charge/charge.tscn"),
@@ -205,6 +208,7 @@ func _process(delta: float) -> void:
 			demolition.debris_count(),
 			demolition.solve_ms,
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			($FrameKeeper as FrameKeeper).picture_ms,
 			roundi(get_viewport().scaling_3d_scale * 100.0),
 		]
 	)

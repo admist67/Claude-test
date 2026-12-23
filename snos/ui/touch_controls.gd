@@ -86,7 +86,10 @@ func _input(event: InputEvent) -> void:
 
 func _begin(finger: int, at: Vector2) -> void:
 	for control in covered:
-		if control.is_visible_in_tree() and control.get_global_rect().has_point(global_position + at):
+		if (
+			control.is_visible_in_tree()
+			and control.get_global_rect().has_point(global_position + at)
+		):
 			return
 	for action in _buttons:
 		var button := _buttons[action]

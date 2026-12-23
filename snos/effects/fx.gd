@@ -11,6 +11,8 @@ const SMOKE := Color(0.42, 0.40, 0.38, 0.55)
 
 ## Pieces that still draw a streak.
 var smoking: Array[Debris] = []
+## 1 when all is smooth, 0 when the phone struggles, see FrameKeeper.
+var ease := 1.0
 var _puffs: ParticlePool
 var _chips: Dictionary[StringName, ParticlePool] = {}
 var _scorches: Array[MeshInstance3D] = []
@@ -231,7 +233,7 @@ func explosion(at: Vector3, radius: float) -> void:
 func chips(material: DestructMaterial, at: Vector3, push: Vector3, count: int, size: float) -> void:
 	var pool := _chips[material.chip]
 	var spread := 0.7 + push.length() * 0.45
-	for i in count:
+	for i in _affordable(count):
 		var fly := push * randf_range(0.3, 1.2) + _around() * spread * randf_range(0.3, 1.2)
 		if material.chip == &"spark":
 			pool.throw_along(
@@ -253,7 +255,7 @@ func dust(material: DestructMaterial, at: Vector3, push: Vector3, size: float, c
 	var amount := material.dust_amount * Tuning.value("dust")
 	if amount <= 0.05:
 		return
-	for i in count:
+	for i in _affordable(count):
 		if _budget <= 0:
 			return
 		_budget -= 1
@@ -270,6 +272,11 @@ func dust(material: DestructMaterial, at: Vector3, push: Vector3, size: float, c
 
 func _around() -> Vector3:
 	return Vector3(randfn(0.0, 0.6), randfn(0.0, 0.6), randfn(0.0, 0.6))
+
+
+## Less dust and fewer splinters while the phone cannot keep up.
+func _affordable(count: int) -> int:
+	return ceili(count * lerpf(0.4, 1.0, ease))
 
 
 func _pool(count: int, shape: Mesh, look: Material, motion: Dictionary) -> ParticlePool:

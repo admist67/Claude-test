@@ -96,10 +96,7 @@ func bond_toughness(bond: int) -> float:
 		blueprint.fill[blueprint.bond_a[bond]], blueprint.fill[blueprint.bond_b[bond]]
 	)
 	return (
-		weaker
-		* blueprint.bond_area[bond]
-		* blueprint.bond_joint[bond]
-		* clampf(solid, HOLLOW, 1.0)
+		weaker * blueprint.bond_area[bond] * blueprint.bond_joint[bond] * clampf(solid, HOLLOW, 1.0)
 	)
 
 

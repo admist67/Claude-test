@@ -300,6 +300,7 @@ func _physics_process(delta: float) -> void:
 	_spawn_pending()
 	_wake_disturbed()
 	_keep_limits()
+	fx.ease = ease
 	fx.trail_all(delta)
 	for id in _moving:
 		var debris := _moving[id]
@@ -962,7 +963,6 @@ func _remove(debris: Debris, leaves_a_hole := true) -> void:
 	_moving.erase(debris.id)
 	_canvas.give_slot(debris.slot)
 	debris.smoking = 0.0
-
 
 
 func _most_moving() -> int:

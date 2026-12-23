@@ -13,6 +13,7 @@ global uniform float wetness;
 #ifdef HELD
 uniform float cast_metal = 0.0;  // 1 is smooth cast metal with only a trace of the texture
 #endif
+const float FINE = 4.7;
 varying float height;
 varying float soot;
 #ifdef SHARDS
@@ -37,13 +38,26 @@ void fragment() {
 	vec3 base = texture(albedo_map, uv).rgb;
 	vec3 orm = texture(orm_map, uv).rgb;
 	float patches = texture(orm_map, uv * 0.13 + 0.37).g;
+	vec3 bumps = texture(normal_map, uv).rgb;
+#ifndef HELD
+	// At arm's length the texture is stretched: its own small copy adds pores and fibres there.
+	float near = 1.0 - smoothstep(1.2, 4.0, -VERTEX.z);
+	vec2 across = dFdx(uv) * FINE;
+	vec2 down = dFdy(uv) * FINE;
+	if (near > 0.0) {
+		vec2 fine = uv * FINE + 0.21;
+		bumps.xy += (textureGrad(normal_map, fine, across, down).xy - 0.5) * near;
+		float pores = textureGrad(orm_map, fine, across, down).r;
+		base *= mix(1.0, 0.4 + 0.66 * pores, near);
+	}
+#endif
 	base = mix(vec3(dot(base, vec3(0.3, 0.6, 0.1))), base, saturation) * tint;
 	base *= mix(0.86, 1.1, smoothstep(0.8, 1.0, patches));
 	float mud = splash * exp(-max(height, 0.0) * 3.2);
 	base = mix(base, vec3(0.13, 0.095, 0.062), mud * 0.8);
 	base = mix(base, vec3(0.018, 0.016, 0.014), soot * (0.65 + 0.35 * orm.r));
 	ALBEDO = base * mix(1.0, 0.72, wetness);
-	NORMAL_MAP = texture(normal_map, uv).rgb;
+	NORMAL_MAP = bumps;
 	NORMAL_MAP_DEPTH = bump;
 	ROUGHNESS = mix(orm.g, orm.g * 0.55, wetness);
 	METALLIC = metal * orm.b * 6.0;

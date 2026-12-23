@@ -69,10 +69,11 @@ var nudges := 0
 var on_building := false
 ## Box round the points it rests on.
 var footprint := AABB()
-var _touching := 0.0
-var _grating := false
 ## Squares of the map where the frozen piece is listed, see Demolition._lying.
 var squares := Rect2i()
+
+var _touching := 0.0
+var _grating := false
 
 
 ## Shards that have just come loose, with the push they got. `parent` is the piece they broke off.

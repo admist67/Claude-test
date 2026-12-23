@@ -168,8 +168,9 @@ func _test_hammer_on_everything() -> void:
 		tried[structure.blueprint] = true
 		var toughest := 0
 		for shard in structure.group.size():
-			if structure.root_toughness(shard) * structure.graph.root_health[shard] > (
-				structure.root_toughness(toughest) * structure.graph.root_health[toughest]
+			if (
+				structure.root_toughness(shard) * structure.graph.root_health[shard]
+				> (structure.root_toughness(toughest) * structure.graph.root_health[toughest])
 			):
 				toughest = shard
 		var hit := {"rid": structure.bodies[toughest], "normal": Vector3.BACK, "shape": 0}

@@ -13,7 +13,6 @@ const JUDGE := 0.25
 const CALM := 1.0
 ## Milliseconds of the graphics chip per frame from which it is the one to blame.
 const HEAVY_PICTURE := 12.5
-const LIGHT_PICTURE := 10.0
 ## A finer picture that had to be taken back this soon is not tried again for a while.
 const HASTY := 5.0
 const PATIENCE := 40.0
@@ -81,7 +80,7 @@ func _process(delta: float) -> void:
 
 
 func _has_room() -> bool:
-	return picture_ms < LIGHT_PICTURE if picture_ms > 0.0 else demolition.moving_count() < CROWD
+	return picture_ms < HEAVY_PICTURE if picture_ms > 0.0 else demolition.moving_count() < CROWD
 
 
 func _coarser() -> void:
