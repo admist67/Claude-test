@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 #include "res://materials/foliage_light.gdshaderinc"
 #include "res://materials/shard_vertex.gdshaderinc"
 

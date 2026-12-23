@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, depth_prepass_alpha;
+render_mode cull_disabled, depth_prepass_alpha, specular_disabled;
 #include "res://materials/foliage_light.gdshaderinc"
 
 void vertex() {

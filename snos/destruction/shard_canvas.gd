@@ -37,6 +37,7 @@ var _free_slots: Array[int] = []
 # building number -> cluster -> mesh with that cluster's shards
 var _shard_meshes: Array[Dictionary] = []
 var _ranges: Array[Vector3i] = []
+var _put_away: Array[MeshInstance3D] = []
 
 
 func _init() -> void:
@@ -162,6 +163,20 @@ func soot(structure: Structure, shard: int, amount: float) -> void:
 	var at := (structure.shard_ident + shard) * 4 + 3
 	_state[at] = mini(_state[at] + roundi(amount * 255.0), 255)
 	_state_dirty = true
+
+
+## For the speed test: hides all that has been broken open, and brings it back.
+func show_broken(on: bool) -> void:
+	for meshes in _shard_meshes:
+		for cluster: int in meshes:
+			var node: MeshInstance3D = meshes[cluster]
+			if node.visible and not on:
+				node.visible = false
+				_put_away.append(node)
+	if on:
+		for node in _put_away:
+			node.visible = true
+		_put_away.clear()
 
 
 func take_slot() -> int:

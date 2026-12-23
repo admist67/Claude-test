@@ -270,6 +270,12 @@ func dust(material: DestructMaterial, at: Vector3, push: Vector3, size: float, c
 		)
 
 
+## For the speed test: a thick cloud that hangs for a few seconds.
+func cloud(at: Vector3, count: int) -> void:
+	for i in count:
+		_puffs.throw(at + _around() * 2.0, _around() * 0.3, Color(0.6, 0.5, 0.4, 0.5), 2.5, 3.5)
+
+
 func _around() -> Vector3:
 	return Vector3(randfn(0.0, 0.6), randfn(0.0, 0.6), randfn(0.0, 0.6))
 

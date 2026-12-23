@@ -86,7 +86,7 @@ var _lying_job := SupportJob.new()
 var _to_check: Array[Debris] = []
 
 @onready var fx: Fx = $Fx
-@onready var _canvas: ShardCanvas = $Canvas
+@onready var canvas: ShardCanvas = $Canvas
 
 
 ## `paint` swaps surfaces, see ShardCanvas. Call finish_map() after the last building.
@@ -94,14 +94,14 @@ func add_building(building: String, place: Transform3D, paint := {}) -> Structur
 	var structure := Structure.new(building, place, get_world_3d().space)
 	structure.index = structures.size()
 	structures.append(structure)
-	_canvas.add(structure, paint)
+	canvas.add(structure, paint)
 	for shard in structure.bodies.size():
 		_shard_of[structure.bodies[shard]] = Vector2i(structure.index, shard)
 	return structure
 
 
 func finish_map() -> void:
-	_canvas.finish()
+	canvas.finish()
 
 
 ## One blow. `hit` is what a ray query returned.
@@ -213,7 +213,7 @@ func restore() -> void:
 	_creaking.clear()
 	for structure in structures:
 		structure.restore()
-	_canvas.restore()
+	canvas.restore()
 	fx.restore()
 	fallen_in_a_row = 0
 
@@ -306,13 +306,13 @@ func _physics_process(delta: float) -> void:
 		var debris := _moving[id]
 		if debris.calm < 0.1 and not debris.fresh:
 			var flight := debris.flight()
-			_canvas.place_slot(debris.slot, flight.basis, flight.origin)
+			canvas.place_slot(debris.slot, flight.basis, flight.origin)
 		debris.fresh = false
-	_canvas.flush()
+	canvas.flush()
 
 
 func _process(_delta: float) -> void:
-	_canvas.show_part(Engine.get_physics_interpolation_fraction())
+	canvas.show_part(Engine.get_physics_interpolation_fraction())
 
 
 ## The physics server calls this every tick for every body that is awake.
@@ -448,7 +448,7 @@ func _freeze_settled() -> void:
 		debris.frozen = true
 		debris.rest = debris.now.origin
 		var flight := debris.flight()
-		_canvas.place_slot(debris.slot, flight.basis, flight.origin)
+		canvas.place_slot(debris.slot, flight.basis, flight.origin)
 		_moving.erase(id)
 		_lying.add(debris)
 		for other in debris.under:
@@ -658,12 +658,12 @@ func _topple(structure: Structure, at: Vector3, push: Vector3) -> void:
 func _show_damage(structure: Structure, bond: int, amount: float) -> void:
 	for shard: int in [structure.blueprint.bond_a[bond], structure.blueprint.bond_b[bond]]:
 		_open_element(structure, structure.blueprint.element[shard])
-		_canvas.bend(structure, shard, structure.material_of(shard).give * minf(amount, 1.0))
+		canvas.bend(structure, shard, structure.material_of(shard).give * minf(amount, 1.0))
 
 
 func _open_element(structure: Structure, element: int) -> void:
 	if structure.element_whole[element]:
-		_canvas.crack_open(structure, element)
+		canvas.crack_open(structure, element)
 
 
 func _kick_around(
@@ -699,7 +699,7 @@ func _blast_structure(
 			_open_element(structure, structure.blueprint.element[shard])
 		if near > CORE and structure.blueprint.volume[shard] < CORE_VOLUME:
 			core.append(shard)
-		_canvas.soot(structure, shard, smoothstep(0.25, 0.9, near) * 0.85)
+		canvas.soot(structure, shard, smoothstep(0.25, 0.9, near) * 0.85)
 	if nearest >= 0:
 		var falloff := 1.0 - closest / radius
 		_hurt(structure, nearest, point, energy * falloff, radius)
@@ -861,9 +861,9 @@ func _launch(
 	if shards.size() == 1 and debris.volume < material.crumb_volume * Tuning.value("crumbs"):
 		_crumble(structure, shards[0], at, debris.velocity)
 		return null
-	if _canvas.free_slot_count() < RESERVED_SLOTS:
+	if canvas.free_slot_count() < RESERVED_SLOTS:
 		_drop_least()
-	debris.slot = _canvas.take_slot()
+	debris.slot = canvas.take_slot()
 	if debris.slot < 0:
 		_crumble(structure, shards[0], at, debris.velocity)
 		for shard in shards:
@@ -881,14 +881,14 @@ func _launch(
 	_debris_of[debris.body] = debris
 	_moving[debris.id] = debris
 	var flight := debris.flight()
-	_canvas.put_slot(
+	canvas.put_slot(
 		debris.slot, flight.basis, flight.origin, parent.slot if parent else ShardCanvas.STILL
 	)
 	for shard in shards:
 		structure.group[shard] = debris.id
 		# A sound element flies as its shards too: the whole one is drawn only where it was built.
 		_open_element(structure, structure.blueprint.element[shard])
-		_canvas.move_shard(structure, shard, debris.slot)
+		canvas.move_shard(structure, shard, debris.slot)
 	if parent == null:
 		fx.come_loose(material, at, debris.volume)
 		if (
@@ -947,7 +947,7 @@ func _crumble(structure: Structure, shard: int, point: Vector3, velocity: Vector
 func _forget(structure: Structure, shard: int) -> void:
 	structure.group[shard] = -1
 	_open_element(structure, structure.blueprint.element[shard])
-	_canvas.hide_shard(structure, shard)
+	canvas.hide_shard(structure, shard)
 
 
 ## `leaves_a_hole` is false when its own parts take its place: they tell when they really move.
@@ -961,7 +961,7 @@ func _remove(debris: Debris, leaves_a_hole := true) -> void:
 	_debris.erase(debris.id)
 	_debris_of.erase(debris.body)
 	_moving.erase(debris.id)
-	_canvas.give_slot(debris.slot)
+	canvas.give_slot(debris.slot)
 	debris.smoking = 0.0
 
 

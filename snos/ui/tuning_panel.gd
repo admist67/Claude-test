@@ -2,6 +2,8 @@ class_name TuningPanel
 extends PanelContainer
 ## Sliders of the test build. Values live in Tuning and act at once.
 
+signal speed_test_asked
+
 @onready var _list: VBoxContainer = $Margin/Rows/Scroll/List
 
 
@@ -9,6 +11,7 @@ func _ready() -> void:
 	for key: String in Tuning.KNOBS:
 		_add_knob(key)
 	($Margin/Rows/Restore as Button).pressed.connect(_restore)
+	($Margin/Rows/SpeedTest as Button).pressed.connect(speed_test_asked.emit)
 
 
 func _add_knob(key: String) -> void:

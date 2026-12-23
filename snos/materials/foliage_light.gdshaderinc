@@ -1,4 +1,6 @@
 // How leaves take the light, the same on a standing tree and on one that has been blown to pieces.
+// Without specular: phones count it in half precision, and on a leaf seen from behind that gives
+// 0 / 0, a black hole.
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform vec3 leaf_a : source_color;
 global uniform vec3 leaf_b : source_color;

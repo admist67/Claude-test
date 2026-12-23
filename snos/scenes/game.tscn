@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="Script" path="res://core/speed_test.gd" id="speed_test"]
 [ext_resource type="Script" path="res://scenes/game.gd" id="1"]
 [ext_resource type="PackedScene" path="res://core/daylight.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://destruction/demolition.tscn" id="3"]
@@ -73,6 +74,7 @@ script = ExtResource("7")
 
 [node name="Hud" type="CanvasLayer" parent="."]
 process_mode = 3
+physics_interpolation_mode = 2
 
 [node name="Touch" type="Control" parent="Hud"]
 anchor_right = 1.0
@@ -133,11 +135,47 @@ horizontal_scroll_mode = 0
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="SpeedTest" type="Button" parent="Hud/Safe/Panel/Margin/Rows"]
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Замер скорости (15 секунд)"
+
 [node name="Restore" type="Button" parent="Hud/Safe/Panel/Margin/Rows"]
 custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
 theme_override_font_sizes/font_size = 24
 text = "Вернуть как было"
+
+[node name="SpeedTest" type="Control" parent="Hud/Safe"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("speed_test")
+
+[node name="Panel" type="PanelContainer" parent="Hud/Safe/SpeedTest"]
+layout_mode = 1
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -330.0
+offset_top = 70.0
+offset_right = 330.0
+offset_bottom = 120.0
+theme_override_styles/panel = SubResource("glass")
+
+[node name="Rows" type="VBoxContainer" parent="Hud/Safe/SpeedTest/Panel"]
+layout_mode = 2
+
+[node name="Text" type="Label" parent="Hud/Safe/SpeedTest/Panel/Rows"]
+layout_mode = 2
+label_settings = SubResource("small")
+
+[node name="Close" type="Button" parent="Hud/Safe/SpeedTest/Panel/Rows"]
+custom_minimum_size = Vector2(0, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "Закрыть"
 
 [node name="Loading" type="ColorRect" parent="Hud"]
 anchor_right = 1.0

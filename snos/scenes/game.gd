@@ -32,6 +32,7 @@ var _since := 0.0
 @onready var _panel: TuningPanel = $Hud/Safe/Panel
 @onready var _counters: Label = $Hud/Safe/Counters
 @onready var _destroyed: Label = $Hud/Safe/Destroyed
+@onready var _speed: SpeedTest = $Hud/Safe/SpeedTest
 @onready var _pause: Control = $Hud/Pause
 @onready var _loading: Control = $Hud/Loading
 
@@ -44,6 +45,9 @@ func _ready() -> void:
 	player.settle(map.start, map.borders)
 	player.equip(demolition, TOOLS)
 	($FrameKeeper as FrameKeeper).demolition = demolition
+	($FrameKeeper as FrameKeeper).sun = $Daylight/Sun
+	_speed.game = self
+	_panel.speed_test_asked.connect(_test_speed)
 	player.tools[1].connect(&"count_changed", _on_charges_changed)
 	_make_buttons()
 	_keep_off_the_notch()
@@ -150,6 +154,14 @@ func _set_paused(paused: bool) -> void:
 	_touch.visible = not paused
 	if paused:
 		($Hud/Pause/Center/Rows/Continue as Button).grab_focus()
+
+
+func _test_speed() -> void:
+	_panel.visible = false
+	_touch.let_go()
+	_touch.visible = false
+	await _speed.run()
+	_touch.visible = true
 
 
 func _start_over() -> void:

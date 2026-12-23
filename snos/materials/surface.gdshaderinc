@@ -10,6 +10,7 @@ uniform float bump = 1.0;
 uniform float metal = 0.0;
 uniform float splash = 0.45;
 global uniform float wetness;
+global uniform float fineness;  // 0 when the graphics chip lags: no small detail then
 #ifdef HELD
 uniform float cast_metal = 0.0;  // 1 is smooth cast metal with only a trace of the texture
 #endif
@@ -41,7 +42,7 @@ void fragment() {
 	vec3 bumps = texture(normal_map, uv).rgb;
 #ifndef HELD
 	// At arm's length the texture is stretched: its own small copy adds pores and fibres there.
-	float near = 1.0 - smoothstep(1.2, 4.0, -VERTEX.z);
+	float near = (1.0 - smoothstep(1.2, 4.0, -VERTEX.z)) * fineness;
 	vec2 across = dFdx(uv) * FINE;
 	vec2 down = dFdy(uv) * FINE;
 	if (near > 0.0) {
@@ -66,6 +67,10 @@ void fragment() {
 	NORMAL_MAP_DEPTH = bump * (1.0 - 0.85 * cast_metal);
 	ROUGHNESS = mix(ROUGHNESS, 0.3 + 0.25 * orm.g, cast_metal);
 	METALLIC = max(METALLIC, 0.75 * cast_metal);
+	// Half precision again: smooth metal turned away from the eye must not divide by nothing.
+	float facing = dot(NORMAL, VIEW);
+	NORMAL = normalize(NORMAL + VIEW * max(0.12 - facing, 0.0));
+	ROUGHNESS = mix(0.85, ROUGHNESS, smoothstep(0.05, 0.3, facing));
 #endif
 	SPECULAR = 0.4;
 	AO = orm.r * mix(0.38, 1.0, COLOR.r);

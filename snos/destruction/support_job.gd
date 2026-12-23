@@ -17,7 +17,7 @@ func busy() -> bool:
 func begin(subject: RefCounted, copy: SupportGraph, work: Callable) -> void:
 	about = subject
 	graph = copy
-	_task = WorkerThreadPool.add_task(work, true, "support")
+	_task = WorkerThreadPool.add_task(work, false, "support")
 
 
 ## True once, when the answer is there. `patient` waits for it.

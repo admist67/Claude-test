@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 // Garden plants: colour comes with the vertices, the tops sway.
 global uniform vec3 sun_glow : source_color;
 

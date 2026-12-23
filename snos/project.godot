@@ -114,6 +114,10 @@ textures/default_filters/texture_mipmap_bias=-0.5
 
 [shader_globals]
 
+fineness={
+"type": "float",
+"value": 1.0
+}
 slot_part={
 "type": "float",
 "value": 1.0
@@ -142,3 +146,7 @@ grass_high={
 "type": "color",
 "value": Color(0.6, 0.5, 0.24, 1)
 }
+
+[threading]
+
+worker_pool/max_threads=4

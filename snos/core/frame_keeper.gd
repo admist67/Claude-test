@@ -2,10 +2,12 @@ class_name FrameKeeper
 extends Node
 ## Keeps the picture smooth. While a lot is falling the physics ticks half as often, in between
 ## everything is drawn on its way. When frames still get late fewer pieces may move at once, and
-## only if it is the graphics chip that lags the 3D view is drawn coarser. All of it is taken
-## back when the phone has caught up.
+## only if it is the graphics chip that lags the 3D view is drawn coarser, with shadows and small
+## detail near the eye only. All of it is taken back when the phone has caught up.
 
 const SCALES: Array[float] = [1.0, 0.9, 0.8, 0.7]
+## Metres up to which things throw shadows.
+const SHADOWS: Array[float] = [48.0, 42.0, 36.0, 30.0]
 ## Milliseconds per frame that are too slow, and that leave room for a better picture.
 const LATE := 20.5
 const EASY := 17.6
@@ -23,6 +25,7 @@ const CROWD := 60
 const HANDFUL := 30
 
 var demolition: Demolition
+var sun: DirectionalLight3D
 var level := 0
 ## Averages of the last quarter of a second, milliseconds. The chip's is 0 if the phone hides it.
 var frame_ms := 0.0
@@ -42,11 +45,12 @@ var _view: RID
 func _ready() -> void:
 	_view = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_view, true)
-	_use(0)
+	use(0)
 
 
 func _exit_tree() -> void:
 	Engine.physics_ticks_per_second = TICKS
+	RenderingServer.global_shader_parameter_set(&"fineness", 1.0)
 
 
 func _process(delta: float) -> void:
@@ -74,7 +78,7 @@ func _process(delta: float) -> void:
 		if _calm > CALM and level > _finest:
 			_calm = 0.0
 			_refined_at = _clock
-			_use(level - 1)
+			use(level - 1)
 	else:
 		_calm = 0.0
 
@@ -83,13 +87,19 @@ func _has_room() -> bool:
 	return picture_ms < HEAVY_PICTURE if picture_ms > 0.0 else demolition.moving_count() < CROWD
 
 
+## Goes at once to where the picture should fit in: every change costs a hitch of its own.
 func _coarser() -> void:
-	if level >= SCALES.size() - 1:
+	var last := SCALES.size() - 1
+	if level >= last:
 		return
+	var next := level + 1
+	var fits := HEAVY_PICTURE / maxf(picture_ms, HEAVY_PICTURE) * SCALES[level] * SCALES[level]
+	while picture_ms > 0.0 and next < last and SCALES[next] * SCALES[next] > fits:
+		next += 1
 	if _clock - _refined_at < HASTY:
 		_finest = level + 1
 		_finest_until = _clock + PATIENCE
-	_use(level + 1)
+	use(next)
 
 
 func _mind_the_ticks() -> void:
@@ -100,6 +110,9 @@ func _mind_the_ticks() -> void:
 		Engine.physics_ticks_per_second = TICKS
 
 
-func _use(new_level: int) -> void:
+func use(new_level: int) -> void:
 	level = new_level
 	get_viewport().scaling_3d_scale = SCALES[level]
+	RenderingServer.global_shader_parameter_set(&"fineness", 1.0 if level == 0 else 0.0)
+	if sun:
+		sun.directional_shadow_max_distance = SHADOWS[level]
