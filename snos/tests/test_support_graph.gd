@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_test_tower()
 	_test_cut_tower_falls_as_one()
 	_test_two_posts_share_a_beam()
+	_test_far_joint_does_not_feel_the_hole()
 	for building in BUILDINGS:
 		_test_building_stands(building)
 	_test_house_without_a_wall()
@@ -82,6 +83,26 @@ func _test_two_posts_share_a_beam() -> void:
 	graph.bond_health[0] = 0.0
 	graph.solve()
 	_check(is_equal_approx(graph.overloaded.get(1, 0.0), 2.5), "the weak post alone is overloaded")
+
+
+func _test_far_joint_does_not_feel_the_hole() -> void:
+	var graph := _tower()
+	var joint := graph.bond_middle[0]
+	graph.wounds = PackedVector3Array([joint])
+	graph.solve()
+	_check(graph.overloaded.has(0) and graph.away.has(0), "at the hole a joint gives way")
+	graph.wounds = PackedVector3Array([joint + Vector3.RIGHT * 9.0])
+	graph.solve()
+	_check(graph.overloaded.is_empty(), "nine metres from the hole the same joint holds")
+	graph.wounds = PackedVector3Array([joint + Vector3.RIGHT * 0.7])
+	graph.solve()
+	_check(graph.overloaded.has(0), "beside a small hole it does feel it")
+	graph.wounds = PackedVector3Array([joint + Vector3.RIGHT * 4.0])
+	graph.solve(20.0)
+	_check(graph.overloaded.is_empty(), "a small hole is not felt four metres away")
+	graph.wounds.append(joint + Vector3.RIGHT * 9.0)
+	graph.solve(20.0)
+	_check(graph.overloaded.has(0), "a big one is")
 
 
 func _structure(building: String) -> Structure:

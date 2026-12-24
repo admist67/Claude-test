@@ -138,6 +138,7 @@ func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
 ## What stood on the cut goes over, away from the one who saws.
 func _fell(structure: Structure, cut: Vector3, way: Vector3) -> void:
 	structure.needs_solve = true
+	structure.wound_at([cut], _clock)
 	if structure.blueprint.shard_count > SLIGHT:
 		return
 	var top := -1
@@ -283,7 +284,7 @@ func _spend(structure: Structure, bond: int, energy: float) -> float:
 	else:
 		graph.bond_health[at] = left
 		if left <= 0.0:
-			_show_damage(structure, at, 1.0)
+			show_damage(structure, at, 1.0)
 	return energy - need
 
 
@@ -378,7 +379,7 @@ func _tear_out(
 ) -> void:
 	for bond in bonds:
 		structure.graph.bond_health[bond] = 0.0
-		_show_damage(structure, bond, 1.0)
+		show_damage(structure, bond, 1.0)
 	var material := structure.material_of(piece[0])
 	fx.give_way(material, at, 0.3)
 	fx.dust(material, at, way * 2.0, 0.9, 4)

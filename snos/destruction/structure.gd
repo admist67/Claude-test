@@ -16,6 +16,13 @@ const FIRST_LOSS := 0.01
 ## Metres past the outermost joint of a section where it still bears.
 const TOE := 0.15
 const HINGE_STRAIN := 4.0
+## Seconds without a loss after which the next blow starts a collapse of its own.
+const WOUND_HEALS := 2.5
+## Points kept of them all, and metres between two of them.
+const MOST_WOUNDS := 160
+const WOUND_SPOT := 0.7
+## What weighs less than this share of an average piece leaves no wound.
+const SLIGHT := 0.5
 ## So many ways are tried in which it might go over, the side of the wound first.
 const SIDES := 12
 
@@ -45,10 +52,17 @@ var wound := Vector3.ZERO
 var needs_solve := false
 ## Overloaded bonds and the moment they give way.
 var failing: Dictionary[int, float] = {}
+## The overloaded bonds of the last answer that hold something with nothing under it.
+var bare: Dictionary[int, bool] = {}
+## When the last overloaded bond gave way.
+var gave_way_at := -INF
 ## Push that a blow gave to shards that are about to come loose.
 var kicks: Dictionary[int, Vector3] = {}
 
 var _space: RID
+## Where it lost something lately: a collapse runs from here. One point for each spot.
+var _wounds: Dictionary[Vector3i, Vector3] = {}
+var _wounded_at := -INF
 
 
 func _init(building: String, at: Transform3D, space: RID) -> void:
@@ -75,6 +89,32 @@ func stand_down(shard: int) -> void:
 	PhysicsServer3D.body_set_space(bodies[shard], RID())
 
 
+## Remembers where these shards were. Wounds that have come to rest are forgotten.
+func wound_at(points: PackedVector3Array, clock: float) -> void:
+	if clock - maxf(_wounded_at, gave_way_at) > WOUND_HEALS and failing.is_empty():
+		_wounds.clear()
+	_wounded_at = clock
+	for point in points:
+		var spot := Vector3i((point / WOUND_SPOT).floor())
+		_wounds.erase(spot)  # the newest stand last
+		_wounds[spot] = point
+	while _wounds.size() > MOST_WOUNDS:
+		_wounds.erase(_wounds.keys()[0])
+
+
+func is_wounded() -> bool:
+	return not _wounds.is_empty()
+
+
+## A shelf or a pane held nothing up: without it the building is no weaker.
+func is_slight(kilograms: float) -> bool:
+	return kilograms < SLIGHT * total_mass / center.size()
+
+
+func wounds() -> PackedVector3Array:
+	return PackedVector3Array(_wounds.values())
+
+
 func restore() -> void:
 	for shard in blueprint.shard_count:
 		if not graph.standing[shard]:
@@ -83,9 +123,13 @@ func restore() -> void:
 	group.fill(0)
 	element_whole.fill(1)
 	failing.clear()
+	bare = {}
+	gave_way_at = -INF
+	_wounds.clear()
 	kicks.clear()
 	lost_mass = 0.0
 	wound = Vector3.ZERO
+	_wounded_at = -INF
 	needs_solve = false
 
 

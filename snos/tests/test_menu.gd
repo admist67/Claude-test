@@ -89,18 +89,22 @@ func _pages() -> ScreenStack:
 	return (current_scene as Menu).pages
 
 
-func _press(path: String) -> void:
+## With `frames` it does not wait for the page to come to rest, only for so many frames.
+func _press(path: String, frames := 0) -> void:
 	var button: Button = _pages().top().find_child(path, true, false)
 	_check(button != null and button.is_visible_in_tree(), "there is a button %s" % path)
 	if button:
-		await _tap(button.get_global_rect().get_center())
+		await _tap(button.get_global_rect().get_center(), frames)
 
 
-func _tap(at: Vector2) -> void:
+func _tap(at: Vector2, frames := 0) -> void:
 	_touch(at, true)
 	await _wait(0.05)
 	_touch(at, false)
-	await _wait(0.35)
+	for i in frames:
+		await process_frame
+	if frames == 0:
+		await _wait(0.35)
 
 
 func _touch(at: Vector2, down: bool) -> void:
@@ -260,7 +264,7 @@ func _test_a_round() -> float:
 	for i in Atlas.cards().size():
 		if String(Atlas.cards()[i].id) == MAP:
 			maps.row_of_maps.choose(i)
-	await _press("Start")
+	await _press("Start", 3)
 	_check(is_instance_valid(LoadingScreen.current), "the loading screen comes at once")
 	var game := await _game()
 	_check(Settings.value("last_map") == MAP, "the map is remembered")

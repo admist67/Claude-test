@@ -5,6 +5,16 @@ extends RefCounted
 ## something is easy, leaning on a side neighbour is harder, hanging is hardest.
 
 const FAR := 1 << 30
+## Weight finds its way round a hole within a few metres. A joint farther than NEAR from the wound
+## gives way only to a strain that grows with every metre: the roof does not crack from a hole at
+## the foot of the wall.
+const NEAR := 0.8
+const SPREADS := 0.5
+## Beyond so many sizes of the hole nothing feels it at all.
+const FELT := 1.0
+## A shard hangs on a joint that goes down less steeply than this: nothing is under it.
+const STEEP := 0.35
+
 const BUCKETS := 64
 
 ## How much a load that hangs off to the side bends a joint: share per joint width.
@@ -30,6 +40,13 @@ var root_health := PackedFloat32Array()
 var islands: Array[PackedInt32Array] = []
 ## Bonds that carry more than they can, bond -> load / capacity, filled by solve().
 var overloaded: Dictionary[int, float] = {}
+## Those of them that hold something with nothing under it.
+var bare: Dictionary[int, bool] = {}
+## Where the building was hit or lost something lately. Without any every overloaded joint counts.
+var wounds := PackedVector3Array()
+## Metres from each overloaded joint to the nearest wound.
+var away: Dictionary[int, float] = {}
+
 ## Milliseconds the last solve() took.
 var spent_ms := 0.0
 
@@ -134,7 +151,28 @@ func snapshot() -> SupportGraph:
 func solve(load_factor := 1.0) -> void:
 	var began := Time.get_ticks_usec()
 	_solve(load_factor, standing, root_health, true)
+	_measure_wounds()
 	spent_ms = (Time.get_ticks_usec() - began) / 1000.0
+
+
+## How far from the wound each overloaded joint is, and which of them do not feel it.
+func _measure_wounds() -> void:
+	away.clear()
+	if wounds.is_empty():
+		return
+	var hole := AABB(wounds[0], Vector3.ZERO)
+	for wound in wounds:
+		hole = hole.expand(wound)
+	var reach := NEAR + FELT * hole.get_longest_axis_size()
+	for bond: int in overloaded.keys():
+		var nearest := INF
+		for wound in wounds:
+			nearest = minf(nearest, bond_middle[bond].distance_squared_to(wound))
+		nearest = sqrt(nearest)
+		if nearest <= reach and overloaded[bond] >= 1.0 + SPREADS * (nearest - NEAR):
+			away[bond] = nearest
+		else:
+			overloaded.erase(bond)
 
 
 ## Same question for a chunk that hits something: it rests on `feet` and weighs load_factor times
@@ -223,6 +261,7 @@ func _pass_weight(
 	order: PackedInt32Array, distance: PackedInt32Array, load_factor: float, burdened: bool
 ) -> void:
 	overloaded.clear()
+	bare.clear()
 	var carried := mass.duplicate()
 	# Where the carried weight sits, multiplied by the weight.
 	var at_x := PackedFloat32Array()
@@ -235,6 +274,7 @@ func _pass_weight(
 		var place := center[shard]
 		at_x[shard] = place.x * carried[shard]
 		at_z[shard] = place.z * carried[shard]
+	var passes_on := _find_what_passes(order, distance)
 	for at in range(order.size() - 1, -1, -1):
 		var shard := order[at]
 		var here := distance[shard]
@@ -242,28 +282,48 @@ func _pass_weight(
 			continue
 		var from := first[shard]
 		var to := first[shard + 1]
-		var strength := 0.0
-		for link in range(from, to):
-			var bond := link_bonds[link]
-			if bond_health[bond] > 0.0 and distance[links[link]] < here:
-				strength += _link_capacity[link] * bond_health[bond]
 		var weight := carried[shard]
-		var stress := weight / strength
+		var share := weight / passes_on[shard]
 		var x := at_x[shard] / weight
 		var z := at_z[shard] / weight
 		for link in range(from, to):
 			var bond := link_bonds[link]
 			var support := links[link]
 			if bond_health[bond] > 0.0 and distance[support] < here:
-				var part := stress * _link_capacity[link] * bond_health[bond]
+				var strength := _link_capacity[link] * bond_health[bond]
+				var part := share * minf(strength, passes_on[support])
 				carried[support] += part
 				at_x[support] += part * x
 				at_z[support] += part * z
 				var middle := bond_middle[bond]
 				var arm := Vector2(middle.x - x, middle.z - z).length()
-				var strain := stress * load_factor * (1.0 + BENDING * arm / bond_width[bond])
+				var strain := part / strength * load_factor
+				strain *= 1.0 + BENDING * arm / bond_width[bond]
 				if strain > 1.0:
 					overloaded[bond] = strain
+					var down := center[shard] - center[support]
+					if down.y < down.length() * STEEP:
+						bare[bond] = true
+
+
+## Kilograms each shard can pass on towards the ground. A brick over a hole passes on little, so what
+## lies on it leans on its neighbours instead: a wall bridges a hole.
+func _find_what_passes(order: PackedInt32Array, distance: PackedInt32Array) -> PackedFloat32Array:
+	var passes_on := PackedFloat32Array()
+	passes_on.resize(mass.size())
+	for shard in order:
+		var here := distance[shard]
+		if here == 0:
+			passes_on[shard] = INF
+			continue
+		var sum := 0.0
+		for link in range(first[shard], first[shard + 1]):
+			var health := bond_health[link_bonds[link]]
+			var support := links[link]
+			if health > 0.0 and distance[support] < here:
+				sum += minf(_link_capacity[link] * health, passes_on[support])
+		passes_on[shard] = sum
+	return passes_on
 
 
 func _collect(start: int, distance: PackedInt32Array, members: PackedByteArray) -> PackedInt32Array:

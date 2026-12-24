@@ -20,7 +20,10 @@ const RESERVED_SLOTS := 60
 const DROPPED_AT_ONCE := 40
 const WAKE_ROOM := 0.6
 const WAKES_PER_TICK := 30
-const BREAKS_PER_TICK := 16
+const WAKES_AT_LEAST := 1
+const WAKES_UNTIL := 1.2
+## While more bodies move than should, blows between them break this share: no more small pieces.
+const CROWDED_HARM := 0.4
 ## A chunk comes apart into so many bodies at once, the rest stays together until the next tick.
 const PARTS_PER_TICK := 12
 ## Chunks from this many shards on are checked as a whole when they hit something.
@@ -42,15 +45,19 @@ const SHIFTED := 0.09
 ## Debris from this mass on presses on what still stands under it.
 const HEAVY := 30.0
 const WEIGHING := 0.25
-const BURST_SPEED := 1.8
 ## Metres per second a loose thing must get to leave its place.
 const TOPPLES := 0.25
 ## This close to a charge, as a share of its radius, small shards are ground to crumbs.
 const CORE := 0.62
 const CORE_VOLUME := 0.02
-## Joints that show cracks and trickle dust when a building starts to give way.
-const WARNING_SIGNS := 6
 const SMOKING := 6
+## So many of the shards that fall mark the place from where a collapse runs on.
+const WOUND_POINTS := 8
+## The more of a building is gone the less its other joints have in reserve: a hole from a hammer
+## is nothing to it, without a wall it comes down.
+const UNSETTLED := 14.0
+## Never so much that what nobody touched comes down by itself.
+const MOST_UNSETTLED := 1.9
 const RUBBLE := &"leftovers"
 
 var structures: Array[Structure] = []
@@ -78,8 +85,7 @@ var _lying := Rubble.new()
 var _next_id := 1
 var _clock := 0.0
 var _solve_turn := 0
-## Numbers of the buildings with overloaded joints.
-var _creaking: Dictionary[int, bool] = {}
+var _creaks := Creaks.new(self)
 var _building_job := SupportJob.new()
 var _lying_job := SupportJob.new()
 ## Big chunks that lay down: may be too heavy for themselves on the few points they rest on.
@@ -205,7 +211,7 @@ func restore() -> void:
 	_lying.clear()
 	for list: Variant in [_debris, _debris_of, _moving, _impacts, _pending, _disturbed]:
 		list.clear()
-	for list: Variant in [_to_wake, _unravelling, _settled, _creaking]:
+	for list: Variant in [_to_wake, _unravelling, _settled, _creaks]:
 		list.clear()
 	for structure in structures:
 		structure.restore()
@@ -224,8 +230,18 @@ func destroyed() -> float:
 	return lost / maxf(total, 1.0)
 
 
+## Seconds of its own time.
+func clock() -> float:
+	return _clock
+
+
 func moving_count() -> int:
 	return _moving.size()
+
+
+## How many bodies move, as a share of those that may move at once.
+func crowd() -> float:
+	return _moving.size() / float(_most_moving())
 
 
 func debris_count() -> int:
@@ -308,7 +324,7 @@ func _process(_delta: float) -> void:
 ## tick, or that one would be late. Asks the physics server nothing: it is at work by then.
 func _weaken() -> void:
 	_owed = false
-	_break_overloaded()
+	_creaks.tick()
 	_solve_next()
 	_check_lying()
 	_spawn_pending()
@@ -420,6 +436,7 @@ func _weigh(state: PhysicsDirectBodyState3D, debris: Debris) -> void:
 			var at := _shard_of[under]
 			debris.resting[at] = debris.resting.get(at, 0.0) + share
 			structures[at.x].graph.burden[at.y] += share
+			structures[at.x].wound_at([state.get_contact_local_position(i)], _clock)
 			structures[at.x].needs_solve = true
 	debris.feet = feet
 
@@ -493,6 +510,8 @@ func _take_impacts() -> void:
 
 func _take_impact(debris: Debris, impact: Dictionary) -> void:
 	var energy: float = impact.energy * Tuning.value("impact")
+	if crowd() > 1.0:
+		energy *= CROWDED_HARM
 	var point: Vector3 = impact.point
 	var shard: int = debris.shape_shards[clampi(impact.shape, 0, debris.shape_shards.size() - 1)]
 	if impact.shape < 0:
@@ -548,7 +567,7 @@ func _snap(structure: Structure, bonds: Dictionary[int, float]) -> void:
 	for bond in bonds:
 		if structure.graph.bond_health[bond] > 0.0:
 			structure.graph.bond_health[bond] = 0.0
-			_show_damage(structure, bond, 1.0)
+			show_damage(structure, bond, 1.0)
 
 
 ## The same question for chunks at rest, one at a time and in another thread.
@@ -631,11 +650,13 @@ func _hurt(structure: Structure, start: int, point: Vector3, energy: float, radi
 	var broken := 0
 	for bond in harm:
 		if bond >= 0:
-			_show_damage(structure, bond, harm[bond])
+			show_damage(structure, bond, harm[bond])
 		if harm[bond] >= 1.0:
 			broken += 1
 	if structure.group[start] == 0 and broken > 0:
 		structure.needs_solve = true
+		if not structure.is_slight(structure.graph.mass[start]) or not structure.is_wounded():
+			structure.wound_at([point], _clock)
 	return broken
 
 
@@ -656,7 +677,7 @@ func _topple(structure: Structure, at: Vector3, push: Vector3) -> void:
 		_let_go(structure, all, true)
 
 
-func _show_damage(structure: Structure, bond: int, amount: float) -> void:
+func show_damage(structure: Structure, bond: int, amount: float) -> void:
 	for shard: int in [structure.blueprint.bond_a[bond], structure.blueprint.bond_b[bond]]:
 		_open_element(structure, structure.blueprint.element[shard])
 		canvas.bend(structure, shard, structure.material_of(shard).give * minf(amount, 1.0))
@@ -708,6 +729,7 @@ func _blast_structure(
 		var gained := minf(push, energy * 0.05 / structure.total_mass) * falloff
 		_topple(structure, point, (away.normalized() + Vector3.UP * 0.35) * gained)
 	for shard in core:
+		structure.wound_at([structure.center[shard]], _clock)
 		if structure.graph.standing[shard] and structure.material_of(shard).keep_volume > 0.0:
 			_cut_loose(structure, shard)
 			structure.stand_down(shard)
@@ -721,53 +743,9 @@ func _cut_loose(structure: Structure, shard: int) -> void:
 		var bond := graph.link_bonds[link]
 		if graph.bond_health[bond] > 0.0:
 			graph.bond_health[bond] = 0.0
-			_show_damage(structure, bond, 1.0)
+			show_damage(structure, bond, 1.0)
 	graph.root_health[shard] = 0.0
 	structure.needs_solve = true
-
-
-func _break_overloaded() -> void:
-	var left := BREAKS_PER_TICK
-	for index: int in _creaking.keys():
-		var structure := structures[index]
-		if structure.failing.is_empty():
-			_creaking.erase(index)
-			continue
-		for bond: int in structure.failing.keys():
-			if _clock < structure.failing[bond]:
-				continue
-			left -= 1
-			if left < 0:
-				return
-			structure.failing.erase(bond)
-			if structure.graph.bond_health[bond] <= 0.0:
-				continue
-			structure.graph.bond_health[bond] = 0.0
-			structure.needs_solve = true
-			_show_damage(structure, bond, 1.0)
-			var material := structure.material_of(structure.blueprint.bond_a[bond])
-			fx.give_way(material, structure.bond_middle[bond], structure.blueprint.bond_area[bond])
-			if material.bursts:
-				_burst(structure, bond)
-
-
-## The weaker of two shards pressed together is squeezed out of the wall.
-func _burst(structure: Structure, bond: int) -> void:
-	var graph := structure.graph
-	var a := structure.blueprint.bond_a[bond]
-	var b := structure.blueprint.bond_b[bond]
-	var between := structure.center[a] - structure.center[b]
-	if absf(between.normalized().y) < 0.5:
-		return
-	var weaker := a if graph.mass[a] < graph.mass[b] else b
-	if not graph.standing[weaker] or graph.root_health[weaker] > 0.0 or structure.is_back(bond):
-		return
-	for link in range(graph.first[weaker], graph.first[weaker + 1]):
-		graph.bond_health[graph.link_bonds[link]] = 0.0
-	_show_damage(structure, bond, 1.0)
-	var out := structure.bond_middle[bond] - structure.middle
-	out.y = 0.0
-	structure.kicks[weaker] = out.normalized() * BURST_SPEED * randf_range(0.6, 1.4)
 
 
 ## One building at a time, in another thread: who lost the ground falls, who carries too much
@@ -785,7 +763,9 @@ func _solve_next() -> void:
 			continue
 		structure.needs_solve = false
 		var copy := structure.graph.snapshot()
+		copy.wounds = structure.wounds()
 		var weight := Tuning.value("weight") / Tuning.value("strength")
+		weight *= minf(1.0 + UNSETTLED * structure.lost_mass / structure.total_mass, MOST_UNSETTLED)
 		_building_job.begin(structure, copy, copy.solve.bind(weight))
 		return
 
@@ -798,16 +778,23 @@ func _take_answer(structure: Structure, answer: SupportGraph) -> void:
 				loose.append(shard)
 		if not loose.is_empty():
 			_let_go(structure, loose)
+			structure.needs_solve = true  # the rest is weaker now, and the hole is bigger
 	answer.overloaded.merge(structure.hinge(), true)
-	_note_overload(structure, answer.overloaded)
+	_creaks.note(structure, answer)
 
 
 ## These shards stand no more and wait for a body of their own.
 func _let_go(structure: Structure, shards: PackedInt32Array, first := false) -> void:
 	var box := AABB(structure.center[shards[0]], Vector3.ZERO)
+	var lost_before := structure.lost_mass
 	for shard in shards:
 		structure.stand_down(shard)
 		box = box.expand(structure.center[shard])
+	if not structure.is_slight(structure.lost_mass - lost_before):
+		var hole := PackedVector3Array()
+		for n in range(0, shards.size(), ceili(shards.size() / float(WOUND_POINTS))):
+			hole.append(structure.center[shards[n]])
+		structure.wound_at(hole, _clock)
 	_disturbed.append(box.grow(0.3))
 	fallen_in_a_row += shards.size()
 	var next := {"structure": structure, "shards": shards}
@@ -815,29 +802,6 @@ func _let_go(structure: Structure, shards: PackedInt32Array, first := false) -> 
 		_pending.push_front(next)
 	else:
 		_pending.append(next)
-
-
-func _note_overload(structure: Structure, overloaded: Dictionary[int, float]) -> void:
-	for bond: int in structure.failing.keys():
-		if not overloaded.has(bond):
-			structure.failing.erase(bond)
-	var fresh: Array[int] = []
-	for bond in overloaded:
-		if structure.failing.has(bond) or structure.graph.bond_health[bond] <= 0.0:
-			continue
-		var material := structure.material_of(structure.blueprint.bond_a[bond])
-		var delay := randf_range(material.warning.x, material.warning.y) * Tuning.value("warning")
-		structure.failing[bond] = _clock + delay / clampf(overloaded[bond], 1.0, 4.0)
-		_creaking[structure.index] = true
-		fresh.append(bond)
-	if fresh.is_empty():
-		return
-	fresh.sort_custom(func(a: int, b: int) -> bool: return overloaded[a] > overloaded[b])
-	for n in mini(WARNING_SIGNS, fresh.size()):
-		var bond := fresh[n]
-		var strained := structure.material_of(structure.blueprint.bond_a[bond])
-		_show_damage(structure, bond, 0.6)
-		fx.strain(strained, structure.bond_middle[bond], n == 0)
 
 
 func _spawn_pending() -> void:
@@ -904,8 +868,10 @@ func _launch(
 
 
 func _wake_disturbed() -> void:
-	# When the whole heap wants to move, it does so in turns.
-	var room := mini(WAKES_PER_TICK, int(_most_moving() * WAKE_ROOM) - _moving.size())
+	# When the whole heap wants to move, it does so in turns; but the turn always moves on, or
+	# pieces hang in the air with nothing under them.
+	var room := int(_most_moving() * WAKE_ROOM) - _moving.size()
+	room = clampi(room, WAKES_AT_LEAST if crowd() < WAKES_UNTIL else 0, WAKES_PER_TICK)
 	while room > 0:
 		if _to_wake.is_empty():
 			if _disturbed.is_empty():

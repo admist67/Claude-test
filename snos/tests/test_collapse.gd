@@ -24,6 +24,9 @@ func _run() -> void:
 		await _count_blows(wall)
 	await _test_front_wall_gone()
 	await _test_corners_blown()
+	for house in ["izba", "cottage", "two_storey"]:
+		await _test_hole_at_the_foot(house)
+	await _test_collapse_runs_from_the_charge()
 	print("collapse: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
 
@@ -115,6 +118,48 @@ func _test_front_wall_gone() -> void:
 		_report("front wall gone, second %d" % (i + 1))
 	_print_strained(house)
 	_check(_site.destroyed() > 0.3, "the roof must notice that the front wall is gone")
+
+
+## A dozen hammer blows at the foot of a wall make a hole there and leave the roof alone.
+func _test_hole_at_the_foot(building: String) -> void:
+	var house: Structure = await _open(building)
+	await _wait(0.1)
+	var side := house.box.end.z + 0.6
+	var at := house.box.get_center() + Vector3.RIGHT * house.box.size.x * 0.15
+	at.y = 0.7
+	for blow in 14:
+		var hit := _ray(Vector3(at.x, at.y, side), at)
+		if not hit.is_empty():
+			_site.strike(hit, Vector3.FORWARD, 1000.0, 0.42, 3.4)
+		await _wait(0.9)
+	await _wait(4.0)
+	_check(house.lost_mass > 0.0, "a hammer must make a hole in the " + building)
+	var highest := 0.0
+	for shard in house.center.size():
+		if not house.graph.standing[shard]:
+			highest = maxf(highest, house.center[shard].y)
+	_report("%s, hole at the foot, damage up to %.1f m" % [building, highest])
+	_check(highest < 2.9, "a hole at the foot must not bring down the roof of the " + building)
+
+
+## The first to fall after the blast is what is near it, and the roof is the last.
+func _test_collapse_runs_from_the_charge() -> void:
+	var house: Structure = await _open("two_storey")
+	await _wait(0.1)
+	var side := house.box.end.z + 0.6
+	var foot := Vector3(house.middle.x + 0.7, 0.8, 0.0)
+	var charge: Vector3 = _ray(Vector3(foot.x, foot.y, side), foot).position
+	_site.explode(charge + Vector3.BACK * 0.08, 42000.0, 2.5, 11.0)
+	await _wait(0.3)
+	var farthest := 0.0
+	for shard in house.center.size():
+		if not house.graph.standing[shard]:
+			farthest = maxf(farthest, house.center[shard].distance_to(charge))
+	_report("two_storey, 0.3 s after the charge, damage up to %.1f m from it" % farthest)
+	_check(farthest < 4.0, "a collapse must start at the charge")
+	await _wait(5.0)
+	_report("two_storey, 5 s after the charge")
+	_check(_site.destroyed() > 0.15, "a charge must bring down more than its own hole")
 
 
 func _print_strained(structure: Structure) -> void:
