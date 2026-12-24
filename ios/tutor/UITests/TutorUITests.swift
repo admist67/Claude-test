@@ -61,7 +61,6 @@ final class TutorUITests: XCTestCase {
         see(topic, "topic field")
         topic.tap()
         topic.typeText("Дроби")
-        app.swipeDown()
         tap("Скасувати")
         tap("Лише цей урок")
         see(lesson("скасовано"), "cancelled lesson")
