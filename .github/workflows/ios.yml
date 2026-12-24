@@ -1,0 +1,102 @@
+# Builds the iPhone apps in ios/ and publishes unsigned .ipa files with simulator screenshots.
+name: iOS IPA
+
+on:
+  push:
+    paths: ['ios/**', '!ios/**.md', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: '4.8'
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [hello-swift, hello-godot]
+    name: ${{ matrix.app }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      OUT: ${{ github.workspace }}/out
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Cache Godot
+        if: matrix.app == 'hello-godot'
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-ios
+
+      - name: Download Godot
+        if: matrix.app == 'hello-godot' && steps.godot.outputs.cache-hit != 'true'
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          mkdir -p ~/godot-dl/templates && cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o t.tpz "$U/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" & T=$!
+          curl -fsSL --retry 3 -o g.zip "$U/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          wait $T
+          unzip -q g.zip -d ~/godot-dl
+          unzip -joq t.tpz templates/ios.zip templates/version.txt -d ~/godot-dl/templates
+
+      - name: Export the Godot project to Xcode
+        if: matrix.app == 'hello-godot'
+        run: |
+          set -o pipefail
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$T" "$OUT" ios/hello-godot/build && cp ~/godot-dl/templates/* "$T/"
+          G=~/godot-dl/Godot.app/Contents/MacOS/Godot
+          {
+            "$G" --headless --path ios/hello-godot --import
+            "$G" --headless --path ios/hello-godot --export-release iOS build/app.xcodeproj
+          } 2>&1 | tee "$OUT/godot.log" | tail -20
+          # Godot exits 0 on script errors, so look for them explicitly.
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$OUT/godot.log"; then exit 1; fi
+
+      - name: Build and try in the simulator
+        run: |
+          case ${{ matrix.app }} in
+            hello-swift) ios/build.sh ios/hello-swift/HelloSwift.xcodeproj HelloSwift hello-swift ;;
+            hello-godot) ios/build.sh ios/hello-godot/build/app.xcodeproj app hello-godot ;;
+          esac
+
+      - name: Report build errors as annotations
+        if: failure()
+        run: |
+          grep -hE 'error:|ERROR' "$OUT"/*.log | head -30 > errors.txt || true
+          [ -s errors.txt ] || tail -n 25 "$OUT"/*.log > errors.txt || true
+          echo "::error title=build::$(sed -e 's/%/%25/g' errors.txt | awk '{printf "%s%%0A", $0}')"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.app }}
+          path: |
+            out/*.ipa
+            out/*.png
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ios-${{ github.run_number }}" out/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "iOS ${{ github.run_number }}" \
+            --notes "Непідписані .ipa для iPhone, коміт ${GITHUB_SHA::7}. Перед встановленням їх треба підписати своїм Apple ID (Sideloadly або AltStore)."
