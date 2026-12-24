@@ -1,4 +1,4 @@
-# Builds the Godot test app for iPhone and publishes an unsigned .ipa with a simulator screenshot.
+# Builds the Godot test app for iPhone and publishes an unsigned .ipa.
 name: Godot iOS IPA
 
 on:
@@ -56,7 +56,10 @@ jobs:
           # Godot exits 0 on script errors, so look for them explicitly.
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' "$OUT/godot.log"; then exit 1; fi
 
-      - name: Build and try in the simulator
+      # No simulator: in the Godot 4.8 templates its engine library is x86_64 only and AccessKit arm64 only.
+      - name: Build for iPhone
+        env:
+          DEVICE_ONLY: 1
         run: ios/build.sh ios/hello-godot/build/app.xcodeproj app hello-godot
 
       - name: Report build errors as annotations
@@ -70,7 +73,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "ios-hello-godot-${{ github.run_number }}" out/*.ipa out/*.png \
+          gh release create "ios-hello-godot-${{ github.run_number }}" out/*.ipa \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "iOS hello-godot ${{ github.run_number }}" \
             --notes "Непідписаний .ipa для iPhone, коміт ${GITHUB_SHA::7}. Перед встановленням його треба підписати своїм Apple ID (Sideloadly або AltStore)."

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds one Xcode project twice at the same time: an unsigned .ipa for a real iPhone
 # and a simulator build, which is then launched and photographed.
+# DEVICE_ONLY=1 skips the simulator.
 # Usage (macOS only): ios/build.sh <project.xcodeproj> <scheme> <output name>
 set -euo pipefail
 PROJ=$1 SCHEME=$2 NAME=$3
@@ -15,8 +16,9 @@ app() { find "$W/$1/Build/Products" -maxdepth 2 -name '*.app' | head -1; }
 
 DEV=$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 17 \(([0-9A-F-]{36})\).*/\1/p' | tail -1)
 xc iphoneos 'generic/platform=iOS' & A=$!
-xc iphonesimulator 'generic/platform=iOS Simulator' & B=$!
-for J in "$A iphoneos" "$B iphonesimulator"; do
+JOBS=("$A iphoneos")
+if [ -z "${DEVICE_ONLY:-}" ]; then xc iphonesimulator 'generic/platform=iOS Simulator' & JOBS+=("$! iphonesimulator"); fi
+for J in "${JOBS[@]}"; do
   wait ${J% *} || { echo "${J#* } build failed"; grep -E 'error:' "$OUT/${J#* }.log" | sort -u || tail -40 "$OUT/${J#* }.log"; exit 1; }
 done
 
@@ -24,6 +26,8 @@ APP=$(app iphoneos); ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plis
 lipo -info "$APP/$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")"
 mkdir "$W/Payload" && cp -R "$APP" "$W/Payload/"
 (cd "$W" && zip -qry "$OUT/$NAME.ipa" Payload)
+
+[ -z "${DEVICE_ONLY:-}" ] || { ls -la "$OUT"; exit 0; }
 
 echo "$(date +%T) builds done, starting the simulator"
 # Booted only now: next to the compilers it slows everything down on a 3-core runner.
