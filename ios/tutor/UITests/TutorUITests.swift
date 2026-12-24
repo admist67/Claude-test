@@ -91,5 +91,12 @@ final class TutorUITests: XCTestCase {
         see(app.staticTexts["Марко"], "student after restart")
         app.staticTexts["Марко"].tap()
         see(app.staticTexts["9:30–10:30"], "timetable after restart")
+
+        // iOS has really accepted the reminders.
+        app.tabBars.buttons["Налаштування"].tap()
+        let planned = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Заплановано нагадувань: ")).firstMatch
+        see(planned, "number of planned reminders")
+        XCTAssertFalse(planned.label.hasPrefix("Заплановано нагадувань: 0"), "no reminders planned")
+        print("REMINDERS \(planned.label)")
     }
 }

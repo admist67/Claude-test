@@ -19,6 +19,12 @@ final class Notifier {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
     }
 
+    /// How many lesson reminders iOS really holds, not how many we meant to plan.
+    func pendingCount() async -> Int {
+        await task?.value
+        return await UNUserNotificationCenter.current().pendingNotificationRequests().filter { $0.identifier != "refresh" }.count
+    }
+
     /// Replaces everything planned before. Calls in quick succession (typing a note) are merged into one.
     func plan(_ reminders: [Reminder]) {
         let previous = task

@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var importing = false
     @State private var restored: Book?
     @State private var badFile = false
+    @State private var planned: Int?
 
     private static let leads: [(Int, String)] = [
         (0, "На початку уроку"), (5, "За 5 хвилин"), (10, "За 10 хвилин"), (15, "За 15 хвилин"), (30, "За 30 хвилин"),
@@ -49,6 +50,7 @@ struct SettingsView: View {
             }
             .navigationTitle("Налаштування")
             .onChange(of: model.book, initial: true) { backup = model.backupFile() }
+            .task(id: model.book) { planned = await model.plannedReminders() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 guard case .success(let url) = result else { return }
                 do { restored = try model.readBackup(url) } catch { badFile = true }
@@ -94,6 +96,8 @@ struct SettingsView: View {
         } footer: {
             if settings.remindersOn && model.notificationsAllowed == false {
                 Text("Зараз iOS не показує сповіщення цієї програми.")
+            } else if let planned {
+                Text("Заплановано нагадувань: \(planned). Щоб додавалися наступні, відкривай програму хоча б раз на тиждень.")
             }
         }
     }

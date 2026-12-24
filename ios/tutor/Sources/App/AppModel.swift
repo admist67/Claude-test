@@ -125,6 +125,11 @@ final class AppModel {
         }
     }
 
+    func plannedReminders() async -> Int? {
+        guard !isDemo, book.settings.remindersOn, notificationsAllowed == true else { return nil }
+        return await notifier.pendingCount()
+    }
+
     private func plan() {
         guard !isDemo else { return }
         notifier.plan(notificationsAllowed == true ? book.reminders(now: Date()) : [])

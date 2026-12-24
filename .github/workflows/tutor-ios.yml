@@ -51,7 +51,7 @@ jobs:
             xcrun simctl io "$DEV" screenshot "$OUT/uitest-failure.png"
             exit 1
           }
-          grep -E 'Test Case|\*\* TEST' "$OUT/uitest.log"
+          grep -E 'Test Case|\*\* TEST|^REMINDERS' "$OUT/uitest.log"
 
       - name: Publish release
         # Even after a crash in the simulator the screenshots are needed to see why.
