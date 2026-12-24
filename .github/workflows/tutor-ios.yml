@@ -1,0 +1,26 @@
+# The tutor's timetable for iPhone (ios/tutor): tests the rules on Linux, then builds an unsigned .ipa on a Mac.
+name: Tutor iOS
+
+on:
+  push:
+    paths: ['ios/tutor/**', 'ios/build.sh', '.github/workflows/tutor-ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tutor-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ios/tutor
+    steps:
+      - uses: actions/checkout@v5
+      - run: swiftc Sources/Core/*.swift Tests/main.swift -o /tmp/t
+      - run: TZ=Europe/Kyiv /tmp/t
