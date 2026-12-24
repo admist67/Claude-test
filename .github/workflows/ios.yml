@@ -33,7 +33,7 @@ jobs:
       - name: Cache Godot
         if: matrix.app == 'hello-godot'
         id: godot
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/godot-dl
           key: godot-${{ env.GODOT_VERSION }}-ios
@@ -44,7 +44,7 @@ jobs:
           U=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
           mkdir -p ~/godot-dl/templates && cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o t.tpz "$U/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" & T=$!
-          curl -fsSL --retry 3 -o g.zip "$U/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          curl -fsSL --retry 3 -o g.zip "$U/Godot_v${GODOT_VERSION}-stable_macos.arm64.zip"
           wait $T
           unzip -q g.zip -d ~/godot-dl
           unzip -joq t.tpz templates/ios.zip templates/version.txt -d ~/godot-dl/templates
@@ -77,26 +77,11 @@ jobs:
           [ -s errors.txt ] || tail -n 25 "$OUT"/*.log > errors.txt || true
           echo "::error title=build::$(sed -e 's/%/%25/g' errors.txt | awk '{printf "%s%%0A", $0}')"
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ matrix.app }}
-          path: |
-            out/*.ipa
-            out/*.png
-
-  release:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: out
-          merge-multiple: true
-      - env:
+      - name: Publish release
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "ios-${{ github.run_number }}" out/* \
+          gh release create "ios-${{ matrix.app }}-${{ github.run_number }}" out/*.ipa out/*.png \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "iOS ${{ github.run_number }}" \
-            --notes "Непідписані .ipa для iPhone, коміт ${GITHUB_SHA::7}. Перед встановленням їх треба підписати своїм Apple ID (Sideloadly або AltStore)."
+            --title "iOS ${{ matrix.app }} ${{ github.run_number }}" \
+            --notes "Непідписаний .ipa для iPhone, коміт ${GITHUB_SHA::7}. Перед встановленням його треба підписати своїм Apple ID (Sideloadly або AltStore)."

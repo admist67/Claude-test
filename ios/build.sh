@@ -14,7 +14,6 @@ xc() { # <sdk> <destination>
 app() { find "$W/$1/Build/Products" -maxdepth 2 -name '*.app' | head -1; }
 
 DEV=$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 17 \(([0-9A-F-]{36})\).*/\1/p' | tail -1)
-xcrun simctl boot "$DEV" &
 xc iphoneos 'generic/platform=iOS' & A=$!
 xc iphonesimulator 'generic/platform=iOS Simulator' & B=$!
 wait $A || { echo "device build failed"; exit 1; }
@@ -25,11 +24,18 @@ lipo -info "$APP/$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")"
 mkdir "$W/Payload" && cp -R "$APP" "$W/Payload/"
 (cd "$W" && zip -qry "$OUT/$NAME.ipa" Payload)
 
+echo "$(date +%T) builds done, starting the simulator"
+# Booted only now: next to the compilers it slows everything down on a 3-core runner.
 xcrun simctl bootstatus "$DEV" -b > /dev/null
+echo "$(date +%T) simulator is up"
 xcrun simctl install "$DEV" "$(app iphonesimulator)"
 PID=$(xcrun simctl launch "$DEV" "$ID" | awk '{print $NF}')
 sleep 15
 xcrun simctl io "$DEV" screenshot "$OUT/$NAME.png"
 # Simulator apps are ordinary macOS processes: no process means the app crashed.
-kill -0 "$PID" || { echo "$NAME crashed in the simulator"; exit 1; }
+kill -0 "$PID" || {
+  echo "error: $NAME crashed in the simulator" | tee "$OUT/crash.log"
+  xcrun simctl spawn "$DEV" log show --last 1m --style compact --predicate "processID == $PID" | tail -60
+  exit 1
+}
 ls -la "$OUT"
