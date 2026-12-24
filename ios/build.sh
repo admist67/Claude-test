@@ -16,8 +16,9 @@ app() { find "$W/$1/Build/Products" -maxdepth 2 -name '*.app' | head -1; }
 DEV=$(xcrun simctl list devices available | sed -nE 's/^ +iPhone 17 \(([0-9A-F-]{36})\).*/\1/p' | tail -1)
 xc iphoneos 'generic/platform=iOS' & A=$!
 xc iphonesimulator 'generic/platform=iOS Simulator' & B=$!
-wait $A || { echo "device build failed"; exit 1; }
-wait $B || { echo "simulator build failed"; exit 1; }
+for J in "$A iphoneos" "$B iphonesimulator"; do
+  wait ${J% *} || { echo "${J#* } build failed"; grep -E 'error:' "$OUT/${J#* }.log" | sort -u || tail -40 "$OUT/${J#* }.log"; exit 1; }
+done
 
 APP=$(app iphoneos); ID=$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")
 lipo -info "$APP/$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")"
@@ -29,13 +30,22 @@ echo "$(date +%T) builds done, starting the simulator"
 xcrun simctl bootstatus "$DEV" -b > /dev/null
 echo "$(date +%T) simulator is up"
 xcrun simctl install "$DEV" "$(app iphonesimulator)"
-PID=$(xcrun simctl launch "$DEV" "$ID" | awk '{print $NF}')
-sleep 15
-xcrun simctl io "$DEV" screenshot "$OUT/$NAME.png"
-# Simulator apps are ordinary macOS processes: no process means the app crashed.
-kill -0 "$PID" || {
-  echo "error: $NAME crashed in the simulator" | tee "$OUT/crash.log"
-  xcrun simctl spawn "$DEV" log show --last 1m --style compact --predicate "processID == $PID" | tail -60
-  exit 1
-}
+
+# SCREENS lists screens to photograph: the app gets each name in the DEMO variable ("-" = no variable,
+# "name:dark" = dark appearance). By default it is just launched once.
+FIRST=15
+for SCREEN in ${SCREENS:--}; do
+  S=${SCREEN%:dark}; SHOT=$NAME; [ "$SCREEN" = - ] || SHOT=$NAME-${SCREEN/:/-}
+  xcrun simctl ui "$DEV" appearance "$([ "$S" = "$SCREEN" ] && echo light || echo dark)"
+  if [ "$S" = - ]; then unset SIMCTL_CHILD_DEMO; else export SIMCTL_CHILD_DEMO=$S; fi
+  PID=$(xcrun simctl launch --terminate-running-process "$DEV" "$ID" | awk '{print $NF}')
+  sleep $FIRST; FIRST=5
+  xcrun simctl io "$DEV" screenshot "$OUT/$SHOT.png"
+  # Simulator apps are ordinary macOS processes: no process means the app crashed.
+  kill -0 "$PID" || {
+    echo "error: $SHOT crashed in the simulator" | tee "$OUT/crash.log"
+    xcrun simctl spawn "$DEV" log show --last 1m --style compact --predicate "processID == $PID" | tail -60
+    exit 1
+  }
+done
 ls -la "$OUT"
