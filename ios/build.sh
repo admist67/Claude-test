@@ -39,7 +39,7 @@ for SCREEN in ${SCREENS:--}; do
   xcrun simctl ui "$DEV" appearance "$([ "$S" = "$SCREEN" ] && echo light || echo dark)"
   if [ "$S" = - ]; then unset SIMCTL_CHILD_DEMO; else export SIMCTL_CHILD_DEMO=$S; fi
   PID=$(xcrun simctl launch --terminate-running-process "$DEV" "$ID" | awk '{print $NF}')
-  sleep $FIRST; FIRST=5
+  sleep $FIRST; FIRST=12
   xcrun simctl io "$DEV" screenshot "$OUT/$SHOT.png"
   # Simulator apps are ordinary macOS processes: no process means the app crashed.
   kill -0 "$PID" || {

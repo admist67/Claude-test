@@ -201,12 +201,12 @@ struct MoveSheet: View {
                 }
                 if let conflict { ConflictRow(lesson: conflict) }
             }
-            .navigationTitle("Перенести урок")
+            .navigationTitle("Перенесення")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Закрити") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Перенести") { move() }
+                    Button("Зберегти") { move() }
                         .disabled(Moment(date) == lesson.start && duration == lesson.duration && !lesson.cancelled)
                 }
             }

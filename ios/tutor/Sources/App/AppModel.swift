@@ -6,7 +6,7 @@ import SwiftUI
 final class AppModel {
     static let shared = AppModel()
 
-    enum Tab { case schedule, students, summary }
+    enum Tab { case schedule, students, summary, settings }
 
     struct Undo {
         let id = UUID()

@@ -143,11 +143,11 @@ struct StudentDetail: View {
                 Button { opened = nextLesson(of: slot) } label: {
                     HStack {
                         Text(Format.weekdayFull[slot.start.weekday]).foregroundStyle(Color.primary)
-                        if slot.interval == 2 { Text("раз на 2 тижні").font(.footnote).foregroundStyle(.secondary) }
+                        if slot.interval == 2 { Text("раз на 2 тижні").font(.footnote).foregroundStyle(Color.secondary) }
                         Spacer()
                         Text("\(Format.time(slot.minute))–\(Format.time(slot.minute + slot.duration))")
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                     }
                 }
                 .swipeActions {

@@ -128,6 +128,8 @@ struct LessonEditor: View {
                 book.addOnce(student: studentID, at: time, duration: duration, reminds: reminds)
             }
         }
+        // Show what has just been added.
+        model.day = weekly ? weekdays.map { time.day + ($0 - time.day.weekday + 7) % 7 }.min() ?? time.day : time.day
         if reminds { model.askForNotifications() }
         dismiss()
     }

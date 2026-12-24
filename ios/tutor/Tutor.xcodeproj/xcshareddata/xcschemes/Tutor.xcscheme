@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion = "2600" version = "1.7">
+   <BuildAction parallelizeBuildables = "YES" buildImplicitDependencies = "YES">
+      <BuildActionEntries>
+         <BuildActionEntry buildForTesting = "YES" buildForRunning = "YES" buildForProfiling = "YES" buildForArchiving = "YES" buildForAnalyzing = "YES"><BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A00000000000000000000006" BuildableName = "Tutor.app" BlueprintName = "Tutor" ReferencedContainer = "container:Tutor.xcodeproj"></BuildableReference></BuildActionEntry>
+      </BuildActionEntries>
+   </BuildAction>
+   <TestAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES">
+      <Testables><TestableReference skipped = "NO"><BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A00000000000000000000026" BuildableName = "TutorUITests.xctest" BlueprintName = "TutorUITests" ReferencedContainer = "container:Tutor.xcodeproj"></BuildableReference></TestableReference></Testables>
+   </TestAction>
+   <LaunchAction buildConfiguration = "Release" allowLocationSimulation = "YES">
+      <BuildableProductRunnable runnableDebuggingMode = "0"><BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A00000000000000000000006" BuildableName = "Tutor.app" BlueprintName = "Tutor" ReferencedContainer = "container:Tutor.xcodeproj"></BuildableReference></BuildableProductRunnable>
+   </LaunchAction>
+   <ArchiveAction buildConfiguration = "Release" revealArchiveInOrganizer = "YES"></ArchiveAction>
+</Scheme>

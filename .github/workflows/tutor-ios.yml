@@ -40,6 +40,19 @@ jobs:
           sed -i '' 's/CURRENT_PROJECT_VERSION = 1;/CURRENT_PROJECT_VERSION = ${{ github.run_number }};/' ios/tutor/Tutor.xcodeproj/project.pbxproj
           ios/build.sh ios/tutor/Tutor.xcodeproj Tutor tutor
 
+      - name: Use the app in the simulator
+        run: |
+          DEV=$(xcrun simctl list devices booted | sed -nE 's/.*\(([0-9A-F-]{36})\).*/\1/p' | head -1)
+          xcrun simctl uninstall "$DEV" com.admist67.tutor
+          xcodebuild test -project ios/tutor/Tutor.xcodeproj -scheme Tutor -destination "id=$DEV" \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGN_IDENTITY=- > "$OUT/uitest.log" 2>&1 || {
+            grep -E 'error:|Test Case|\*\* TEST' "$OUT/uitest.log" | sort -u
+            sed -n '/SCREEN AT FAILURE/,/Path to element/p' "$OUT/uitest.log" | head -120
+            xcrun simctl io "$DEV" screenshot "$OUT/uitest-failure.png"
+            exit 1
+          }
+          grep -E 'Test Case|\*\* TEST' "$OUT/uitest.log"
+
       - name: Publish release
         # Even after a crash in the simulator the screenshots are needed to see why.
         if: always() && hashFiles('out/*.png') != ''

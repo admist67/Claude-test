@@ -11,6 +11,7 @@ enum Demo: String {
         switch self {
         case .students, .student: return .students
         case .summary: return .summary
+        case .settings: return .settings
         default: return .schedule
         }
     }

@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var backup: URL?
     @State private var importing = false
@@ -49,9 +48,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Налаштування")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } } }
-            .onAppear { backup = model.backupFile() }
+            .onChange(of: model.book, initial: true) { backup = model.backupFile() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 guard case .success(let url) = result else { return }
                 do { restored = try model.readBackup(url) } catch { badFile = true }

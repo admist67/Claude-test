@@ -30,9 +30,10 @@ struct TimeGrid: View {
                     .padding(.leading, Self.gutter)
                     .padding(.trailing, days.count == 1 ? 16 : 0)
                 }
-                .padding(.top, 10)
                 .padding(.bottom, 24)
             }
+            // A margin, not padding: scrolling to an hour then leaves its label fully visible.
+            .contentMargins(.top, 12, for: .scrollContent)
             .onAppear { proxy.scrollTo(firstHour(lessons, hours), anchor: .top) }
         }
     }
@@ -141,7 +142,7 @@ private struct LessonBlock: View {
         let name = student?.name ?? "Учень"
         if compact {
             VStack(alignment: .leading, spacing: 1) {
-                Text(name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Text(name).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 if height > 36 {
                     Text(Format.time(lesson.minute)).font(.system(size: 10).monospacedDigit()).foregroundStyle(.secondary)
                 }

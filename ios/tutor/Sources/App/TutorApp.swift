@@ -57,6 +57,8 @@ struct RootView: View {
                 .tabItem { Label("Учні", systemImage: "person.2") }.tag(AppModel.Tab.students)
             SummaryView()
                 .tabItem { Label("Підсумки", systemImage: "chart.bar") }.tag(AppModel.Tab.summary)
+            SettingsView()
+                .tabItem { Label("Налаштування", systemImage: "gearshape") }.tag(AppModel.Tab.settings)
         }
         .overlay(alignment: .bottom) { UndoBar() }
         .alert("Не вдалося прочитати дані", isPresented: $model.loadFailed) {

@@ -2,13 +2,12 @@ import SwiftUI
 
 struct ScheduleView: View {
     enum Sheet: Identifiable {
-        case lesson(Lesson), new(Moment), settings, jump
+        case lesson(Lesson), new(Moment), jump
 
         var id: String {
             switch self {
             case .lesson(let l): return l.id
             case .new: return "new"
-            case .settings: return "settings"
             case .jump: return "jump"
             }
         }
@@ -24,6 +23,7 @@ struct ScheduleView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                header
                 WeekStrip(day: model.day, weekMode: weekMode) { tapped in
                     withAnimation(.snappy) {
                         model.day = tapped
@@ -39,13 +39,11 @@ struct ScheduleView: View {
                     .transition(.opacity)
                     .simultaneousGesture(swipe(step: weekMode ? 7 : 1))
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .lesson(let lesson): LessonSheet(lesson: lesson)
                 case .new(let time): LessonEditor(time: time)
-                case .settings: SettingsView()
                 case .jump: JumpSheet()
                 }
             }
@@ -55,29 +53,32 @@ struct ScheduleView: View {
         }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button { sheet = .settings } label: { Image(systemName: "gearshape") }
-                .accessibilityLabel("Налаштування")
-        }
-        ToolbarItem(placement: .principal) {
+    private var header: some View {
+        HStack(spacing: 12) {
             Button { sheet = .jump } label: {
-                HStack(spacing: 4) {
-                    Text(Format.month(model.day)).font(.headline)
+                HStack(spacing: 5) {
+                    Text(Format.month(model.day)).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Вибрати дату")
-        }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { withAnimation(.snappy) { weekMode.toggle() } } label: {
-                Image(systemName: weekMode ? "rectangle.grid.1x2" : "calendar.day.timeline.left")
+            Spacer(minLength: 0)
+            Picker("Вигляд", selection: $weekMode.animation(.snappy)) {
+                Text("День").tag(false)
+                Text("Тиждень").tag(true)
             }
-            .accessibilityLabel(weekMode ? "Показати день" : "Показати тиждень")
-            Button { sheet = .new(suggestedTime) } label: { Image(systemName: "plus") }
-                .accessibilityLabel("Новий урок")
+            .pickerStyle(.segmented)
+            .fixedSize()
+            Button { sheet = .new(suggestedTime) } label: {
+                Image(systemName: "plus").font(.title3.weight(.semibold)).frame(width: 40, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Новий урок")
         }
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
     }
 
     private var dayHeader: some View {
@@ -113,8 +114,12 @@ struct ScheduleView: View {
 
     /// First free time of the shown day, so the editor opens on something that fits.
     private var suggestedTime: Moment {
-        let free = model.book.freeStarts(on: model.day, duration: 60, now: Date())
-        return Moment(day: model.day, minute: free.first ?? model.book.settings.dayStart * 60)
+        func first(_ day: Day) -> Moment? {
+            model.book.freeStarts(on: day, duration: 60, now: Date()).first.map { Moment(day: day, minute: $0) }
+        }
+        // Late in the evening today has no room left, so offer tomorrow.
+        return first(model.day) ?? (model.day == .today ? first(.today + 1) : nil)
+            ?? Moment(day: model.day, minute: model.book.settings.dayStart * 60)
     }
 
     private func swipe(step: Int) -> some Gesture {
@@ -131,7 +136,6 @@ struct ScheduleView: View {
         switch Demo.screen {
         case .lesson, .move: sheet = Demo.lesson().map { Sheet.lesson($0) }
         case .editor: sheet = .new(suggestedTime)
-        case .settings: sheet = .settings
         default: break
         }
     }
