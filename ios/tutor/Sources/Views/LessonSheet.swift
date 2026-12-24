@@ -68,7 +68,14 @@ struct LessonSheet: View {
             }
             if !lesson.cancelled, let url = Format.link(student?.link ?? "") {
                 Button { openURL(url) } label: {
-                    Label("Почати урок", systemImage: "video").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    // Not a Label: inside a Form its icon takes the tint and vanishes on the tinted button.
+                    HStack(spacing: 8) {
+                        Image(systemName: "video.fill")
+                        Text("Почати урок").fontWeight(.semibold)
+                    }
+                    .foregroundStyle(Color(.systemBackground))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
             }

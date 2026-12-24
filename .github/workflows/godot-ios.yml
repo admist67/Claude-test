@@ -19,7 +19,7 @@ env:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 15
     env:
       OUT: ${{ github.workspace }}/out
     steps:
