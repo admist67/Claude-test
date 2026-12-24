@@ -65,6 +65,40 @@ const ALL: Array[Dictionary] = [
 		saturation = 1.12,
 	},
 	{
+		name = "rain",
+		azimuth = -122.0,
+		elevation = 17.0,
+		sun = Color(1.0, 0.83, 0.61),
+		energy = 3.4,
+		ambient = 1.5,
+		zenith = Color(0.27, 0.37, 0.52),
+		middle = Color(0.38, 0.50, 0.64),
+		horizon = Color(0.80, 0.78, 0.73),
+		glow = Color(0.95, 0.74, 0.42),
+		cloud_light = Color(0.72, 0.73, 0.76),
+		cloud_dark = Color(0.31, 0.35, 0.43),
+		cover = 0.68,
+		gap = 0.22,
+		clouds = "clouds_rain",
+		rainbow = 0.22,
+		fog = Color(0.69, 0.71, 0.72),
+		fog_density = 0.0040,
+		scatter = 0.12,
+		forest = Color(0.20, 0.25, 0.25),
+		leaf_a = Color(0.20, 0.34, 0.12),
+		leaf_b = Color(0.44, 0.54, 0.22),
+		sun_glow = Color(0.80, 0.88, 0.42),
+		grass_low = Color(0.11, 0.17, 0.06),
+		grass_high = Color(0.36, 0.46, 0.20),
+		turf = Color(0.86, 1.06, 0.58),
+		dirt = Color(1.0, 0.95, 0.9),
+		wetness = 1.0,
+		litter = 0.0,
+		exposure = 1.1,
+		contrast = 1.09,
+		saturation = 1.12,
+	},
+	{
 		name = "haze",
 		azimuth = -14.0,
 		elevation = 9.0,
@@ -127,3 +161,10 @@ const ALL: Array[Dictionary] = [
 		saturation = 1.0,
 	},
 ]
+
+
+static func named(look: String) -> Dictionary:
+	for variant in ALL:
+		if variant.name == look:
+			return variant
+	return ALL[0]

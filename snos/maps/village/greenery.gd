@@ -9,6 +9,27 @@ var _wanted: Dictionary[String, Dictionary] = {}
 var _fields: Array[Dictionary] = []
 
 
+## The only mesh in a model file, dressed.
+static func mesh_from(path: String) -> Mesh:
+	var source: Node3D = load(path).instantiate()
+	var node: MeshInstance3D = source.find_children("*", "MeshInstance3D", true, false)[0]
+	var mesh := node.mesh
+	source.free()
+	SurfaceLibrary.dress_mesh(mesh)
+	return mesh
+
+
+## A tree of the woods around: only a view, it does not break.
+static func far_tree(building: String) -> Mesh:
+	var plan := Blueprint.read(building)
+	ShardCanvas.make_meshes(plan)
+	var whole := Vector2i(0, 1)
+	var mesh: ArrayMesh = plan.meshes[whole].duplicate()
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, SurfaceLibrary.solid(plan.mesh_surfaces[whole][i]))
+	return mesh
+
+
 ## `far` is how far this kind is drawn; 0 is without limit.
 func plant(kind: String, at: Transform3D) -> void:
 	if not _wanted.has(kind):
@@ -35,7 +56,12 @@ func grow(kind: String, mesh: Mesh, far: float, shadows := false) -> void:
 		if far > 0.0:
 			node.visibility_range_end = far + SQUARE * 0.5
 		add_child(node)
-		_fields.append({"field": field, "spots": spots, "box": field.get_aabb(), "mown": false})
+		var left := PackedFloat32Array()
+		left.resize(spots.size())
+		left.fill(1.0)
+		_fields.append(
+			{"field": field, "spots": spots, "box": field.get_aabb(), "mown": false, "left": left}
+		)
 	_wanted.erase(kind)
 
 
@@ -44,18 +70,21 @@ func mow(point: Vector3, radius: float) -> void:
 		if not (entry.box as AABB).grow(radius).has_point(point):
 			continue
 		var field: MultiMesh = entry.field
-		for i in (entry.spots as Array).size():
+		var all_left: PackedFloat32Array = entry.left
+		for i in all_left.size():
 			var at: Transform3D = entry.spots[i]
-			var away := at.origin.distance_to(point) / radius
-			if away < 1.0:  # near ones are gone, the rest is pressed down
+			var left := smoothstep(0.55, 1.0, at.origin.distance_to(point) / radius)
+			if left < all_left[i]:  # near ones are gone, the rest is pressed down
+				all_left[i] = left
 				entry.mown = true
-				var left := smoothstep(0.55, 1.0, away)
 				field.set_instance_transform(i, at.scaled_local(Vector3(left, left * left, left)))
+		entry.left = all_left
 
 
 func restore() -> void:
 	for entry in _fields:
 		if entry.mown:
 			entry.mown = false
+			(entry.left as PackedFloat32Array).fill(1.0)
 			for i in (entry.spots as Array).size():
 				(entry.field as MultiMesh).set_instance_transform(i, entry.spots[i])

@@ -16,6 +16,7 @@ var drawing := 0.0
 ## spare, so this number alone does not tell that it is overloaded.
 var picture := 0.0
 
+var _tree: SceneTree
 var _view: RID
 var _drawn := 0
 var _processed := 0
@@ -28,14 +29,31 @@ func _init(tree: SceneTree) -> void:
 	_drawn = Time.get_ticks_usec()
 	_processed = _drawn
 	_before_drawing = _drawn
-	tree.process_frame.connect(func() -> void: _processed = Time.get_ticks_usec())
-	RenderingServer.frame_pre_draw.connect(func() -> void: _before_drawing = Time.get_ticks_usec())
+	_tree = tree
+	tree.process_frame.connect(_note_scripts)
+	RenderingServer.frame_pre_draw.connect(_note_drawing)
 	RenderingServer.frame_post_draw.connect(_note)
+
+
+## Call it when nobody asks any more, or it would go on measuring for ever.
+func stop() -> void:
+	_tree.process_frame.disconnect(_note_scripts)
+	RenderingServer.frame_pre_draw.disconnect(_note_drawing)
+	RenderingServer.frame_post_draw.disconnect(_note)
+	RenderingServer.viewport_set_measure_render_time(_view, false)
 
 
 ## The processor's part of the frame.
 func busy() -> float:
 	return physics + scripts + drawing
+
+
+func _note_scripts() -> void:
+	_processed = Time.get_ticks_usec()
+
+
+func _note_drawing() -> void:
+	_before_drawing = Time.get_ticks_usec()
 
 
 func _note() -> void:

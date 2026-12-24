@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MapCard" format=3]
+
+[ext_resource type="Script" path="res://maps/map_card.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/cards/map_test_ground.webp" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"test_ground"
+title = "Полигон"
+place = "Площадка для пробы"
+about = "По стене из каждого материала и один простой дом. Удобно привыкнуть к инструментам. Самая лёгкая карта для телефона."
+facts = PackedStringArray("5 материалов", "1 дом", "быстрая загрузка")
+loading = "Ставим стены…"
+scene = "res://maps/test_ground/test_ground.tscn"
+picture = ExtResource("2")

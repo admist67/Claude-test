@@ -7,6 +7,9 @@ const MATERIAL_ORDER: Array[StringName] = [
 	&"brick", &"wood", &"concrete", &"glass", &"metal", &"slate"
 ]
 
+## A building this many times higher than wide is a tower.
+const SLENDER := 2.6
+
 static var _cache: Dictionary[String, Blueprint] = {}
 static var _materials: Array[DestructMaterial] = []
 
@@ -33,6 +36,8 @@ var surfaces: Array = []
 var name := ""
 ## Only stands there by its own weight: a good knock takes the whole thing off its place.
 var loose := false
+## Joules it goes off with once it is broken; 0 for what does not burn.
+var fuel := 0.0
 ## One convex shape per shard, points relative to the shard's centre.
 var shapes: Array[RID] = []
 ## What the canvas made of the surfaces, see ShardCanvas.
@@ -41,6 +46,11 @@ var mesh_surfaces: Dictionary[Vector2i, Array] = {}
 ## Support graph of the first copy; the others take their strength from it.
 var pattern: SupportGraph
 var box := AABB()
+## Many times higher than wide, so it can fall over. Legs and railings count like walls.
+var slender := false
+
+## For a tower: the joints that a level cut through it would meet, metre by metre.
+var cuts: Array[PackedInt32Array] = []
 
 var _bytes: PackedByteArray
 var _layout: Dictionary
@@ -89,6 +99,7 @@ func _load(path: String) -> void:
 		int(info.bytes), FileAccess.COMPRESSION_DEFLATE
 	)
 	loose = info.loose
+	fuel = info.get("fuel", 0.0)
 	_layout = info.arrays
 	surfaces = info.surfaces
 	shard_count = int(info.shards)
@@ -114,12 +125,30 @@ func _load(path: String) -> void:
 
 func _make_shapes() -> void:
 	box = AABB(center[0], Vector3.ZERO)
+	var spread := box
 	for shard in shard_count:
 		var points := hull.slice(hull_first[shard], hull_first[shard + 1])
 		var shape := PhysicsServer3D.convex_polygon_shape_create()
 		PhysicsServer3D.shape_set_data(shape, points)
 		shapes.append(shape)
 		box = box.merge(AABB(center[shard], Vector3.ZERO).grow(radius[shard]))
+		spread = spread.expand(center[shard])
+	slender = spread.size.y > SLENDER * maxf(spread.size.x, spread.size.z)
+	if slender:
+		_make_cuts()
+
+
+## Wood bends instead of breaking level by level, so it is left out.
+func _make_cuts() -> void:
+	for level in ceili(box.size.y) + 1:
+		cuts.append(PackedInt32Array())
+	for bond in bond_a.size():
+		if materials()[material[bond_a[bond]]].chip == &"splinter":
+			continue
+		var y1 := center[bond_a[bond]].y - box.position.y
+		var y2 := center[bond_b[bond]].y - box.position.y
+		for level in range(ceili(maxf(minf(y1, y2), 1.0)), floori(maxf(y1, y2)) + 1):
+			cuts[level].append(bond)
 
 
 ## The raw arrays are not needed once the canvas has made its meshes.

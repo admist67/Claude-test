@@ -36,17 +36,37 @@ var _worn: Dictionary[int, float] = {}
 var _falling: Dictionary[int, Dictionary] = {}
 ## Building and element -> which way it is longest, in the building's own space.
 var _grains: Dictionary[Vector2i, Vector3] = {}
+var _fuel := Fuel.new(self)
 
 
 func restore() -> void:
 	super()
 	_worn.clear()
 	_falling.clear()
+	_fuel.restore()
 
 
 func _physics_process(delta: float) -> void:
 	super(delta)
 	_tilt_trees(delta)
+	_fuel.tick(delta)
+
+
+func add_building(building: String, place: Transform3D, paint := {}) -> Structure:
+	var structure := super(building, place, paint)
+	if structure.blueprint.fuel > 0.0:
+		_fuel.add(structure)
+	return structure
+
+
+func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
+	super(point, energy, radius, push)
+	_fuel.heat(point, radius)
+
+
+## Things that burn and have not blown up yet.
+func burning() -> int:
+	return _fuel.burning()
 
 
 ## What the ray met is made of; null for the ground.
@@ -379,3 +399,10 @@ func _tear_out(
 	structure.needs_solve = true
 	fx.shaken.emit(at, clampf(mass / 1500.0, 0.08, 0.35))
 	_let_go(structure, piece, true)
+
+
+func _hurt(structure: Structure, start: int, point: Vector3, energy: float, radius: float) -> int:
+	var broken := super(structure, start, point, energy, radius)
+	if structure.blueprint.fuel > 0.0:
+		_fuel.hurt(structure, energy, broken > 0)
+	return broken

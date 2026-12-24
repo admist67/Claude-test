@@ -50,6 +50,7 @@ func _ready() -> void:
 		var voice := AudioStreamPlayer3D.new()
 		voice.unit_size = 9.0
 		voice.max_db = 4.0
+		voice.bus = &"Effects"
 		voice.attenuation_filter_cutoff_hz = 9000.0
 		voice.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(voice)

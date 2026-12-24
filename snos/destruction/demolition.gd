@@ -760,7 +760,7 @@ func _burst(structure: Structure, bond: int) -> void:
 	if absf(between.normalized().y) < 0.5:
 		return
 	var weaker := a if graph.mass[a] < graph.mass[b] else b
-	if not graph.standing[weaker] or graph.root_health[weaker] > 0.0:
+	if not graph.standing[weaker] or graph.root_health[weaker] > 0.0 or structure.is_back(bond):
 		return
 	for link in range(graph.first[weaker], graph.first[weaker + 1]):
 		graph.bond_health[graph.link_bonds[link]] = 0.0
@@ -798,6 +798,7 @@ func _take_answer(structure: Structure, answer: SupportGraph) -> void:
 				loose.append(shard)
 		if not loose.is_empty():
 			_let_go(structure, loose)
+	answer.overloaded.merge(structure.hinge(), true)
 	_note_overload(structure, answer.overloaded)
 
 

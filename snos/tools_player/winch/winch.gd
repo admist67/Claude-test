@@ -91,11 +91,11 @@ func _physics_process(delta: float) -> void:
 		_groaned = 0.0
 		demolition.groan(_hook.rider)
 		player.kick(0.12 + 0.2 * _strain)
-		Input.vibrate_handheld(40, 0.25 + 0.5 * _strain)
+		Settings.buzz(40, 0.25 + 0.5 * _strain)
 	elif _strain >= 1.0 and was < 1.0:
 		_back = 1.0
 		player.kick(0.45)
-		Input.vibrate_handheld(90, 0.9)
+		Settings.buzz(90, 0.9)
 	if _strain >= 1.0 and _hook.global_position.distance_to(player.eyes().origin) < NEAR:
 		_let_go()
 

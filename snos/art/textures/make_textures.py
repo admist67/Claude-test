@@ -48,15 +48,15 @@ def blur(x, s):
     return gaussian_filter(x, s, mode="wrap")
 
 
-def finish(name, out, col, h, rough, metal=0.0, metres=2.0, bump=1.0):
-    """h is a height in millimetres."""
+def finish(name, out, col, h, rough, metal=0.0, metres=2.0, bump=1.0, size=N):
+    """h is a height in millimetres, size the side of the saved pictures."""
     px = metres * 1000 / N
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * px) * bump
     gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / (2 * px) * bump
     n = np.stack([-gx, gy, np.ones_like(h)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     ao = np.clip(1 - np.maximum(blur(h, 6) - h, 0) * 0.09, 0.35, 1)
-    save = lambda a, s: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"{out}/{name}_{s}.webp", quality=91, method=4)
+    save = lambda a, s: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).resize((size, size), Image.BOX).save(f"{out}/{name}_{s}.webp", quality=91, method=4)
     save(col, "a")
     save(n * 0.5 + 0.5, "n")
     save(np.stack([ao, np.broadcast_to(rough, h.shape), np.broadcast_to(metal, h.shape)], -1), "r")
@@ -103,6 +103,46 @@ def tex_brick_core(rng, out):
     col = mix(rgb(176, 88, 58), rgb(206, 118, 80), r) * (0.72 + 0.5 * grain[..., None])
     col = mix(rgb(178, 168, 150), col, face * smooth(0.25, 0.45, lump))
     finish("brick_core", out, col, lump * 26 + grain * 3 + face * 3, 0.96, metres=2.08)
+
+
+def tex_brick_set(rng, out):
+    """Bricks set on edge without mortar, as on a kiln car: rows of ends with gaps, then rows of long sides. Pale, the
+    surface library gives the colour of raw or of burnt clay."""
+    warp = (noise(rng, 20, 1.6) - 0.5) * 0.05
+    v = Y * 16 + warp
+    row = np.floor(v).astype(int) % 16
+    ends = row % 2 == 0
+    count = np.where(ends, 20, 8)
+    u = X * count + rng.random(16)[row] + warp * 0.4
+    col = np.floor(u).astype(int)
+    fu, fv = u - col, v - np.floor(v)
+    ident = (row * 32 + col % count) % 512
+    gap = np.where(ends, 17.0, 4.0) + (rng.random(512)[ident] - 0.5) * np.where(ends, 14.0, 4.0)  # millimetres on each side
+    edge = np.minimum(np.minimum(fv, 1 - fv) * 130 - 1.5, np.minimum(fu, 1 - fu) * 2080 / count - gap)
+    grain, chip = noise(rng, 90, 0.8), noise(rng, 26, 1.3)
+    face = smooth(0.0, 3.0, edge - (chip - 0.5) * 7)
+    tone = 0.74 + 0.3 * rng.random(512)[ident] + (grain - 0.5) * 0.2
+    clay = mix(rgb(196, 178, 160), rgb(172, 150, 130), noise(rng, 5, 1.7)) * tone[..., None]
+    h = face * (30 + rng.random(512)[ident] * 9) + grain * 1.2 + chip * 1.5
+    finish("brick_set", out, mix(rgb(26, 21, 18), clay, face), h, 0.95, metres=2.08, bump=0.5, size=512)
+
+
+def tex_tiles(rng, out):
+    """Glazed tiles, fourteen in a row, some gone. Pale, the surface library gives the colour; many times smaller it is a
+    mosaic."""
+    warp = (noise(rng, 12, 1.8) - 0.5) * 0.03
+    u, v = X * 14 + warp, Y * 14 + np.roll(warp, 300, 0)
+    col, row = np.floor(u).astype(int) % 14, np.floor(v).astype(int) % 14
+    ident = row * 14 + col
+    fu, fv = u - np.floor(u), v - np.floor(v)
+    grain, chip = noise(rng, 90, 0.8), noise(rng, 22, 1.4)
+    edge = np.minimum(np.minimum(fu, 1 - fu), np.minimum(fv, 1 - fv)) * 148 - 1.6 - smooth(0.66, 0.9, chip) * 16
+    face = smooth(0.0, 1.6, edge) * (rng.random(196)[ident] > 0.035)
+    tone = 0.86 + 0.16 * rng.random(196)[ident] + (grain - 0.5) * 0.06
+    glaze = mix(rgb(226, 224, 214), rgb(176, 166, 146), smooth(0.45, 0.95, noise(rng, 5, 1.7)) * 0.7) * tone[..., None]
+    bed = mix(rgb(104, 98, 88), rgb(140, 132, 118), grain)
+    tilt = (rng.random(196)[ident] - 0.5) * (fu - 0.5) * 2
+    finish("tiles", out, mix(bed, glaze, face), face * (5 + tilt) + (1 - face) * grain * 1.5, 0.92 - 0.45 * face, metres=2.08, size=512)
 
 
 def tex_plaster(rng, out):

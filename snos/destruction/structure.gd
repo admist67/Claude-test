@@ -11,6 +11,13 @@ const DUG_IN := 4.0
 ## Share of its toughness that a hollow thing keeps at least.
 const HOLLOW := 0.3
 const LEFT_STANDING := 0.1
+## Share of the mass after whose loss it matters little on which side the next piece goes.
+const FIRST_LOSS := 0.01
+## Metres past the outermost joint of a section where it still bears.
+const TOE := 0.15
+const HINGE_STRAIN := 4.0
+## So many ways are tried in which it might go over, the side of the wound first.
+const SIDES := 12
 
 var index := 0
 var blueprint: Blueprint
@@ -33,6 +40,8 @@ var total_mass := 0.0
 ## Centre of the untouched building's mass.
 var middle := Vector3.ZERO
 var lost_mass := 0.0
+## Points from the middle to where the first pieces were lost: a tower goes over that way.
+var wound := Vector3.ZERO
 var needs_solve := false
 ## Overloaded bonds and the moment they give way.
 var failing: Dictionary[int, float] = {}
@@ -60,6 +69,8 @@ func _init(building: String, at: Transform3D, space: RID) -> void:
 
 func stand_down(shard: int) -> void:
 	graph.standing[shard] = 0
+	var early := exp(-lost_mass / (total_mass * FIRST_LOSS))
+	wound += (center[shard] - middle) * graph.mass[shard] * early
 	lost_mass += graph.mass[shard]
 	PhysicsServer3D.body_set_space(bodies[shard], RID())
 
@@ -74,12 +85,77 @@ func restore() -> void:
 	failing.clear()
 	kicks.clear()
 	lost_mass = 0.0
+	wound = Vector3.ZERO
 	needs_solve = false
 
 
 func free_bodies() -> void:
 	for body in bodies:
 		PhysicsServer3D.free_rid(body)
+
+
+## A tower leans towards its wound: behind it the joints open, nothing is squeezed out there.
+func is_back(bond: int) -> bool:
+	return blueprint.slender and ((bond_middle[bond] - middle) * Vector3(1, 0, 1)).dot(wound) < 0.0
+
+
+## A tower breaks where its weight is no longer over what is left of the section or of its legs: the
+## joints of the lowest such section, all far overloaded.
+func hinge() -> Dictionary[int, float]:
+	var joints: Dictionary[int, float] = {}
+	if not blueprint.slender or lost_mass < total_mass * FIRST_LOSS:
+		return joints
+	var levels := blueprint.cuts.size()
+	var above := PackedFloat32Array()
+	var moment := PackedVector2Array()
+	above.resize(levels)
+	moment.resize(levels)
+	for shard in center.size():
+		if graph.standing[shard]:
+			var level := clampi(int(center[shard].y - box.position.y), 0, levels - 1)
+			above[level] += graph.mass[shard]
+			moment[level] += graph.mass[shard] * _from_middle(center[shard])
+	for level in range(levels - 2, -1, -1):
+		above[level] += above[level + 1]
+		moment[level] += moment[level + 1]
+	for level in range(1, levels):
+		var sound := PackedInt32Array()
+		var spots := PackedVector2Array()
+		for bond in blueprint.cuts[level]:
+			if graph.bond_health[bond] > 0.0:
+				sound.append(bond)
+				spots.append(_from_middle(bond_middle[bond]))
+		if sound.is_empty() or above[level] <= 0.0:
+			continue
+		var way := _overhang(spots, moment[level] / above[level])
+		if way == Vector2.ZERO:
+			continue
+		wound = Vector3(way.x, 0, way.y) * wound.length()
+		for bond in sound:
+			joints[bond] = HINGE_STRAIN
+		return joints
+	return joints
+
+
+func _from_middle(point: Vector3) -> Vector2:
+	return Vector2(point.x - middle.x, point.z - middle.z)
+
+
+## To which side the weight hangs out farthest over the joints that carry it; zero if to none.
+func _overhang(joints: PackedVector2Array, weight: Vector2) -> Vector2:
+	var most := 0.0
+	var worst := Vector2.ZERO
+	var toward := Vector2(wound.x, wound.z).angle()
+	for i in SIDES:
+		var way := Vector2.from_angle(toward + i * TAU / SIDES)
+		var edge := -INF
+		for spot in joints:
+			edge = maxf(edge, spot.dot(way))
+		var out := weight.dot(way) - edge - TOE
+		if out > most:
+			most = out
+			worst = way
+	return worst
 
 
 func material_of(shard: int) -> DestructMaterial:

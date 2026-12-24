@@ -21,6 +21,9 @@
 ## License registry
 | asset / pack | source (URL) | license | author | path | attribution |
 |---|---|---|---|---|---|
+| Alumni Sans ExtraBold (заголовки) | https://github.com/googlefonts/alumni | OFL 1.1 | The Alumni Sans Project Authors | ui/fonts/head_*.woff | ui/fonts/OFL.txt, «Об игре» |
+| Fira Sans Condensed Medium (текст) | https://github.com/mozilla/Fira | OFL 1.1 | The Mozilla Foundation, Telefonica S.A. | ui/fonts/text_*.woff | ui/fonts/OFL.txt, «Об игре» |
+| IBM Plex Mono SemiBold (подписи) | https://github.com/IBM/plex | OFL 1.1 | IBM Corp. | ui/fonts/note_*.woff | ui/fonts/OFL.txt, «Об игре» |
 
 ## Сделано в проекте
 - Текстуры: art/textures/make_textures.py (numpy), стороннего нет. Poly Haven и ambientCG закрыты сетью среды.
@@ -36,3 +39,11 @@
 ## Деревня «Липовка»
 - Дома: `art/houses.py`, части домов `art/parts.py`, предметы дворов и деревья `art/yard.py` → `buildings/<имя>/`. Растения грядок: `art/plants.py` → `maps/village/plants/`. Расстановка: `maps/village/layout.gd`. Всё своё, чужих файлов нет.
 - Сцена деревни: 90–440 тыс. треугольников с тенями, до 600 вызовов отрисовки, при обвале до 730 тыс.
+
+## Кирпичный завод
+- Цеха, труба, контора: `art/factory.py`, `factory_parts.py`. Двор, рельсы, краны, машины, силосы, склад горючего: `art/factory_yard.py`, `factory_steel.py`, `factory_machines.py`, `factory_gear.py`, `factory_booths.py` → `buildings/<имя>/`. Асфальт, щебень, разметка: `art/textures/make_yard.py`. Расстановка: `maps/factory/layout.gd`. Всё своё, без реальных марок.
+- Сцена завода: 304 постройки, 14 230 осколков, 190–565 вызовов отрисовки, 63–380 тыс. треугольников с тенями.
+
+## Меню
+- Стиль «наряд на снос»: `ui/theme/README.md`. Тема собирается `tools/make_theme.gd` из `ui/theme/look.gd`. Картинки инструментов и карт в `ui/cards/` снимает из самой игры `tools/render_cards.gd`; новой карте нужна строка в `VIEWS`.
+- Звуки кнопок и вечерний ветер: `art/sounds.py` → `audio/ui_*`, `audio/evening_0.wav`. Свои.

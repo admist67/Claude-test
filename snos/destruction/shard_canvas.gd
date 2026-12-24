@@ -16,8 +16,18 @@ const MOST_BENT := 0.15
 const PART := &"slot_part"
 ## Slot 0 never moves: everything that still stands uses it.
 const STILL := 0
-## How far from its place debris may lie and still be drawn whenever that place is in view.
+## How far from its place debris may lie and still be drawn whenever that place is in view: towers
+## reach as far as they are high, and what explodes flies farther still.
 const FLIGHT := 16.0
+const TOPPLE := 1.2
+const BLAST := 45.0
+## What the second number of a mesh in the blueprint says about it.
+const SHARDS := 0
+const WHOLE := 1
+const INSIDES := 2
+## The insides of broken pieces: the skin throws their shadow well enough without them.
+const CORE := "_core"
+const RAW: Array[String] = ["rebar", "wood_raw", "wood_end"]
 ## Rooms are not drawn from farther than this, small things from farther than FAR_SMALL.
 const FAR_INSIDE := 34.0
 const FAR_SMALL := 85.0
@@ -58,20 +68,26 @@ func add(structure: Structure, paint: Dictionary) -> void:
 	_ranges.append(Vector3i(_used, plan.shard_count, plan.element_count))
 	make_meshes(plan)
 	var is_small := plan.box.get_longest_axis_size() < SMALL
+	var reach := maxf(FLIGHT, plan.box.size.y * TOPPLE)
+	if plan.fuel > 0.0:
+		reach = maxf(reach, BLAST)
 	var by_cluster: Dictionary[int, MeshInstance3D] = {}
 	for key: Vector2i in plan.meshes:
-		var node := MeshInstance3D.new()
-		node.mesh = plan.meshes[key]
+		if key.y == INSIDES:
+			continue
+		var node := _node(plan, key, paint)
 		node.transform = structure.place
-		for i in node.mesh.get_surface_count():
-			var surface: String = plan.mesh_surfaces[key][i]
-			node.set_surface_override_material(i, _look(paint.get(surface, surface)))
 		add_child(node)
-		node.set_instance_shader_parameter(&"first_ident", _used)
-		if key.y == 0:  # shards fly about, a whole element never leaves its place
-			node.custom_aabb = plan.box.grow(FLIGHT)
+		if key.y == SHARDS:  # shards fly about, a whole element never leaves its place
+			node.custom_aabb = plan.box.grow(reach)
 			node.visible = false
 			by_cluster[key.x] = node
+			var inside := Vector2i(key.x, INSIDES)
+			if plan.meshes.has(inside):
+				var core := _node(plan, inside, paint)
+				core.custom_aabb = node.custom_aabb
+				core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				node.add_child(core)
 		elif key.x == 1:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.visibility_range_end = FAR_INSIDE
@@ -81,9 +97,18 @@ func add(structure: Structure, paint: Dictionary) -> void:
 	_used += plan.shard_count + plan.element_count
 
 
+func _node(plan: Blueprint, key: Vector2i, paint: Dictionary) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = plan.meshes[key]
+	for i in node.mesh.get_surface_count():
+		var surface: String = plan.mesh_surfaces[key][i]
+		node.set_surface_override_material(i, _look(paint.get(surface, surface)))
+	node.set_instance_shader_parameter(&"first_ident", _used)
+	return node
+
+
 ## Call once after the last add().
 func finish() -> void:
-	_state.resize(maxi(ceili(_used / float(STATE_SIDE)), 1) * STATE_SIDE * 4)
 	restore()
 	_state_texture.set_image(_state_image())
 	_state_dirty = false
@@ -93,9 +118,15 @@ func finish() -> void:
 static func make_meshes(plan: Blueprint) -> void:
 	if not plan.meshes.is_empty():
 		return
+	var skins := {}
 	for surface: Dictionary in plan.surfaces:
-		# x: inside or not for whole elements, the cluster for shards. y: 1 for whole ones.
-		var key := Vector2i(int(surface.cluster), 1 if surface.kind == "whole" else 0)
+		if surface.kind != "whole" and not _is_raw(surface.surface):
+			skins[int(surface.cluster)] = true
+	for surface: Dictionary in plan.surfaces:
+		# x: inside or not for whole elements, the cluster for shards.
+		var key := Vector2i(int(surface.cluster), WHOLE if surface.kind == "whole" else SHARDS)
+		if key.y == SHARDS and skins.has(key.x) and _is_raw(surface.surface):
+			key.y = INSIDES
 		if not plan.meshes.has(key):
 			plan.meshes[key] = ArrayMesh.new()
 			plan.mesh_surfaces[key] = []
@@ -111,6 +142,10 @@ static func make_meshes(plan: Blueprint) -> void:
 	plan.drop_source()
 
 
+static func _is_raw(surface: String) -> bool:
+	return surface.ends_with(CORE) or surface in RAW
+
+
 func _look(surface: String) -> ShaderMaterial:
 	var look := SurfaceLibrary.shard(surface)
 	look.set_shader_parameter("state_map", _state_texture)
@@ -120,6 +155,8 @@ func _look(surface: String) -> ShaderMaterial:
 
 ## All buildings whole again, all debris gone.
 func restore() -> void:
+	# Here and not in finish(): a scene may be left while it is still being put together.
+	_state.resize(maxi(ceili(_used / float(STATE_SIDE)), 1) * STATE_SIDE * 4)
 	_state.fill(0)
 	for at in _ranges:
 		for ident in range(at.x, at.x + at.y):

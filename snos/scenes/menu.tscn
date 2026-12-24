@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/menu.gd" id="1"]
+[ext_resource type="Script" path="res://ui/menu/screen_stack.gd" id="2"]
+[ext_resource type="Texture2D" path="res://ui/cards/backdrop.webp" id="3"]
+[ext_resource type="AudioStream" path="res://audio/evening_0.wav" id="4"]
+[ext_resource type="Theme" path="res://ui/theme/theme.tres" id="5"]
+
+[node name="Menu" type="Node"]
+script = ExtResource("1")
+
+[node name="Wind" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4")
+bus = &"Nature"
+
+[node name="Front" type="CanvasLayer" parent="."]
+
+[node name="Still" type="TextureRect" parent="Front"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Blink" type="ColorRect" parent="Front"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.082, 0.063, 0.047, 1)
+
+[node name="Pages" type="Control" parent="Front"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("5")
+script = ExtResource("2")

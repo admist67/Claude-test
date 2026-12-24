@@ -4,25 +4,25 @@ extends PanelContainer
 
 signal speed_test_asked
 
-@onready var _list: VBoxContainer = $Margin/Rows/Scroll/List
+@onready var _list: VBoxContainer = $Rows/Scroll/List
 
 
 func _ready() -> void:
 	for key: String in Tuning.KNOBS:
 		_add_knob(key)
-	($Margin/Rows/Restore as Button).pressed.connect(_restore)
-	($Margin/Rows/SpeedTest as Button).pressed.connect(speed_test_asked.emit)
+	($Rows/Restore as Button).pressed.connect(_restore)
+	($Rows/SpeedTest as Button).pressed.connect(speed_test_asked.emit)
 
 
 func _add_knob(key: String) -> void:
 	var spec: Array = Tuning.KNOBS[key]
 	var title := Label.new()
-	title.add_theme_font_size_override("font_size", 22)
+	title.theme_type_variation = &"Small"
 	var slider := HSlider.new()
 	slider.min_value = spec[2]
 	slider.max_value = spec[3]
 	slider.step = 1.0 if spec[3] > 20.0 else 0.05
-	slider.custom_minimum_size = Vector2(0, 46)
+	slider.custom_minimum_size = Vector2(0, 60)
 	slider.set_meta("key", key)
 	slider.value_changed.connect(
 		func(to: float) -> void:

@@ -15,6 +15,7 @@ var smoking: Array[Debris] = []
 ## 1 when all is smooth, 0 when the phone struggles, see FrameKeeper.
 var ease := 1.0
 var _puffs: ParticlePool
+var _flames: ParticlePool
 var _chips: Dictionary[StringName, ParticlePool] = {}
 var _scorches: Array[MeshInstance3D] = []
 var _next_scorch := 0
@@ -35,7 +36,9 @@ func _ready() -> void:
 	smoke.set_shader_parameter("puffs", load("res://effects/puffs.webp"))
 	var sprite := QuadMesh.new()
 	var air := {"gravity": -0.12, "drag": 1.6, "swirl": 0.5, "tumble": 0.0, "ground": 0.15}
-	_puffs = _pool(280, sprite, smoke, air)
+	_puffs = _pool(420, sprite, smoke, air)
+	# Fire has a pool of its own: in a chain of blasts the dust of the first ones would take it all.
+	_flames = _pool(240, sprite.duplicate(), smoke.duplicate(), air)
 	var chip := ShaderMaterial.new()
 	chip.shader = load("res://effects/chip.gdshader")
 	_chips[&"crumb"] = _pool(700, _lump(Vector3(1.0, 0.75, 0.85)), chip, {"bounce": 0.25})
@@ -157,6 +160,43 @@ func signal_smoke(at: Vector3, color: Color) -> void:
 	_puffs.throw(at, up, color, randf_range(1.4, 2.4), randf_range(0.5, 1.0))
 
 
+## Burning fuel on top of a blast: a ball of fire that climbs and turns into a black column.
+func fireball(at: Vector3, radius: float) -> void:
+	var size := radius * 0.5
+	var big := radius > BIG_BLAST
+	for i in _affordable(14 if big else 6):
+		var out := _around() * Vector3(1.0, 0.5, 1.0) * size * 1.6
+		var rise := Vector3.UP * randf_range(1.5, 4.5) * sqrt(size)
+		_flames.throw(
+			at + out * 0.25 + Vector3.UP * size * 0.4,
+			out + rise,
+			Color(0.16, 0.13, 0.11, 1.98),
+			randf_range(1.7, 2.9),
+			size * randf_range(1.1, 2.0)
+		)
+	for i in _affordable(8 if big else 3):
+		_puffs.throw(
+			at + Vector3.UP * size * randf_range(0.5, 1.8),
+			Vector3.UP * randf_range(2.0, 6.0) * sqrt(size) + _around(),
+			Color(0.07, 0.065, 0.06, 0.8),
+			randf_range(2.6, 4.6),
+			size * randf_range(1.2, 2.2)
+		)
+	for i in _affordable(26 if big else 10):
+		var fly := (_around() + Vector3.UP * 0.7) * randf_range(5.0, 12.0) * sqrt(size)
+		_chips[&"spark"].throw_along(
+			at, fly, Color.WHITE, randf_range(0.6, 1.6), randf_range(0.08, 0.2)
+		)
+
+
+## A leaking tank: a tongue of fire, black smoke over it.
+func burn(at: Vector3) -> void:
+	var up := Vector3.UP * randf_range(1.5, 3.2) + _around() * 0.6
+	_flames.throw(at + _around() * 0.25, up, Color(0.2, 0.18, 0.16, 1.8), 0.6, 0.8)
+	_puffs.throw(at + Vector3.UP * 0.5, up, Color(0.1, 0.1, 0.1, 0.45), randf_range(1.2, 2.2), 1.1)
+	_chips[&"spark"].throw_along(at, up + _around() * 2.0, Color.WHITE, 0.4, 0.05)
+
+
 ## Fire and smoke at the mouth of a gun.
 func muzzle(at: Vector3, way: Vector3, sound: String, power: float) -> void:
 	sounds.play(sound, at, 1.6, 1.0)
@@ -221,7 +261,7 @@ func explosion(at: Vector3, radius: float) -> void:
 	_flash.visible = true
 	for i in 11:
 		var out := _around() * randf_range(1.0, 5.5)
-		_puffs.throw(
+		_flames.throw(
 			at + out * 0.05,
 			out,
 			Color(0.13, 0.12, 0.11, 1.95),

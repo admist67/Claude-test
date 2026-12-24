@@ -56,7 +56,7 @@ func _place() -> void:
 	var now: Variant = demolition.ride_transform(rider) if rider else Transform3D.IDENTITY
 	_homes.append((now as Transform3D).affine_inverse() * at)
 	demolition.fx.sounds.play("place", hit.position, 0.8)
-	Input.vibrate_handheld(15, 0.4)
+	Settings.buzz(15, 0.4)
 	count_changed.emit(_placed.size())
 
 
@@ -66,7 +66,11 @@ func detonate() -> void:
 	_fuse = 0.22
 	_remote_time = 0.0
 	demolition.fx.sounds.play("beep", player.eyes().origin - player.eyes().basis.z, 0.6)
-	Input.vibrate_handheld(20, 0.5)
+	Settings.buzz(20, 0.5)
+
+
+func count() -> int:
+	return _placed.size()
 
 
 func clear() -> void:

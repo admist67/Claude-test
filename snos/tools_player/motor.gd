@@ -6,6 +6,10 @@ var _loudness := 0.0
 var _pitch := 1.0
 
 
+func _ready() -> void:
+	bus = &"Effects"
+
+
 ## Call every frame with what it should sound like now.
 func run(loudness: float, pitch: float, delta: float) -> void:
 	_loudness = lerpf(_loudness, loudness, 1.0 - exp(-14.0 * delta))

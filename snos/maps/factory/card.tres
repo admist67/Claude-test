@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MapCard" format=3]
+
+[ext_resource type="Script" path="res://maps/map_card.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/cards/map_factory.webp" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"factory"
+title = "Кирпичный завод"
+place = "Заброшенный завод в Глинищах"
+about = "Печной и формовочный цеха, контора в три этажа, козловой кран, вагоны на ветке и склад горючего. Дождь только что кончился."
+facts = PackedStringArray("труба 27 м", "14 зданий", "горючее взрывается")
+loading = "Собираем завод…"
+scene = "res://maps/factory/factory.tscn"
+picture = ExtResource("2")

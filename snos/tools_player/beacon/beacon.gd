@@ -45,7 +45,7 @@ func _physics_process(_delta: float) -> void:
 	flare.throw(demolition, from, way * SPEED + Vector3.UP * LIFT + player.velocity * 0.5)
 	demolition.fx.sounds.play("swing", from, 0.6, 1.3)
 	player.kick(0.12)
-	Input.vibrate_handheld(20, 0.4)
+	Settings.buzz(20, 0.4)
 
 
 func _process(delta: float) -> void:

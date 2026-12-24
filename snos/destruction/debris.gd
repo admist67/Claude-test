@@ -19,6 +19,13 @@ const CONTACTS := 4
 ## How many times taller than wide a piece must be to go over, and how fast it starts, radians a second.
 const SLENDER := 1.7
 const TIPPING := 0.42
+## A factory chimney: from this height on it turns about its foot, slowly at first, and does not
+## find its balance on the rubble under it before it leans that much, radians.
+const STACK := 13.0
+const STACK_TIPPING := 0.16
+const LEANS := 0.2
+## Metres per second: a whole tower that got less than this does not mind the push.
+const FEEBLE := 0.2
 
 var id := 0
 var body: RID
@@ -72,6 +79,9 @@ var footprint := AABB()
 ## Squares of the map where the frozen piece is listed, see Demolition._lying.
 var squares := Rect2i()
 
+## The axis a chimney turns about while it starts to go over.
+var _over := Vector3.ZERO
+var _height := 0.0
 var _touching := 0.0
 var _grating := false
 
@@ -108,10 +118,13 @@ static func gather(
 	if parent == null and debris.kick.length_squared() > 1.0:
 		var wild := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0))
 		debris.spin += wild * minf(debris.kick.length() * 0.12 / maxf(debris.reach, 0.1), 5.0)
-	if parent == null and size.size.y > SLENDER * maxf(size.size.x, size.size.z):
-		debris.spin += debris._tip()
-	debris.spin = debris.spin.limit_length(MOST_SPIN)
 	debris.velocity = debris.kick
+	debris._height = size.size.y
+	if parent == null and size.size.y > SLENDER * maxf(size.size.x, size.size.z):
+		debris._tip()
+	elif parent and debris._height > STACK:
+		debris._over = parent._over
+	debris.spin = debris.spin.limit_length(MOST_SPIN)
 	debris.now = Transform3D(Basis.IDENTITY, middle)
 	if parent:
 		var frame := parent.now * Transform3D(Basis.IDENTITY, -parent.origin)
@@ -128,11 +141,29 @@ static func gather(
 
 
 ## A tower or a tree does not sit down on its stump: it goes over, towards the side it was cut from.
-func _tip() -> Vector3:
+func _tip() -> void:
 	var way := Vector3(-kick.x, 0, -kick.z)
+	if way.length() < FEEBLE * mass / structure.total_mass:
+		way = structure.wound * Vector3(1, 0, 1)
 	if way.length_squared() < 1e-6:
 		way = Vector3(randfn(0.0, 1.0), 0, randfn(0.0, 1.0))
-	return Vector3.UP.cross(way.normalized()) * TIPPING
+	var over := Vector3.UP.cross(way.normalized())
+	if _height > STACK:
+		_over = over
+	else:
+		spin += over * TIPPING
+
+
+## Turned about its middle a chimney would kick its own stump away and sit down on the spot.
+func _go_over() -> void:
+	var lean := now.basis.y.angle_to(Vector3.UP)
+	if lean > LEANS:
+		_over = Vector3.ZERO
+		return
+	var turning := _over * (STACK_TIPPING + lean)
+	var speed := turning.cross(Vector3.UP * _height * 0.5) + Vector3.UP * velocity.y
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, turning)
+	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, speed)
 
 
 ## Gives it a body of its own in the physics world; `moved` hears of it every tick while it moves.
@@ -249,6 +280,8 @@ func stir() -> void:
 ## Rubble that rolls and grates in a heap loses speed much faster than a piece in the air.
 ## Whatever is big enough to topple does so at its own pace.
 func rub(touches: bool, step: float) -> void:
+	if _over != Vector3.ZERO:
+		_go_over()
 	if reach > TOPPLES:
 		return
 	_touching = clampf(_touching + (step if touches else -step * 2.0), 0.0, GRATES)

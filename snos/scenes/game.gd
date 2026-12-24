@@ -3,22 +3,11 @@ extends Node3D
 ## Player, tools, buttons and light around whatever map there is to break.
 
 const SLOW := 0.2
-const HINT_TIME := 3.5
-const TAKE := "take_"
-const COUNTERS := (
-	"FPS %d (мин. %d)\nДвижутся %d · обломков %d\n"
-	+ "Расчёт связей %.1f мс\nФизика %.1f мс · видео %.1f мс\nКартинка %d%%"
-)
-const TOOLS: Array[PackedScene] = [
-	preload("res://tools_player/hammer/hammer.tscn"),
-	preload("res://tools_player/charge/charge.tscn"),
-	preload("res://tools_player/cannon/cannon.tscn"),
-	preload("res://tools_player/rocket/rocket.tscn"),
-	preload("res://tools_player/saw/saw.tscn"),
-	preload("res://tools_player/breaker/breaker.tscn"),
-	preload("res://tools_player/winch/winch.tscn"),
-	preload("res://tools_player/beacon/beacon.tscn"),
-]
+const MENU := "res://scenes/menu.tscn"
+
+## What the menu has chosen. A scene with a map of its own plays that one, with all tools: for
+## tests and for starting it right from the editor.
+static var chosen: MapCard
 
 @export var map_scene: PackedScene
 
@@ -27,58 +16,95 @@ var map: GameMap
 var ready_to_play := false
 
 var _slow := false
-var _was_waiting := false
-var _worst_frame := 0.0
-var _since := 0.0
-var _hint_left := 0.0
+var _loading: LoadingScreen
+var _taken: Array[String] = []
 
 @onready var demolition: Worksite = $Demolition
 @onready var player: Player = $Player
-@onready var _touch: TouchControls = $Hud/Touch
-@onready var _panel: TuningPanel = $Hud/Safe/Panel
-@onready var _counters: Label = $Hud/Safe/Counters
-@onready var _destroyed: Label = $Hud/Safe/Destroyed
-@onready var _hint: Label = $Hud/Safe/Hint
-@onready var _speed: SpeedTest = $Hud/Safe/SpeedTest
-@onready var _pause: Control = $Hud/Pause
-@onready var _loading: Control = $Hud/Loading
+@onready var _keeper: FrameKeeper = $FrameKeeper
+@onready var _hud: Hud = $Hud
 
 
 func _ready() -> void:
-	($Daylight as Daylight).apply(StyleVariants.ALL[0], SurfaceLibrary.solid("ground"))
-	($Ground as MeshInstance3D).material_override = SurfaceLibrary.solid("ground")
-	map = map_scene.instantiate()
+	var card := _card()
+	_loading = LoadingScreen.over(get_tree(), card)
+	map = (map_scene if map_scene else load(card.scene) as PackedScene).instantiate()
 	add_child(map)
+	# The ground is shared by all maps, and the paths of the last one would still be on it.
+	map.ground().set_shader_parameter("yard_map", null)
+	($Daylight as Daylight).apply(StyleVariants.named(map.look), map.ground())
+	($Ground as MeshInstance3D).material_override = map.ground()
 	player.settle(map.start, map.borders)
-	player.equip(demolition, TOOLS)
-	($FrameKeeper as FrameKeeper).demolition = demolition
-	($FrameKeeper as FrameKeeper).sun = $Daylight/Sun
-	_speed.start(self, $FrameKeeper)
-	_panel.speed_test_asked.connect(_test_speed)
-	player.tools[1].connect(&"count_changed", _on_charges_changed)
-	_make_buttons()
-	_keep_off_the_notch()
-	get_viewport().size_changed.connect(_keep_off_the_notch)
-	($Hud/Pause/Center/Rows/Continue as Button).pressed.connect(_set_paused.bind(false))
-	($Hud/Pause/Center/Rows/Restart as Button).pressed.connect(_start_over)
+	_equip()
+	_keeper.demolition = demolition
+	_keeper.sun = $Daylight/Sun
+	_keeper.map = map
+	_hud.speed.start(self, _keeper)
+	_hud.panel.speed_test_asked.connect(_test_speed)
+	_hud.touch.looked.connect(player.look)
+	_hud.acted.connect(_act)
+	_hud.stopped.connect(_stop_acting)
+	_hud.pages.emptied.connect(_go_on)
 	await _build()
 
 
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+	Tuning.restore()
+
+
+func _card() -> MapCard:
+	if map_scene:
+		for card in Atlas.cards():
+			if card.scene == map_scene.resource_path:
+				return card
+		return null
+	return chosen if chosen else Atlas.cards()[0]
+
+
 func _build() -> void:
-	var bar: ProgressBar = $Hud/Loading/Center/Rows/Bar
-	map.progressed.connect(func(part: float) -> void: bar.value = part)
+	map.progressed.connect(
+		func(part: float) -> void: _loading.show_progress(lerpf(LoadingScreen.READING, 1.0, part))
+	)
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	demolition.process_mode = Node.PROCESS_MODE_DISABLED
-	_touch.visible = false
+	_hud.show_controls(false)
 	await map.build(demolition)
 	demolition.finish_map()
+	_keeper.take_quality()
 	await _rehearse()
 	demolition.process_mode = Node.PROCESS_MODE_INHERIT
 	player.process_mode = Node.PROCESS_MODE_INHERIT
-	_touch.visible = not get_tree().paused
-	_loading.visible = false
+	_hud.show_controls(true)
+	_loading.finish()
 	ready_to_play = true
 	print("%s: ready to play" % map.name)
+
+
+## Gives the player the tools the menu has chosen. In a running game what stays keeps its state.
+func _equip() -> void:
+	var wanted := ToolCards.scenes(ToolCards.ids() if map_scene else Settings.tools())
+	if wanted == _taken:
+		return
+	_taken = wanted
+	var scenes: Array[PackedScene] = []
+	for path in wanted:
+		scenes.append(load(path))
+	player.equip(demolition, scenes)
+	var charge := _charge()
+	_hud.show_charges(charge.call(&"count") if charge else 0)
+	if charge and not charge.is_connected(&"count_changed", _hud.show_charges):
+		charge.connect(&"count_changed", _hud.show_charges)
+	_hud.show_tools(player.tools)
+	_hud.show_tool(player.tool(), player.tool_index)
+
+
+## The tool that waits for the red button, if it came along.
+func _charge() -> PlayerTool:
+	for item in player.tools:
+		if item.has_signal(&"count_changed"):
+			return item
+	return null
 
 
 ## Shows all tools and what flies out of them for a few frames behind the loading screen.
@@ -109,33 +135,14 @@ func restore() -> void:
 	map.restore()
 
 
-func _make_buttons() -> void:
-	var icon := func(key: String) -> Texture2D: return load("res://ui/icons/%s.svg" % key)
-	_touch.add_button(&"use", icon.call("hammer"), Vector2(180, 215), 82.0)
-	_touch.add_button(&"jump", icon.call("jump"), Vector2(330, 110), 56.0)
-	_touch.add_button(&"detonate", icon.call("blast"), Vector2(355, 270), 62.0)
-	var actions: Array[StringName] = []
-	var icons: Array[Texture2D] = []
-	for i in player.tools.size():
-		actions.append(TAKE + str(i))
-		icons.append(player.tools[i].icon)
-	_touch.add_strip(actions, icons)
-	_show_tool()
-	_touch.add_button(&"pause", icon.call("pause"), Vector2(62, 62), 40.0, false)
-	_touch.add_button(&"reset", icon.call("reset"), Vector2(162, 62), 40.0, false)
-	_touch.add_button(&"slow_motion", icon.call("slow"), Vector2(262, 62), 40.0, false)
-	_touch.add_button(&"tune", icon.call("tune"), Vector2(362, 62), 40.0, false)
-	_touch.change_button(&"detonate", {"shown": false, "lit": true})
-	_touch.covered.append(_panel)
-	_touch.looked.connect(player.look)
-	_touch.pressed.connect(_act)
-	_touch.released.connect(_stop_acting)
+## How long the graphics chip takes for a picture, for the counters.
+func picture_ms() -> float:
+	return _keeper.picture_ms
 
 
 func _act(action: StringName) -> void:
-	if action.begins_with(TAKE):
-		player.take(action.trim_prefix(TAKE).to_int())
-		_show_tool()
+	if action.begins_with(Hud.TAKE):
+		_take(action.trim_prefix(Hud.TAKE).to_int())
 		return
 	match action:
 		&"use":
@@ -143,21 +150,22 @@ func _act(action: StringName) -> void:
 		&"jump":
 			player.jump()
 		&"next_tool":
-			player.take(player.tool_index + 1)
-			_show_tool()
+			_take(player.tool_index + 1)
 		&"detonate":
-			player.tools[1].call(&"detonate")
+			var charge := _charge()
+			if charge:
+				charge.call(&"detonate")
 		&"slow_motion":
 			_slow = not _slow
 			Engine.time_scale = SLOW if _slow else 1.0
-			_touch.change_button(&"slow_motion", {"lit": _slow})
+			_hud.light(&"slow_motion", _slow)
 		&"reset":
 			restore()
 		&"tune":
-			_panel.visible = not _panel.visible
-			_touch.change_button(&"tune", {"lit": _panel.visible})
+			_hud.panel.visible = not _hud.panel.visible
+			_hud.light(&"tune", _hud.panel.visible)
 		&"pause":
-			_set_paused(true)
+			_pause()
 
 
 func _stop_acting(action: StringName) -> void:
@@ -165,100 +173,79 @@ func _stop_acting(action: StringName) -> void:
 		player.tool().release()
 
 
-func _show_tool() -> void:
-	_touch.change_button(&"use", {"icon": player.tool().icon})
-	_hint.text = player.tool().hint
-	_hint_left = HINT_TIME if _hint.text else 0.0
-	for i in player.tools.size():
-		_touch.change_button(StringName(TAKE + str(i)), {"lit": i == player.tool_index})
+func _take(index: int) -> void:
+	player.take(index)
+	_hud.show_tool(player.tool(), player.tool_index)
 
 
-func _on_charges_changed(count: int) -> void:
-	_touch.change_button(&"detonate", {"shown": count > 0, "note": str(count)})
-
-
-func _set_paused(paused: bool) -> void:
-	if not ready_to_play or _speed.busy:
+func _pause() -> void:
+	if not ready_to_play or _hud.speed.busy or _hud.pages.top():
 		return
-	get_tree().paused = paused
-	_pause.visible = paused
-	_touch.let_go()
-	_touch.visible = not paused
-	if paused:
-		($Hud/Pause/Center/Rows/Continue as Button).grab_focus()
+	get_tree().paused = true
+	if player.tool().trigger:
+		player.tool().release()
+	_hud.show_controls(false)
+	var card := _card()
+	var page := PauseScreen.new(card.title if card else String(map.name), demolition.destroyed())
+	page.name = "Pause"
+	page.asked.connect(_on_asked)
+	_hud.pages.push(page)
+
+
+## The last page of the pause is closed.
+func _go_on() -> void:
+	_equip()
+	get_tree().paused = false
+	_hud.show_controls(true)
+
+
+func _on_asked(what: StringName) -> void:
+	match what:
+		&"restart":
+			restore()
+			player.go_home()
+			_hud.pages.back()
+		&"tools":
+			_hud.pages.push(ToolsScreen.new())
+		&"settings":
+			_hud.pages.push(SettingsScreen.new())
+		&"menu":
+			_leave()
+
+
+func _leave() -> void:
+	ready_to_play = false
+	await _hud.draw_curtain()
+	get_tree().change_scene_to_file(MENU)
 
 
 func _test_speed() -> void:
-	_panel.visible = false
-	_touch.let_go()
-	_touch.visible = false
-	await _speed.run()
-	_touch.visible = true
-
-
-func _start_over() -> void:
-	restore()
-	player.go_home()
-	_set_paused(false)
-
-
-func _keep_off_the_notch() -> void:
-	var screen := Vector2(DisplayServer.window_get_size())
-	var safe := Rect2(DisplayServer.get_display_safe_area())
-	if OS.get_name() != "Android" or screen.x <= 0.0:
-		return
-	var scale_to_view := get_viewport().get_visible_rect().size.x / screen.x
-	var side := maxf(safe.position.x, screen.x - safe.end.x) * scale_to_view
-	for control: Control in [_touch, $Hud/Safe]:
-		control.offset_left = side
-		control.offset_right = -side
+	_hud.panel.visible = false
+	_hud.touch.let_go()
+	_hud.touch.visible = false
+	await _hud.speed.run()
+	_hud.touch.visible = true
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		if is_node_ready():
-			_set_paused(true)
+			_pause.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not ready_to_play:
 		return
 	for action: StringName in [&"use", &"detonate", &"slow_motion", &"pause", &"next_tool"]:
-		if event.is_action_pressed(action):
+		# An analog trigger sends many events on its way: only the first one counts.
+		if Input.is_action_just_pressed_by_event(action, event):
 			_act(action)
-		elif event.is_action_released(action):
+		elif Input.is_action_just_released_by_event(action, event):
 			_stop_acting(action)
 
 
 func _process(delta: float) -> void:
 	if not ready_to_play:
 		return
-	player.wish = _touch.stick
-	_hint_left = maxf(_hint_left - delta / Engine.time_scale, 0.0)
-	_hint.modulate.a = minf(_hint_left / 0.4, 1.0)
-	_hint.visible = _hint_left > 0.0
-	var wait := player.tool().waiting()
-	if wait > 0.0 or _was_waiting:
-		_touch.change_button(&"use", {"wait": wait})
-	_was_waiting = wait > 0.0
-	var real := delta / Engine.time_scale
-	_worst_frame = maxf(_worst_frame, real)
-	_since += real
-	if _since < 0.5:
-		return
-	_counters.text = (
-		COUNTERS
-		% [
-			Engine.get_frames_per_second(),
-			roundi(1.0 / _worst_frame),
-			demolition.moving_count(),
-			demolition.debris_count(),
-			demolition.solve_ms,
-			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
-			($FrameKeeper as FrameKeeper).picture_ms,
-			roundi(get_viewport().scaling_3d_scale * 100.0),
-		]
-	)
-	_destroyed.text = "Разрушено %d%%" % roundi(demolition.destroyed() * 100.0)
-	_since = 0.0
-	_worst_frame = 0.0
+	player.wish = _hud.touch.stick
+	_hud.follow(self, delta / Engine.time_scale)

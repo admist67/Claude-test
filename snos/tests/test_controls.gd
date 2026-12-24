@@ -15,14 +15,15 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	Settings.file = "user://test_settings.cfg"
+	DirAccess.remove_absolute(Settings.file)
+	Settings.read()
+	Look.pretended_cutout = CUTOUT  # as on a phone with a camera in the glass
 	_scene = load("res://scenes/gyms/test_ground.tscn").instantiate()
 	root.add_child(_scene)
 	_player = _scene.get_node("Player")
 	_demolition = _scene.get_node("Demolition")
 	_demolition.patient = true
-	var glass: Control = _scene.get_node("Hud/Touch")  # as on a phone with a camera cutout
-	glass.offset_left = CUTOUT
-	glass.offset_right = -CUTOUT
 	await _wait(0.5)
 	_screen = root.get_visible_rect().size
 	await _test_walk_and_look()
@@ -32,6 +33,7 @@ func _run() -> void:
 	await _test_machines()
 	await _test_beacon()
 	await _test_reset_and_pause()
+	await _test_other_hands()
 	print("controls: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
 
@@ -161,7 +163,7 @@ func _test_machines() -> void:
 		[5, "breaker", Vector3(0.9, 0, -8.2), Vector3(1.0, 1.4, -9.5), 3.0],
 		[6, "winch", Vector3(0.8, 0, -1.5), Vector3(1.0, 1.4, -9.5), 3.0],
 	]:
-		await _tap(Vector2(162, 62), false)  # everything whole again
+		await _tap(Vector2(362, 62), false)  # everything whole again
 		await _stand(work[2], work[3])
 		await _take(work[0])
 		await _wait(0.4)
@@ -193,16 +195,50 @@ func _test_beacon() -> void:
 
 
 func _test_reset_and_pause() -> void:
-	await _tap(Vector2(162, 62), false)
+	await _tap(Vector2(362, 62), false)
 	_check(_demolition.destroyed() == 0.0, "the reset button restores the map")
 	await _wait(0.1)
 	_check(get_nodes_in_group(Demolition.RUBBLE).is_empty(), "the reset takes away spent balls")
-	await _tap(Vector2(362, 62), false)
+	await _tap(Vector2(262, 62), false)
 	_check((_scene.get_node("Hud/Safe/Panel") as Control).visible, "the panel opens")
 	await _tap(Vector2(262, 62), false)
+	await _tap(Vector2(162, 62), false)
 	_check(Engine.time_scale < 1.0, "slow motion turns on")
-	await _tap(Vector2(262, 62), false)
+	await _tap(Vector2(162, 62), false)
 	_check(Engine.time_scale == 1.0, "slow motion turns off")
 	await _tap(Vector2(62, 62), false)
 	_check(paused, "the pause button pauses")
-	paused = false
+	(_scene.get_node("Hud/Pages") as ScreenStack).back()
+	_check(not paused, "going back from the pause goes on")
+
+
+## The buttons as the settings want them, and a gamepad that goes through the tools.
+func _test_other_hands() -> void:
+	await _take(7)
+	for tool in [0, 1]:
+		for down: bool in [true, false]:
+			var event := InputEventAction.new()
+			event.action = &"next_tool"
+			event.pressed = down
+			Input.parse_input_event(event)
+			await _wait(0.1)
+		_check(_player.tool_index == tool, "the gamepad's next tool is number %d" % tool)
+	var walls: float = _screen.x - 2.0 * CUTOUT
+	Settings.change("left_handed", true)
+	await _take(5)
+	await _wait(0.5)
+	await _tap(Vector2(walls - 330, 110))
+	_check(_player.global_position.y > 0.1, "for the left hand the jump button is on the left")
+	await _wait(1.0)
+	var from := _player.global_position
+	_touch(0, Vector2(_screen.x - 300, 500), true)
+	_drag(0, Vector2(_screen.x - 300, 380), Vector2(0, -120))
+	await _wait(0.5)
+	_touch(0, Vector2(_screen.x - 300, 380), false)
+	_check(from.distance_to(_player.global_position) > 1.0, "and the joystick is on the right")
+	Settings.change("left_handed", false)
+	Settings.change("buttons", 1.2)
+	await _wait(0.5)
+	await _tap(Vector2(330, 110) * 1.2)
+	_check(_player.global_position.y > 0.1, "bigger buttons stand farther from the corner")
+	Settings.restore()

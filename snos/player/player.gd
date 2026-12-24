@@ -42,17 +42,32 @@ func settle(start: Transform3D, borders: Rect2) -> void:
 	go_home()
 
 
-## Gives the player what the map has to break and the tools to do it.
+## Gives the player what the map has to break and the tools to do it. Called again with another
+## choice it keeps the tools that stay, with all they have left on the map.
 func equip(demolition: Worksite, scenes: Array[PackedScene]) -> void:
-	demolition.fx.shaken.connect(_on_shaken)
+	if not demolition.fx.shaken.is_connected(_on_shaken):
+		demolition.fx.shaken.connect(_on_shaken)
+	var in_hand: PlayerTool = tool() if tools else null
+	var had: Dictionary[String, PlayerTool] = {}
+	for item in tools:
+		item.put_away()
+		had[item.scene_file_path] = item
+	tools.clear()
 	for scene in scenes:
-		var item: PlayerTool = scene.instantiate()
-		item.player = self
-		item.demolition = demolition
-		item.visible = tools.is_empty()
-		_camera.add_child(item)
+		var item: PlayerTool = had.get(scene.resource_path)
+		had.erase(scene.resource_path)
+		if item == null:
+			item = scene.instantiate()
+			item.player = self
+			item.demolition = demolition
+			_camera.add_child(item)
+			item.visible = false
 		tools.append(item)
-	take(0)
+	for item: PlayerTool in had.values():
+		item.clear()
+		item.queue_free()
+	tool_index = 0
+	take(maxi(tools.find(in_hand), 0))
 
 
 func tool() -> PlayerTool:
@@ -66,9 +81,10 @@ func take(index: int) -> void:
 
 
 func look(moved: Vector2) -> void:
-	var speed := LOOK_SPEED * Tuning.value("look")
+	var speed: float = LOOK_SPEED * Settings.value("look")
+	var up := -1.0 if Settings.value("look_flipped") else 1.0
 	_yaw = wrapf(_yaw - moved.x * speed, -PI, PI)
-	_pitch = clampf(_pitch - moved.y * speed, -1.5, 1.5)
+	_pitch = clampf(_pitch - moved.y * speed * up, -1.5, 1.5)
 
 
 func turn(angle: float) -> void:
@@ -124,14 +140,14 @@ func recoil(power: float) -> void:
 	_recoil = power
 	kick(power * 6.0)
 	velocity -= Basis(Vector3.UP, _yaw) * Vector3.FORWARD * power * 14.0
-	Input.vibrate_handheld(int(50 + power * 300.0), 1.0)
+	Settings.buzz(int(50 + power * 300.0), 1.0)
 
 
 func _on_shaken(at: Vector3, power: float) -> void:
 	var near := 1.0 / (1.0 + global_position.distance_squared_to(at) * 0.02)
 	_shake = clampf(_shake + power * near, 0.0, 1.2)
 	if power * near > 0.12:
-		Input.vibrate_handheld(int(40 + 160 * power * near), clampf(power * near * 1.2, 0.1, 1.0))
+		Settings.buzz(int(40 + 160 * power * near), clampf(power * near * 1.2, 0.1, 1.0))
 
 
 func _physics_process(delta: float) -> void:
@@ -206,8 +222,3 @@ func _process(delta: float) -> void:
 	)
 	_head.global_position = at + wobble * power * 0.03
 	_head.rotation = Vector3(_pitch + _recoil, _yaw, 0) + wobble * power * 0.055
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("next_tool"):
-		take(tool_index + 1)

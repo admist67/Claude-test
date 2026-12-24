@@ -17,7 +17,8 @@ func busy() -> bool:
 func begin(subject: RefCounted, copy: SupportGraph, work: Callable) -> void:
 	about = subject
 	graph = copy
-	_task = WorkerThreadPool.add_task(work, false, "support")
+	# Before the shaders the engine makes in the same threads, or a house hangs in the air for them.
+	_task = WorkerThreadPool.add_task(work, true, "support")
 
 
 ## True once, when the answer is there. `patient` waits for it.

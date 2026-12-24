@@ -6,6 +6,7 @@ extends Node
 ## detail near the eye only. All of it is taken back when the phone has caught up.
 ## A phone slows its chip down while the view is light, and after a sharp turn to a heavy one it
 ## needs a second or two to speed up: then the view gets coarser at once, for that long only.
+## All this happens between the finest and the coarsest picture the player's settings allow.
 
 const SCALES: Array[float] = [1.0, 0.9, 0.8, 0.7]
 ## Metres up to which things throw shadows.
@@ -38,6 +39,8 @@ const HANDFUL := 30
 
 var demolition: Demolition
 var sun: DirectionalLight3D
+## What grows on it is drawn less far in the thrifty quality.
+var map: Node3D
 var parts: FrameParts
 var level := 0
 ## Averages of the last quarter of a second, milliseconds.
@@ -60,14 +63,21 @@ var _clock := 0.0
 var _refined_at := -HASTY
 var _finest := 0
 var _finest_until := 0.0
+var _quality: Dictionary = Settings.QUALITY[0]
+## How many times longer a frame may take when the player wants 30 pictures a second.
+var _slack := 1.0
 
 
 func _ready() -> void:
 	parts = FrameParts.new(get_tree())
-	use(0)
+	Settings.news.changed.connect(_on_setting)
+	take_quality()
 
 
 func _exit_tree() -> void:
+	Settings.news.changed.disconnect(_on_setting)
+	parts.stop()
+	get_viewport().scaling_3d_scale = 1.0
 	Engine.physics_ticks_per_second = TICKS
 	RenderingServer.global_shader_parameter_set(&"fineness", 1.0)
 
@@ -91,7 +101,8 @@ func _process(delta: float) -> void:
 	picture_ms = _picture / _frames
 	busy_ms = _busy / _frames
 	_start_over()
-	demolition.ease = clampf(demolition.ease + (0.1 if frame_ms < LATE else -0.25), 0.0, 1.0)
+	var change := 0.1 if frame_ms < LATE * _slack else -0.25
+	demolition.ease = clampf(demolition.ease + change, 0.0, _quality.ease)
 	_judge()
 
 
@@ -104,7 +115,7 @@ func _start_over() -> void:
 
 ## True if the picture has just been made coarser because of a sudden load.
 func _load_jumped() -> bool:
-	if parts.picture < TOO_LONG or parts.picture < parts.busy():
+	if parts.picture < TOO_LONG * _slack or parts.picture < parts.busy():
 		_jump = 0
 		_jump_ms = 0.0
 		_jump_picture = 0.0
@@ -113,13 +124,13 @@ func _load_jumped() -> bool:
 	_jump_ms += parts.whole
 	_jump_picture += parts.picture
 	# The chip works on several frames at once, so a long time alone does not make them late.
-	if _jump < JUMP or _jump_ms < EASY * _jump or _clock - _refined_at < GRACE:
+	if _jump < JUMP or _jump_ms < EASY * _slack * _jump or _clock - _refined_at < GRACE:
 		return false
 	var picture := _jump_picture / _jump
 	_jump = 0
 	_jump_ms = 0.0
 	_jump_picture = 0.0
-	if level == SCALES.size() - 1:
+	if level >= _coarsest():
 		return false
 	if _clock - _refined_at < HASTY:
 		# Mostly the view has changed again; only if it goes on and on the chip is too weak for it.
@@ -133,13 +144,13 @@ func _load_jumped() -> bool:
 
 func _judge() -> void:
 	if _clock > _finest_until:
-		_finest = 0
-	var late := frame_ms > LATE
+		_finest = _quality.finest
+	var late := frame_ms > LATE * _slack
 	_lagging = _lagging + JUDGE if late and _chip_lags() else 0.0
 	if _lagging > LAGS:
 		_lagging = 0.0
 		_coarser()
-	if frame_ms < EASY and demolition.moving_count() < CROWD:
+	if frame_ms < EASY * _slack and demolition.moving_count() < CROWD:
 		_calm += JUDGE
 		if _calm > CALM and level > _finest:
 			_calm = 0.0
@@ -152,12 +163,12 @@ func _judge() -> void:
 ## Late frames alone do not tell whose fault it is, and neither does the chip's time alone.
 func _chip_lags() -> bool:
 	if picture_ms == 0.0:
-		return busy_ms < FITS
-	return picture_ms > HEAVY_PICTURE and picture_ms > busy_ms
+		return busy_ms < FITS * _slack
+	return picture_ms > HEAVY_PICTURE * _slack and picture_ms > busy_ms
 
 
 func _coarser() -> void:
-	if level >= SCALES.size() - 1:
+	if level >= _coarsest():
 		return
 	if _clock - _refined_at < HASTY:
 		_finest = level + 1
@@ -168,10 +179,15 @@ func _coarser() -> void:
 ## The level at which the picture should fit in; at once, since every change costs a hitch.
 func _fitting(picture: float) -> int:
 	var next := level + 1
-	var fits := FITS / maxf(picture, FITS) * SCALES[level] * SCALES[level]
-	while picture > 0.0 and next < SCALES.size() - 1 and SCALES[next] * SCALES[next] > fits:
+	var room := FITS * _slack
+	var fits := room / maxf(picture, room) * SCALES[level] * SCALES[level]
+	while picture > 0.0 and next < _coarsest() and SCALES[next] * SCALES[next] > fits:
 		next += 1
-	return next
+	return mini(next, _coarsest())
+
+
+func _coarsest() -> int:
+	return _quality.coarsest
 
 
 ## Comes and goes smoothly: it is right before the eyes.
@@ -192,12 +208,34 @@ func _mind_the_ticks() -> void:
 
 ## The finest picture, and no memory of what was too much.
 func start_afresh() -> void:
-	_finest = 0
+	_finest = _quality.finest
 	_finest_until = 0.0
 	_refined_at = _clock - HASTY
 	_calm = 0.0
 	_lagging = 0.0
-	use(0)
+	use(_finest)
+
+
+## Looks up what the player allows. Call it again once the map is there: its plants listen too.
+func take_quality() -> void:
+	_quality = Settings.quality()
+	_slack = TICKS / float(Settings.value("fps"))
+	if demolition:
+		demolition.ease = _quality.ease
+	if map:
+		for field: MultiMeshInstance3D in map.find_children(
+			"*", "MultiMeshInstance3D", true, false
+		):
+			if field.visibility_range_end > 0.0:
+				if not field.has_meta(&"drawn_to"):
+					field.set_meta(&"drawn_to", field.visibility_range_end)
+				field.visibility_range_end = field.get_meta(&"drawn_to") * _quality.grass
+	start_afresh()
+
+
+func _on_setting(key: String) -> void:
+	if key in ["quality", "fps"]:
+		take_quality()
 
 
 ## `shade` is the level for the shadows: for a moment's help they stay as they are.
@@ -206,4 +244,4 @@ func use(new_level: int, shade := new_level) -> void:
 	_shade = mini(shade, level)
 	get_viewport().scaling_3d_scale = SCALES[level]
 	if sun:
-		sun.directional_shadow_max_distance = SHADOWS[_shade]
+		sun.directional_shadow_max_distance = SHADOWS[_shade] * float(_quality.shadows)

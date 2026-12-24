@@ -1,7 +1,8 @@
 class_name TouchControls
 extends Control
 ## Fingers on the glass: joystick anywhere on the left, looking by swipes on the right, round
-## buttons. Handles every finger itself, so walking, looking and striking work together.
+## buttons under the thumb, small plates for the rest. Handles every finger itself, so walking,
+## looking and striking work together.
 
 signal looked(moved: Vector2)
 signal pressed(action: StringName)
@@ -11,14 +12,31 @@ const REACH := 105.0
 const DEAD := 0.12
 const STRIP_RADIUS := 44.0
 const STRIP_STEP := 104.0
+## A strip with less room than this for a button stands in two rows.
+const STRIP_LEAST := 74.0
+const STRIP_ROW := 96.0
 ## The strip of tools stays between the joystick and the jump button: so far from either side.
 const STRIP_LEFT := 330.0
 const STRIP_RIGHT := 400.0
+const PLATE := Color(Look.INK, 0.62)
+const RIM := Color(Look.BONE, 0.45)
+const SIGN := Color(Look.BONE, 0.95)
 
 ## Where the joystick points, x right and y back, up to 1.
 var stick := Vector2.ZERO
 ## Touches inside these controls belong to them.
 var covered: Array[Control] = []
+## How much bigger than usual the buttons under the thumb are.
+var bigger := 1.0:
+	set(value):
+		bigger = value
+		_show_stick()
+		queue_redraw()
+## Striking with the left thumb, walking with the right one.
+var mirrored := false:
+	set(value):
+		mirrored = value
+		let_go()
 
 var _stick_finger := -1
 var _stick_center := Vector2.ZERO
@@ -29,11 +47,11 @@ var _held: Dictionary[int, StringName] = {}
 # Drawn once and then only moved: a thumb on the glass moves them every frame.
 var _ring := _drawing(
 	func(ring: Control) -> void:
-		ring.draw_circle(Vector2.ZERO, REACH, Color(0.10, 0.07, 0.05, 0.28))
-		ring.draw_arc(Vector2.ZERO, REACH, 0, TAU, 64, Color(1, 0.93, 0.82, 0.45), 2.5, true)
+		ring.draw_circle(Vector2.ZERO, REACH, Color(Look.INK, 0.28))
+		ring.draw_arc(Vector2.ZERO, REACH, 0, TAU, 64, RIM, 2.5, true)
 )
 var _knob := _drawing(
-	func(knob: Control) -> void: knob.draw_circle(Vector2.ZERO, 42.0, Color(1, 0.93, 0.82, 0.55))
+	func(knob: Control) -> void: knob.draw_circle(Vector2.ZERO, 42.0, Color(Look.BONE, 0.55))
 )
 
 
@@ -53,7 +71,8 @@ func _drawing(paint: Callable) -> Control:
 
 func _show_stick() -> void:
 	var at_rest := _stick_finger < 0
-	_ring.position = Vector2(200, size.y - 190) if at_rest else _stick_center
+	var rest := Vector2(size.x - 200.0 if mirrored else 200.0, size.y - 190.0)
+	_ring.position = rest if at_rest else _stick_center
 	_ring.modulate.a = 0.45 if at_rest else 1.0
 	_knob.position = stick * REACH * 0.8
 
@@ -74,12 +93,22 @@ func add_button(
 	queue_redraw()
 
 
-## A row of small buttons at the bottom middle: one touch takes a tool.
+## Small buttons at the bottom middle: one touch takes a tool. They replace the ones before.
 func add_strip(actions: Array[StringName], icons: Array[Texture2D]) -> void:
+	for action: StringName in _buttons.keys():
+		if _buttons[action].has("slot"):
+			_buttons.erase(action)
 	for i in actions.size():
 		add_button(actions[i], icons[i], Vector2.ZERO, STRIP_RADIUS)
 		_buttons[actions[i]].slot = i
 	_strip_count = actions.size()
+
+
+func light_strip(slot: int) -> void:
+	for action in _buttons:
+		if _buttons[action].has("slot"):
+			_buttons[action].lit = _buttons[action].slot == slot
+	queue_redraw()
 
 
 func change_button(action: StringName, change: Dictionary) -> void:
@@ -134,10 +163,11 @@ func _begin(finger: int, at: Vector2) -> void:
 			pressed.emit(action)
 			queue_redraw()
 			return
-	if at.x < size.x * 0.42 and _stick_finger < 0:
+	var from_side := size.x - at.x if mirrored else at.x
+	if from_side < size.x * 0.42 and _stick_finger < 0:
 		_stick_finger = finger
 		_stick_center = at
-	elif at.x >= size.x * 0.42 and _look_finger < 0:
+	elif from_side >= size.x * 0.42 and _look_finger < 0:
 		_look_finger = finger
 	_show_stick()
 
@@ -158,57 +188,93 @@ func _end(finger: int) -> void:
 
 ## Middle of a button of the strip, counted from 0.
 func strip_place(slot: int) -> Vector2:
+	var row := slot / _in_a_row()
+	var in_row := mini(_strip_count - row * _in_a_row(), _in_a_row())
+	var x := _strip_middle() + (slot % _in_a_row() - (in_row - 1) * 0.5) * _strip_step()
+	return Vector2(x, size.y - 62.0 - (_rows() - 1 - row) * STRIP_ROW)
+
+
+## The middle of its upper edge, for words that belong to it.
+func strip_top() -> Vector2:
+	return Vector2(_strip_middle(), strip_place(0).y - STRIP_RADIUS)
+
+
+## The middle of the screen if there is room for it, or else of what the thumbs leave.
+func _strip_middle() -> float:
+	var side := STRIP_RIGHT * maxf(bigger, 1.0)
 	var middle := size.x * 0.5
-	if _strip_count * STRIP_STEP > size.x - STRIP_RIGHT - STRIP_LEFT:
-		middle = (STRIP_LEFT + size.x - STRIP_RIGHT) * 0.5
-	return Vector2(middle + (slot - (_strip_count - 1) * 0.5) * _strip_step(), size.y - 62.0)
+	if _in_a_row() * STRIP_STEP > size.x - side - STRIP_LEFT:
+		middle = (STRIP_LEFT + size.x - side) * 0.5
+	return size.x - middle if mirrored else middle
+
+
+func _room() -> float:
+	return size.x - STRIP_RIGHT * maxf(bigger, 1.0) - STRIP_LEFT
+
+
+func _rows() -> int:
+	return 2 if _strip_count * STRIP_LEAST > _room() else 1
+
+
+func _in_a_row() -> int:
+	return maxi(ceili(_strip_count / float(_rows())), 1)
 
 
 func _strip_step() -> float:
-	var room := size.x - STRIP_RIGHT - STRIP_LEFT
-	return minf(STRIP_STEP, room / maxf(_strip_count, 1.0))
+	return minf(STRIP_STEP, _room() / _in_a_row())
 
 
 func _radius(button: Dictionary) -> float:
-	return minf(button.radius, _strip_step() * 0.45) if button.has("slot") else button.radius
+	if button.has("slot"):
+		return minf(button.radius, _strip_step() * 0.46)
+	return button.radius * (bigger if button.low else 1.0)
 
 
 func _place(button: Dictionary) -> Vector2:
 	if button.has("slot"):
 		return strip_place(button.slot)
 	var offset: Vector2 = button.offset
-	return Vector2(size.x - offset.x, size.y - offset.y if button.low else offset.y)
+	if not button.low:
+		return Vector2(size.x - offset.x, offset.y)
+	offset *= bigger
+	return Vector2(offset.x if mirrored else size.x - offset.x, size.y - offset.y)
 
 
 func _draw() -> void:
-	draw_circle(size * 0.5, 5.0, Color(0.10, 0.07, 0.05, 0.5))
-	draw_circle(size * 0.5, 3.0, Color(1, 0.96, 0.9, 0.9))
-	var font := get_theme_default_font()
+	draw_circle(size * 0.5, 5.0, Color(Look.INK, 0.5))
+	draw_circle(size * 0.5, 3.0, Color(Look.BONE, 0.9))
 	for action in _buttons:
 		var button := _buttons[action]
-		if not button.shown:
-			continue
-		var at := _place(button)
-		var radius: float = _radius(button)
-		var held := _held.values().has(action)
-		var fill := Color(0.10, 0.07, 0.05, 0.42)
-		if button.lit:
-			fill = Color(0.86, 0.45, 0.12, 0.75)
-		if held:
-			fill = Color(1.0, 0.66, 0.28, 0.75)
+		if button.shown:
+			_draw_button(button, _held.values().has(action))
+
+
+func _draw_button(button: Dictionary, held: bool) -> void:
+	var at := _place(button)
+	var radius := _radius(button)
+	var fill := Look.ORANGE if held else Color(Look.ORANGE, 0.85) if button.lit else PLATE
+	var ink := Look.INK if held or button.lit else SIGN
+	if button.has("slot") or not button.low:
+		var box := Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+		Plates.fill(self, box, radius * 0.4, fill)
+		Plates.line(self, box, radius * 0.4, RIM, 2.0)
+	else:
 		draw_circle(at, radius, fill)
-		draw_arc(at, radius, 0, TAU, 64, Color(1, 0.93, 0.82, 0.5), 2.5, true)
-		var half := Vector2.ONE * radius * 0.56
-		draw_texture_rect(
-			button.icon, Rect2(at - half, half * 2.0), false, Color(1, 0.96, 0.9, 0.95)
+		draw_arc(at, radius, 0, TAU, 64, RIM, 2.5, true)
+	var half := Vector2.ONE * radius * 0.56
+	draw_texture_rect(button.icon, Rect2(at - half, half * 2.0), false, ink)
+	if button.get("wait", 0.0) > 0.0:
+		var end: float = -PI / 2 + TAU * button.wait
+		draw_arc(at, radius, -PI / 2, end, 48, Look.ORANGE, 8, true)
+	if button.note:
+		var spot := at + Vector2(radius * 0.7, -radius * 0.7)
+		draw_circle(spot, 21.0, Look.BONE)
+		draw_string(
+			Look.HEAD,
+			spot + Vector2(-21, 10),
+			button.note,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			42,
+			30,
+			Look.INK
 		)
-		if button.get("wait", 0.0) > 0.0:
-			draw_arc(
-				at, radius, -PI / 2, -PI / 2 + TAU * button.wait, 48, Color(1, 0.6, 0.2), 7, true
-			)
-		if button.note:
-			var spot := at + Vector2(radius * 0.7, -radius * 0.7)
-			draw_circle(spot, 19.0, Color(0.86, 0.30, 0.10))
-			draw_string(
-				font, spot + Vector2(-19, 8), button.note, HORIZONTAL_ALIGNMENT_CENTER, 38, 23
-			)

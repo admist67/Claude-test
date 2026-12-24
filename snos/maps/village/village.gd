@@ -192,18 +192,9 @@ func _grow_wild() -> void:
 			var spot := space * Vector3(x, 0, z)
 			if _ground.grows_at(Vector2(spot.x, spot.z)):
 				_plant(["meadow", "nettle", "burdock"][i % 3], spot, 0.8)
-	_greenery.grow("tuft", _mesh_of("res://maps/village/style/grass_1.glb"), 38.0)
+	_greenery.grow("tuft", Greenery.mesh_from("res://maps/village/style/grass_1.glb"), 38.0)
 	for kind: String in GARDEN:
-		_greenery.grow(kind, _mesh_of(PLANTS + kind + ".glb"), GARDEN[kind], kind in TALL)
-
-
-func _mesh_of(path: String) -> Mesh:
-	var source: Node3D = load(path).instantiate()
-	var node: MeshInstance3D = source.find_children("*", "MeshInstance3D", true, false)[0]
-	var mesh := node.mesh
-	source.free()
-	SurfaceLibrary.dress_mesh(mesh)
-	return mesh
+		_greenery.grow(kind, Greenery.mesh_from(PLANTS + kind + ".glb"), GARDEN[kind], kind in TALL)
 
 
 ## Trees round the village. They are only a view, nobody gets there.
@@ -223,11 +214,4 @@ func _grow_woods() -> void:
 			continue
 		_plant(kind + "_far", Vector3(at.x, 0, at.y), 1.25)
 	for kind: String in ["birch", "linden", "poplar"]:
-		var plan := Blueprint.read(kind + "_far")
-		ShardCanvas.make_meshes(plan)
-		var mesh: ArrayMesh = plan.meshes[Vector2i(0, 1)].duplicate()
-		for i in mesh.get_surface_count():
-			mesh.surface_set_material(
-				i, SurfaceLibrary.solid(plan.mesh_surfaces[Vector2i(0, 1)][i])
-			)
-		_greenery.grow(kind + "_far", mesh, 0.0)
+		_greenery.grow(kind + "_far", Greenery.far_tree(kind + "_far"), 0.0)

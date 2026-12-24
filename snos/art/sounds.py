@@ -212,10 +212,47 @@ def whistle(r):
     return (np.sin(p) + 0.35 * np.sin(2 * p) + 0.15 * np.sin(3 * p) + band(noise(r, s), 500, 3500) * 0.35) * e
 
 
+def ui_tap(r):  # a thumb on a stiff rocker switch
+    o = env(0.16, 0.0006, 0.007) * band(noise(r, 0.16), 900, 4200) * 0.8 + modes(r, 0.16, [410, 960, 1890], [0.018, 0.011, 0.006], [0.9, 0.5, 0.25], 0)
+    put(o, env(0.08, 0.0004, 0.004) * band(noise(r, 0.08), 1800, 6500), 0.034, 0.35); return o
+
+
+def ui_tick(r): return modes(r, 0.07, [1250, 2600], [0.008, 0.004], [1, 0.3], 0) + env(0.07, 0.0004, 0.003) * band(noise(r, 0.07), 2000, 6000) * 0.3
+
+
+def ui_back(r):
+    o = np.zeros(round(0.2 * R)); put(o, ui_tap(r), 0.0, 0.55); return low(o, 1500) * 1.6
+
+
+def ui_go(r):  # the big lever: a latch, then something heavy falls into place
+    s = 0.9; o = np.zeros(round(s * R)); put(o, ui_tap(r), 0.0, 0.7); put(o, metal_hit(r)[: round(0.5 * R)] * np.linspace(1, 0, round(0.5 * R)) ** 2, 0.07, 0.35)
+    put(o, thud(r, 62, 0.7, 0.13), 0.07, 1.5); put(o, env(0.5, 0.002, 0.06) * low(noise(r, 0.5), 500), 0.07, 0.9); return np.tanh(o)
+
+
+def evening(r):
+    """A quiet summer evening for the menu: wind, three crickets, a far cuckoo once in a while."""
+    s = 20.0; n = round(R * s); x = np.arange(n) / R; gust = 0.62 + 0.38 * np.sin(2 * np.pi * x / s - 1.2) * np.cos(4 * np.pi * x / s)
+    o = ring_noise(r, s, 110, 480) * gust * 0.30 + ring_noise(r, s, 1400, 3800) * gust ** 2 * 0.045
+    for f, rate, loud, start in ((4150, 2.6, 0.17, 0.1), (4480, 2.15, 0.10, 0.3), (3890, 3.0, 0.055, 0.2)):
+        chirps = round(rate * s)
+        for i in range(chirps):
+            if np.sin(2 * np.pi * (i / chirps * 3 + start)) < -0.72: continue  # now and then it falls silent
+            at = (i / chirps * s + r.normal(0, 0.012)) % s; swell = r.uniform(0.7, 1.0)
+            for p in range(4):
+                y = t(0.017); pulse = np.sin(2 * np.pi * f * (1 - 0.012 * y / 0.017) * y) * np.sin(np.pi * y / 0.017) ** 1.2 * loud * swell * (0.6, 0.85, 1.0, 0.9)[p]
+                k = (round(at * R) + round(p * 0.031 * R)) % n; m = min(len(pulse), n - k); o[k:k + m] += pulse[:m]
+    for call in range(4):
+        for f, at, sec in ((662, 0.0, 0.17), (541, 0.34, 0.30)):
+            y = t(sec); tone = (np.sin(2 * np.pi * f * y) + 0.12 * np.sin(4 * np.pi * f * y)) * np.sin(np.pi * y / sec) ** 0.6 * 0.10
+            for echo, share in ((0.0, 1.0), (0.13, 0.35), (0.29, 0.18)): put(o, tone, 11.0 + call * 1.18 + at + echo, share)
+    return o
+
+
 COUNT = dict(cannon_shot=2, rocket_shot=2, reload=2, brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1,
-             saw_run=1, saw_bite=1, breaker_run=1, winch_run=1, hook_shot=1, hook_bite=2, pin=1, hiss=1, whistle=1)
-LOOPS = {"wind", "saw_run", "saw_bite", "breaker_run", "winch_run"}
-DRY = LOOPS | {"beep", "swing", "step", "place", "pin", "hiss"}
+             saw_run=1, saw_bite=1, breaker_run=1, winch_run=1, hook_shot=1, hook_bite=2, pin=1, hiss=1, whistle=1,
+             ui_tap=1, ui_tick=1, ui_back=1, ui_go=1, evening=1)
+LOOPS = {"wind", "evening", "saw_run", "saw_bite", "breaker_run", "winch_run"}
+DRY = LOOPS | {"beep", "swing", "step", "place", "pin", "hiss", "ui_tap", "ui_tick", "ui_back"}
 if __name__ == "__main__":
     for name, n in COUNT.items():
         if sys.argv[2:] and name not in sys.argv[2:]: continue
@@ -223,4 +260,4 @@ if __name__ == "__main__":
             r = rng_of(f"{name}{i}"); x = globals()[name](r)
             if name not in DRY: x = yard(r, x, 0.32 if name in ("explosion", "cannon_shot") else 0.16, 1.2 if name in ("explosion", "cannon_shot") else 0.45)
             if name not in LOOPS: x = x[: np.nonzero(np.abs(x) > np.abs(x).max() * 0.002)[0][-1] + 1]; k = min(300, len(x)); x[-k:] *= np.linspace(1, 0, k)
-            wavfile.write(f"{sys.argv[1]}/{name}_{i}.wav", R, (x / np.abs(x).max() * (0.5 if name == "wind" else 0.92) * 32767).astype(np.int16))
+            wavfile.write(f"{sys.argv[1]}/{name}_{i}.wav", R, (x / np.abs(x).max() * (0.5 if name in ("wind", "evening") else 0.92) * 32767).astype(np.int16))

@@ -138,6 +138,7 @@ class Structure:
         self.seed = seed
         self.inside = False
         self.fine = True  # whatever a hammer reaches is cut finer
+        self.fuel = 0  # joules it goes off with when broken
 
     def _kit(self):
         self.seed += 1
@@ -327,6 +328,7 @@ class Structure:
                     key = f"s{len(surfaces)}"
                     surfaces.append({"cluster": int(cluster), "kind": kind, "surface": surf, "key": key, "count": write_surface(put, key, polys, game)})
         info = {"name": self.name, "shards": len(shards), "elements": len(self.elements), "bonds": len(bonds), "surfaces": surfaces, "arrays": layout, "bytes": len(blob), "loose": loose}
+        if self.fuel: info["fuel"] = self.fuel
         json.dump(info, open(f"{folder}/{self.name}.json", "w"))
         open(f"{folder}/{self.name}.bin", "wb").write(zlib.compress(bytes(blob), 9))
         tris = {k: sum(s["count"][1] // 3 for s in surfaces if s["kind"] == k) for k in ("whole", "shards")}

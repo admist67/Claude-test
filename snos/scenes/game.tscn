@@ -7,48 +7,24 @@
 [ext_resource type="PackedScene" path="res://player/player.tscn" id="4"]
 [ext_resource type="Script" path="res://ui/touch_controls.gd" id="5"]
 [ext_resource type="Script" path="res://ui/tuning_panel.gd" id="6"]
-
 [ext_resource type="Script" path="res://core/frame_keeper.gd" id="7"]
+[ext_resource type="Script" path="res://ui/hud.gd" id="8"]
+[ext_resource type="Script" path="res://ui/destroyed_meter.gd" id="9"]
+[ext_resource type="Script" path="res://ui/menu/screen_stack.gd" id="10"]
+[ext_resource type="AudioStream" path="res://audio/wind_0.wav" id="11"]
+[ext_resource type="Theme" path="res://ui/theme/theme.tres" id="12"]
 
 [sub_resource type="PlaneMesh" id="plane"]
 size = Vector2(400, 400)
 
 [sub_resource type="WorldBoundaryShape3D" id="floor"]
 
-[sub_resource type="LabelSettings" id="small"]
-font_size = 22
-outline_size = 6
-outline_color = Color(0.1, 0.07, 0.05, 0.8)
-
-[sub_resource type="LabelSettings" id="big"]
-font_size = 36
-outline_size = 8
-outline_color = Color(0.1, 0.07, 0.05, 0.8)
-
-[sub_resource type="LabelSettings" id="title"]
-font_size = 92
-font_color = Color(1, 0.84, 0.6, 1)
-
-[sub_resource type="StyleBoxFlat" id="bar_back"]
-bg_color = Color(0.28, 0.21, 0.18, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-
-[sub_resource type="StyleBoxFlat" id="bar_fill"]
-bg_color = Color(0.96, 0.62, 0.27, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_right = 7
-corner_radius_bottom_left = 7
-
-[sub_resource type="StyleBoxFlat" id="glass"]
-bg_color = Color(0.11, 0.08, 0.06, 0.82)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
+[sub_resource type="StyleBoxFlat" id="label"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+bg_color = Color(0.082, 0.063, 0.047, 0.74)
 
 [node name="Game" type="Node3D"]
 script = ExtResource("1")
@@ -72,8 +48,15 @@ shape = SubResource("floor")
 [node name="FrameKeeper" type="Node" parent="."]
 script = ExtResource("7")
 
+[node name="Wind" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("11")
+volume_db = -6.0
+autoplay = true
+bus = &"Nature"
+
 [node name="Hud" type="CanvasLayer" parent="."]
 process_mode = 3
+script = ExtResource("8")
 
 [node name="Touch" type="Control" parent="Hud"]
 layout_mode = 3
@@ -83,6 +66,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme = ExtResource("12")
 script = ExtResource("5")
 
 [node name="Safe" type="Control" parent="Hud"]
@@ -93,27 +77,30 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+theme = ExtResource("12")
 
 [node name="Counters" type="Label" parent="Hud/Safe"]
 layout_mode = 1
 anchors_preset = -1
 offset_left = 24.0
-offset_top = 16.0
-offset_right = 460.0
-offset_bottom = 140.0
-label_settings = SubResource("small")
+offset_top = 20.0
+offset_right = 380.0
+offset_bottom = 170.0
+theme_type_variation = &"Note"
+theme_override_styles/normal = SubResource("label")
+text = "FPS"
 
-[node name="Destroyed" type="Label" parent="Hud/Safe"]
+[node name="Destroyed" type="Control" parent="Hud/Safe"]
 layout_mode = 1
 anchors_preset = -1
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -200.0
-offset_top = 14.0
-offset_right = 200.0
-offset_bottom = 66.0
-label_settings = SubResource("big")
-horizontal_alignment = 1
+offset_left = -150.0
+offset_top = 20.0
+offset_right = 150.0
+offset_bottom = 80.0
+mouse_filter = 2
+script = ExtResource("9")
 
 [node name="Hint" type="Label" parent="Hud/Safe"]
 visible = false
@@ -123,63 +110,58 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -420.0
-offset_top = -172.0
-offset_right = 420.0
+offset_top = -176.0
 offset_bottom = -124.0
-label_settings = SubResource("big")
+grow_horizontal = 2
+grow_vertical = 0
+theme_type_variation = &"Body"
+theme_override_styles/normal = SubResource("label")
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Panel" type="PanelContainer" parent="Hud/Safe"]
+visible = false
 layout_mode = 1
 anchors_preset = -1
-visible = false
 anchor_left = 0.5
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -250.0
-offset_top = 78.0
-offset_right = 250.0
+offset_left = -260.0
+offset_top = 92.0
+offset_right = 260.0
 offset_bottom = -16.0
-theme_override_styles/panel = SubResource("glass")
 script = ExtResource("6")
 
-[node name="Margin" type="MarginContainer" parent="Hud/Safe/Panel"]
+[node name="Rows" type="VBoxContainer" parent="Hud/Safe/Panel"]
 layout_mode = 2
-theme_override_constants/margin_left = 22
-theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 22
-theme_override_constants/margin_bottom = 14
+theme_override_constants/separation = 10
 
-[node name="Rows" type="VBoxContainer" parent="Hud/Safe/Panel/Margin"]
-layout_mode = 2
-
-[node name="Scroll" type="ScrollContainer" parent="Hud/Safe/Panel/Margin/Rows"]
+[node name="Scroll" type="ScrollContainer" parent="Hud/Safe/Panel/Rows"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="List" type="VBoxContainer" parent="Hud/Safe/Panel/Margin/Rows/Scroll"]
+[node name="List" type="VBoxContainer" parent="Hud/Safe/Panel/Rows/Scroll"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 0
 
-[node name="SpeedTest" type="Button" parent="Hud/Safe/Panel/Margin/Rows"]
-custom_minimum_size = Vector2(0, 58)
+[node name="SpeedTest" type="Button" parent="Hud/Safe/Panel/Rows"]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Замер: обвал и повороты (25 секунд)"
+theme_override_font_sizes/font_size = 32
+text = "ЗАМЕР: ОБВАЛ И ПОВОРОТЫ, 25 СЕКУНД"
 
-[node name="Restore" type="Button" parent="Hud/Safe/Panel/Margin/Rows"]
-custom_minimum_size = Vector2(0, 58)
+[node name="Restore" type="Button" parent="Hud/Safe/Panel/Rows"]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Вернуть как было"
+theme_override_font_sizes/font_size = 32
+text = "ВЕРНУТЬ КАК БЫЛО"
 
 [node name="SpeedTest" type="Control" parent="Hud/Safe"]
+visible = false
 layout_mode = 1
 anchors_preset = 15
-visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
@@ -192,103 +174,39 @@ layout_mode = 1
 anchors_preset = -1
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -330.0
-offset_top = 70.0
-offset_right = 330.0
-offset_bottom = 120.0
-theme_override_styles/panel = SubResource("glass")
+offset_left = -380.0
+offset_top = 92.0
+offset_right = 380.0
+offset_bottom = 142.0
 
 [node name="Rows" type="VBoxContainer" parent="Hud/Safe/SpeedTest/Panel"]
 layout_mode = 2
 
 [node name="Text" type="Label" parent="Hud/Safe/SpeedTest/Panel/Rows"]
 layout_mode = 2
-label_settings = SubResource("small")
+theme_override_font_sizes/font_size = 22
 
 [node name="Close" type="Button" parent="Hud/Safe/SpeedTest/Panel/Rows"]
-custom_minimum_size = Vector2(0, 58)
-layout_mode = 2
-theme_override_font_sizes/font_size = 24
-text = "Закрыть"
-
-[node name="Loading" type="ColorRect" parent="Hud"]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.16, 0.12, 0.11, 1)
-
-[node name="Center" type="CenterContainer" parent="Hud/Loading"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="Rows" type="VBoxContainer" parent="Hud/Loading/Center"]
-custom_minimum_size = Vector2(520, 0)
-layout_mode = 2
-theme_override_constants/separation = 26
-
-[node name="Title" type="Label" parent="Hud/Loading/Center/Rows"]
-layout_mode = 2
-label_settings = SubResource("title")
-text = "СНОС"
-horizontal_alignment = 1
-
-[node name="Bar" type="ProgressBar" parent="Hud/Loading/Center/Rows"]
-custom_minimum_size = Vector2(0, 14)
-layout_mode = 2
-theme_override_styles/background = SubResource("bar_back")
-theme_override_styles/fill = SubResource("bar_fill")
-max_value = 1.0
-step = 0.001
-show_percentage = false
-
-[node name="Note" type="Label" parent="Hud/Loading/Center/Rows"]
-layout_mode = 2
-label_settings = SubResource("small")
-text = "Собираем деревню…"
-horizontal_alignment = 1
-
-[node name="Pause" type="ColorRect" parent="Hud"]
-anchors_preset = 15
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-color = Color(0.07, 0.05, 0.04, 0.6)
-
-[node name="Center" type="CenterContainer" parent="Hud/Pause"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="Rows" type="VBoxContainer" parent="Hud/Pause/Center"]
-custom_minimum_size = Vector2(420, 0)
-layout_mode = 2
-theme_override_constants/separation = 18
-
-[node name="Title" type="Label" parent="Hud/Pause/Center/Rows"]
-layout_mode = 2
-label_settings = SubResource("big")
-text = "Пауза"
-horizontal_alignment = 1
-
-[node name="Continue" type="Button" parent="Hud/Pause/Center/Rows"]
 custom_minimum_size = Vector2(0, 84)
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
-text = "Продолжить"
+text = "ЗАКРЫТЬ"
 
-[node name="Restart" type="Button" parent="Hud/Pause/Center/Rows"]
-custom_minimum_size = Vector2(0, 84)
-layout_mode = 2
-theme_override_font_sizes/font_size = 32
-text = "Начать заново"
+[node name="Pages" type="Control" parent="Hud"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("12")
+script = ExtResource("10")
+
+[node name="Curtain" type="ColorRect" parent="Hud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.082, 0.063, 0.047, 0)

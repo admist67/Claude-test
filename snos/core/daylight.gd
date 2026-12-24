@@ -14,6 +14,9 @@ func apply(look: Dictionary, ground: ShaderMaterial) -> void:
 	for key: String in ["zenith", "middle", "horizon", "glow", "cloud_light", "cloud_dark"]:
 		sky.set_shader_parameter(key, look[key])
 	sky.set_shader_parameter("forest_color", look.forest)
+	sky.set_shader_parameter("rainbow", look.get("rainbow", 0.0))
+	var clouds: String = look.get("clouds", "clouds")
+	sky.set_shader_parameter("clouds", load(SurfaceLibrary.TEXTURES + clouds + ".webp"))
 	_environment.ambient_light_energy = look.ambient
 	_environment.fog_light_color = look.fog
 	_environment.fog_density = look.fog_density

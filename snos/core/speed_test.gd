@@ -13,10 +13,6 @@ const EYES := 1.6
 const CHARGE := 60000.0
 ## So many moving pieces are a collapse; hitches without one are none of the game's.
 const COLLAPSE := 30
-## From the corner of the village: out into the field, then in.
-const CORNER := Vector3(-33, 0.05, -95)
-const FIELD := Vector3(-1, 0, -1)
-const VILLAGE := Vector3(0.45, 0, 0.9)
 const REST := 3.5
 const TURN := 0.3
 const AFTER := 3.0
@@ -119,9 +115,9 @@ func _watch(title: String) -> String:
 ## What the player feels on a sharp turn: the worst half a second right after it.
 func _turn(title: String) -> String:
 	_text.text = "Замер: %s…\nНичего не нажимай" % title
-	var from := Basis.looking_at(FIELD)
-	var to := Basis.looking_at(VILLAGE)
-	game.player.stand_at(Transform3D(from, CORNER))
+	var from := Basis.looking_at(game.map.outwards)
+	var to := Basis.looking_at(game.map.inwards)
+	game.player.stand_at(Transform3D(from, game.map.corner))
 	await get_tree().create_timer(REST, true, false, true).timeout
 	_frames.clear()
 	var way := wrapf(to.get_euler().y - from.get_euler().y, -PI, PI)
@@ -204,7 +200,7 @@ func _sum_up(title: String) -> String:
 		for i in 5:
 			sum[i] += frame[i]
 			most[i] = maxf(most[i], frame[i])
-		late += 1 if frame[0] > LATE else 0
+		late += 1 if frame[0] > LATE * 60.0 / Settings.value("fps") else 0
 		second += frame[0]
 		in_second += 1
 		if second >= 1000.0:

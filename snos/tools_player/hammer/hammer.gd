@@ -51,7 +51,7 @@ func _physics_process(_delta: float) -> void:
 	else:
 		demolition.strike(hit, hit.way, power, RADIUS * pow(Tuning.value("hammer"), 0.3), PUSH)
 	player.kick(0.42)
-	Input.vibrate_handheld(35, 0.8)
+	Settings.buzz(35, 0.8)
 
 
 func _pose(time: float) -> Transform3D:

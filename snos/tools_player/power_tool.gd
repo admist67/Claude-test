@@ -69,7 +69,7 @@ func _process(delta: float) -> void:
 	_buzz -= delta
 	if trigger and visible and _buzz <= 0.0:
 		_buzz = 0.11
-		Input.vibrate_handheld(int(lerpf(12.0, 45.0, load)), lerpf(0.12, 0.7, load))
+		Settings.buzz(int(lerpf(12.0, 45.0, load)), lerpf(0.12, 0.7, load))
 	_model.transform = _sway(delta) * _pose()
 	_run(delta)
 

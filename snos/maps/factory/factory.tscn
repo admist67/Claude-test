@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/factory/factory.gd" id="1"]
+
+[node name="FactoryMap" type="Node3D"]
+script = ExtResource("1")
+start = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 41)
+borders = Rect2(-52, -64, 104, 120)
+corner = Vector3(0, 0.05, 41)
+outwards = Vector3(0, 0, 1)
+inwards = Vector3(0, 0, -1)
+look = "rain"
