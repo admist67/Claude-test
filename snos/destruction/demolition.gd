@@ -20,8 +20,7 @@ const RESERVED_SLOTS := 60
 const DROPPED_AT_ONCE := 40
 const WAKE_ROOM := 0.6
 const WAKES_PER_TICK := 30
-const WAKES_AT_LEAST := 1
-const WAKES_UNTIL := 1.2
+const WAKES_AT_LEAST := 2
 ## While more bodies move than should, blows between them break this share: no more small pieces.
 const CROWDED_HARM := 0.4
 ## A chunk comes apart into so many bodies at once, the rest stays together until the next tick.
@@ -655,7 +654,7 @@ func _hurt(structure: Structure, start: int, point: Vector3, energy: float, radi
 			broken += 1
 	if structure.group[start] == 0 and broken > 0:
 		structure.needs_solve = true
-		if not structure.is_slight(structure.graph.mass[start]) or not structure.is_wounded():
+		if not structure.is_slight(structure.graph.mass[start]) or not structure.is_wounded(_clock):
 			structure.wound_at([point], _clock)
 	return broken
 
@@ -871,7 +870,7 @@ func _wake_disturbed() -> void:
 	# When the whole heap wants to move, it does so in turns; but the turn always moves on, or
 	# pieces hang in the air with nothing under them.
 	var room := int(_most_moving() * WAKE_ROOM) - _moving.size()
-	room = clampi(room, WAKES_AT_LEAST if crowd() < WAKES_UNTIL else 0, WAKES_PER_TICK)
+	room = clampi(room, WAKES_AT_LEAST, WAKES_PER_TICK)
 	while room > 0:
 		if _to_wake.is_empty():
 			if _disturbed.is_empty():

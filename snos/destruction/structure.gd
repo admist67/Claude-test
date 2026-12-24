@@ -91,7 +91,7 @@ func stand_down(shard: int) -> void:
 
 ## Remembers where these shards were. Wounds that have come to rest are forgotten.
 func wound_at(points: PackedVector3Array, clock: float) -> void:
-	if clock - maxf(_wounded_at, gave_way_at) > WOUND_HEALS and failing.is_empty():
+	if not is_wounded(clock):
 		_wounds.clear()
 	_wounded_at = clock
 	for point in points:
@@ -102,8 +102,11 @@ func wound_at(points: PackedVector3Array, clock: float) -> void:
 		_wounds.erase(_wounds.keys()[0])
 
 
-func is_wounded() -> bool:
-	return not _wounds.is_empty()
+## An old hole where nothing moves any more does not count.
+func is_wounded(clock: float) -> bool:
+	if _wounds.is_empty():
+		return false
+	return clock - maxf(_wounded_at, gave_way_at) <= WOUND_HEALS or not failing.is_empty()
 
 
 ## A shelf or a pane held nothing up: without it the building is no weaker.

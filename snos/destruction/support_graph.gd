@@ -164,7 +164,11 @@ func _measure_wounds() -> void:
 	for wound in wounds:
 		hole = hole.expand(wound)
 	var reach := NEAR + FELT * hole.get_longest_axis_size()
+	var felt := hole.grow(reach)
 	for bond: int in overloaded.keys():
+		if not felt.has_point(bond_middle[bond]):
+			overloaded.erase(bond)
+			continue
 		var nearest := INF
 		for wound in wounds:
 			nearest = minf(nearest, bond_middle[bond].distance_squared_to(wound))
@@ -195,7 +199,7 @@ func _solve(
 	var way := _find_ways_down(members, ground)
 	var order: PackedInt32Array = way[0]
 	var distance: PackedInt32Array = way[1]
-	_pass_weight(order, distance, load_factor, burdened)
+	_pass_weight(order, distance, way[2], load_factor, burdened)
 	islands.clear()
 	for i in mass.size():
 		if members[i] and distance[i] == FAR:
@@ -215,7 +219,9 @@ func reinforce(ease: float) -> void:
 				_link_capacity[link] *= overloaded[bond] * 1.05
 
 
-## Shards in order of how easy their way to the ground is, and that ease (buckets instead of a heap).
+## Shards in order of how easy their way to the ground is, that ease (buckets instead of a heap), and
+## the kilograms each can pass on towards the ground. A brick over a hole passes on little, so what
+## lies on it leans on its neighbours instead: a wall bridges a hole.
 func _find_ways_down(members: PackedByteArray, ground: PackedFloat32Array) -> Array:
 	var count := mass.size()
 	var distance := PackedInt32Array()
@@ -224,6 +230,8 @@ func _find_ways_down(members: PackedByteArray, ground: PackedFloat32Array) -> Ar
 	var order := PackedInt32Array()
 	var done := PackedByteArray()
 	done.resize(count)
+	var passes_on := PackedFloat32Array()
+	passes_on.resize(count)
 	var buckets: Array[PackedInt32Array] = []
 	for i in BUCKETS:
 		buckets.append(PackedInt32Array())
@@ -244,21 +252,32 @@ func _find_ways_down(members: PackedByteArray, ground: PackedFloat32Array) -> Ar
 				continue
 			done[shard] = 1
 			order.append(shard)
+			var sum := 0.0
 			for link in range(first[shard], first[shard + 1]):
 				var other := links[link]
-				if done[other] or not members[other] or bond_health[link_bonds[link]] <= 0.0:
+				var health := bond_health[link_bonds[link]]
+				if health <= 0.0 or not members[other]:
+					continue
+				if done[other]:  # whatever is nearer to the ground is done by now
+					if distance[other] < reach:
+						sum += minf(_link_capacity[link] * health, passes_on[other])
 					continue
 				var next := reach + _link_cost[link]
 				if next < distance[other]:
 					distance[other] = next
 					buckets[next % BUCKETS].append(other)
 					waiting += 1
+			passes_on[shard] = sum if reach > 0 else INF
 		reach += 1
-	return [order, distance]
+	return [order, distance, passes_on]
 
 
 func _pass_weight(
-	order: PackedInt32Array, distance: PackedInt32Array, load_factor: float, burdened: bool
+	order: PackedInt32Array,
+	distance: PackedInt32Array,
+	passes_on: PackedFloat32Array,
+	load_factor: float,
+	burdened: bool
 ) -> void:
 	overloaded.clear()
 	bare.clear()
@@ -274,7 +293,6 @@ func _pass_weight(
 		var place := center[shard]
 		at_x[shard] = place.x * carried[shard]
 		at_z[shard] = place.z * carried[shard]
-	var passes_on := _find_what_passes(order, distance)
 	for at in range(order.size() - 1, -1, -1):
 		var shard := order[at]
 		var here := distance[shard]
@@ -304,26 +322,6 @@ func _pass_weight(
 					var down := center[shard] - center[support]
 					if down.y < down.length() * STEEP:
 						bare[bond] = true
-
-
-## Kilograms each shard can pass on towards the ground. A brick over a hole passes on little, so what
-## lies on it leans on its neighbours instead: a wall bridges a hole.
-func _find_what_passes(order: PackedInt32Array, distance: PackedInt32Array) -> PackedFloat32Array:
-	var passes_on := PackedFloat32Array()
-	passes_on.resize(mass.size())
-	for shard in order:
-		var here := distance[shard]
-		if here == 0:
-			passes_on[shard] = INF
-			continue
-		var sum := 0.0
-		for link in range(first[shard], first[shard + 1]):
-			var health := bond_health[link_bonds[link]]
-			var support := links[link]
-			if health > 0.0 and distance[support] < here:
-				sum += minf(_link_capacity[link] * health, passes_on[support])
-		passes_on[shard] = sum
-	return passes_on
 
 
 func _collect(start: int, distance: PackedInt32Array, members: PackedByteArray) -> PackedInt32Array:
