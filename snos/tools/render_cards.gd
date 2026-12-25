@@ -56,6 +56,23 @@ const TOOLS := {
 		],
 		Vector3(-30, 14, -62)
 	],
+	&"disc":
+	[
+		[
+			["disc/launcher", Vector3.ZERO, Vector3.ZERO],
+			["disc/disc", Vector3(-0.30, -0.10, -0.16), Vector3(64, 24, 0), 1.25],
+		],
+		Vector3(10, 26, -52)
+	],
+	&"barrel":
+	[
+		[
+			["barrel/barrel", Vector3.ZERO, Vector3(0, 186, 0)],
+			["barrel/barrel", Vector3(-0.50, 0, -0.34), Vector3(0, 214, 0)],
+			["barrel/powder", Vector3(0.40, 0.09, 0.12), Vector3(0, 128, 0), 1.25],
+		],
+		Vector3(0, 14, 0)
+	],
 }
 ## Eyes and target; without a line here a map is seen from the place where the player starts.
 const VIEWS := {

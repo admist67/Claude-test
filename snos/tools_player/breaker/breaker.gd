@@ -34,6 +34,8 @@ func _bite(hit: Dictionary, _spent: float) -> void:
 	if material:
 		var energy: float = ENERGY * power * BITE.get(material.hit_sound, 0.5)
 		demolition.strike(hit, hit.way, energy, RADIUS, PUSH, true)
+	elif demolition.dent(hit, ENERGY * power, true):
+		material = Keg.STEEL
 	else:  # the ground
 		material = load("res://materials/destruct/brick.tres")
 	demolition.fx.grind(material, hit.position, hit.normal * 2.4, 4)

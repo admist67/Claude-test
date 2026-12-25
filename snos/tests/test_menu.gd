@@ -61,7 +61,7 @@ func _test_settings() -> void:
 	_check(Settings.value("look") == 2.5, "too much is cut to the most")
 	_check(Settings.value("buttons") == 1.0, "a whole number is good enough")
 	_check(Settings.value("loud_all") == 1.0, "no number is no loudness")
-	_check(Settings.tools().size() == 7, "only names of tools are kept")
+	_check(Settings.tools().size() == ToolCards.ALL.size() - 1, "only names of tools are kept")
 	_write('[game]\nleft_behind=["%s"]\n' % '", "'.join(ToolCards.ids()))
 	_check(Settings.tools() == ToolCards.ids(), "with nothing left everything is taken")
 	_write("")
@@ -242,7 +242,8 @@ func _test_choosing_tools() -> void:
 	for id in LEFT_BEHIND:
 		await _choose(id)
 	Settings.read()
-	_check(Settings.tools().size() == 5, "the choice of tools is remembered")
+	var along := ToolCards.ALL.size() - LEFT_BEHIND.size()
+	_check(Settings.tools().size() == along, "the choice of tools is remembered")
 	await _press("Back")
 
 
@@ -312,7 +313,8 @@ func _test_pause(game: Game) -> void:
 	await _key(&"ui_cancel")
 	await _press("Continue")
 	_check(not paused and _pages().top() == null, "the game goes on")
-	_check(game.player.tools.size() == 6, "with the tool taken along in the pause")
+	var along := ToolCards.ALL.size() - LEFT_BEHIND.size() + 1
+	_check(game.player.tools.size() == along, "with the tool taken along in the pause")
 	game._act(&"take_1")
 	_check(game.player.tool().has_signal(&"count_changed"), "and it can be used")
 	await _test_charges_in_the_pause(game)

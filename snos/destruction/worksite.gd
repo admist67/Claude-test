@@ -16,6 +16,8 @@ const TIPS := 0.25
 const HINGE := 0.12
 const LEANS := 0.6
 const GOES_OVER := 5.0
+## What reaches farther than this share of its height does not go over that way.
+const SPREADS := 0.8
 ## Metres round the hook that are torn out together.
 const PIECE := 0.75
 ## A thing of so few shards is pulled over whole, roots and all, if that takes no more joules.
@@ -32,7 +34,7 @@ const SLACK := -1.0
 
 ## Joules spent on sawing pieces that have no joints left.
 var _worn: Dictionary[int, float] = {}
-## Trees that go over just now, by the number of the building.
+## Trees that go over just now, by the shard at the top.
 var _falling: Dictionary[int, Dictionary] = {}
 ## Building and element -> which way it is longest, in the building's own space.
 var _grains: Dictionary[Vector2i, Vector3] = {}
@@ -62,6 +64,24 @@ func add_building(building: String, place: Transform3D, paint := {}) -> Structur
 func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
 	super(point, energy, radius, push)
 	_fuel.heat(point, radius)
+
+
+## A barrel that the player has put here is no part of a building. Returns whether that was hit.
+func dent(hit: Dictionary, energy: float, quiet := false) -> bool:
+	var keg := hit.get("collider") as Keg
+	if keg == null:
+		return false
+	if not quiet:
+		fx.hit(Keg.STEEL, hit.position, hit.normal, energy)
+	keg.hurt(energy)
+	return true
+
+
+func strike(
+	hit: Dictionary, direction: Vector3, energy: float, radius: float, push: float, quiet := false
+) -> void:
+	if not dent(hit, energy, quiet):
+		super(hit, direction, energy, radius, push, quiet)
 
 
 ## Things that burn and have not blown up yet.
@@ -106,22 +126,35 @@ func _grain(plan: Blueprint, element: int) -> Vector3:
 ## The chain of a saw works in the plane that `across` is square to. Joints between the two sides
 ## of the cut go first, so a trunk falls whole and leaves a stump.
 func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
+	_part(hit, across, energy * (1.0 - SHAKEN), energy * SHAKEN)
+
+
+## A blade flies through: only what stands on both sides of its cut comes apart. Returns the joules
+## it has left, nothing if a joint has held it.
+func slice(hit: Dictionary, across: Vector3, energy: float) -> float:
+	return _part(hit, across, energy, -1.0)
+
+
+## Joules for the joints in the plane of a cut and for shaking those around it; what the cut leaves
+## shakes too. Less than nothing for shaking: a clean cut.
+func _part(hit: Dictionary, across: Vector3, energy: float, shaking: float) -> float:
 	var spot := ride(hit)
 	if spot.is_empty():
-		return
+		return energy
 	var structure: Structure = spot.structure
 	var owner := structure.group[spot.shard]
 	if owner < 0:
-		return
+		return energy
 	var debris: Debris = _debris.get(owner)
 	if debris:
 		across = debris.now.basis.inverse() * across
 		wake(debris)
 		if debris.shards.size() == 1:
-			_wear(debris, hit.position, energy)
-			return
+			var worn := energy + shaking if shaking >= 0.0 else minf(energy, SAWN_COST)
+			_wear(debris, hit.position, worn)
+			return maxf(energy - worn, 0.0)
 	var broken := 0
-	var left := energy * (1.0 - SHAKEN)
+	var left := energy
 	for bond in _cut_through(structure, spot.shard, spot.point, across):
 		left = _spend(structure, bond, left)
 		if left <= 0.0:
@@ -129,12 +162,14 @@ func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
 		broken += 1
 	if owner == 0 and broken > 0:
 		_fell(structure, spot.point, hit.way)
-	left = energy * SHAKEN + maxf(left, 0.0)
-	broken += _hurt(structure, spot.shard, spot.point, left, 0.3)
+	left = maxf(left, 0.0)
+	if shaking >= 0.0:
+		broken += _hurt(structure, spot.shard, spot.point, shaking + left, 0.3)
 	if owner == 0:
 		structure.hit_at(spot.point, _clock)
 	if debris and broken > 0:
 		fall_apart(debris)
+	return left
 
 
 ## What stood on the cut goes over, away from the one who saws.
@@ -144,14 +179,25 @@ func _fell(structure: Structure, cut: Vector3, way: Vector3) -> void:
 	if structure.blueprint.shard_count > SLIGHT:
 		return
 	var top := -1
+	var away := Vector3(way.x, 0, way.z).normalized()
+	var aside := away.cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
+	var ahead := 0.0
+	var wide := 0.0
 	for shard in structure.center.size():
 		if structure.graph.standing[shard] and structure.center[shard].y > cut.y:
+			var from := structure.center[shard] - cut
+			ahead = maxf(ahead, from.dot(away))
+			wide = maxf(wide, absf(from.dot(aside)))
 			if top < 0 or structure.center[shard].y > structure.center[top].y:
 				top = shard
 	if top < 0:
 		return
-	var away := Vector3(way.x, 0, way.z).normalized()
-	_falling[structure.index] = {
+	var reach := (structure.center[top].y - cut.y) * SPREADS
+	if ahead > reach:  # a fence sawn along its length goes over to the side
+		if wide > reach:
+			return
+		away = aside
+	_falling[structure.shard_ident + top] = {
 		"rider": {"structure": structure, "shard": top},
 		"hinge": cut + away * HINGE,
 		"axis": Vector3.UP.cross(away),
@@ -163,6 +209,7 @@ func _fell(structure: Structure, cut: Vector3, way: Vector3) -> void:
 ## A strip of wood on the far side of the cut holds the trunk like a hinge until it leans so far
 ## that it falls by itself. Without it a tree would go on standing on its flat stump.
 func _tilt_trees(delta: float) -> void:
+	var pushed: Dictionary[int, bool] = {}
 	for index: int in _falling.keys():
 		var tree := _falling[index]
 		tree.left -= delta
@@ -175,9 +222,10 @@ func _tilt_trees(delta: float) -> void:
 			continue
 		var debris := _debris[owner]
 		var lean := debris.now.basis.y.angle_to(Vector3.UP)
-		if lean > LEANS or debris.frozen:
+		if lean > LEANS or debris.frozen or pushed.has(owner):
 			_falling.erase(index)
 			continue
+		pushed[owner] = true
 		var arm: Vector3 = debris.now.origin - tree.hinge
 		tree.speed += 9.8 * sin(lean) / maxf(arm.length(), 1.0) * delta
 		var turning: Vector3 = tree.axis * tree.speed

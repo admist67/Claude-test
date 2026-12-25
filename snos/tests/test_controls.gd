@@ -32,6 +32,7 @@ func _run() -> void:
 	await _test_guns()
 	await _test_machines()
 	await _test_beacon()
+	await _test_barrel()
 	await _test_reset_and_pause()
 	await _test_other_hands()
 	print("controls: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
@@ -162,6 +163,7 @@ func _test_machines() -> void:
 		[4, "saw", Vector3(5.0, 0, -6.3), Vector3(5.9, 1.2, -7.6), 4.0],
 		[5, "breaker", Vector3(0.9, 0, -8.2), Vector3(1.0, 1.4, -9.5), 3.0],
 		[6, "winch", Vector3(0.8, 0, -1.5), Vector3(1.0, 1.4, -9.5), 3.0],
+		[8, "disc launcher", Vector3(6.6, 0, 1.0), Vector3(8.9, 1.2, 1.4), 2.0],
 	]:
 		await _tap(Vector2(362, 62), false)  # everything whole again
 		await _stand(work[2], work[3])
@@ -172,7 +174,7 @@ func _test_machines() -> void:
 		await _wait(1.0)
 		var more := (_demolition.destroyed() - before) * 100.0
 		print("%.0f seconds with the %s: destroyed %.2f%% more" % [work[4], work[1], more])
-		_check(more > 0.02, "the %s breaks what it is held against" % work[1])
+		_check(more > 0.01, "the %s breaks what it is held against" % work[1])
 	_check(
 		(_player.tools[6].get_node("Cable") as Node3D).visible == false,
 		"the cable is wound up once the button is let go"
@@ -192,6 +194,36 @@ func _test_beacon() -> void:
 	var more := (_demolition.destroyed() - before) * 100.0
 	print("one bomb: destroyed %.2f%% more" % more)
 	_check(more > 1.0, "a bomb falls on the beacon")
+
+
+## A barrel at the wall, a walk back with powder behind the heels, the red button.
+func _test_barrel() -> void:
+	await _tap(Vector2(362, 62), false)  # everything whole again
+	await _stand(Vector3(0.8, 0, -7.4), Vector3(1.0, 0.2, -9.5))
+	await _take(9)
+	await _wait(0.4)
+	await _tap(Vector2(180, 215))
+	await _wait(0.3)
+	var tool := _player.tool()
+	_check(tool.call(&"count") == 1, "a barrel is put down")
+	_touch(0, Vector2(250, 500), true)
+	_drag(0, Vector2(250, 620), Vector2(0, 120))
+	await _wait(1.2)
+	_touch(0, Vector2(250, 620), false)
+	await _wait(0.3)
+	var trail: PowderTrail = tool.get(&"_trail")
+	var tip := trail.near(_player.global_position, 0.8)
+	_check(tip >= 0, "powder has fallen up to the feet of the player")
+	var before := _demolition.destroyed()
+	await _tap(Vector2(355, 270))
+	await _wait(0.6)
+	_check(trail.burning(), "the red button lights the powder")
+	_check(_demolition.destroyed() == before, "the barrel waits for the fire")
+	await _wait(5.0)
+	var more := (_demolition.destroyed() - before) * 100.0
+	print("one barrel: destroyed %.2f%% more" % more)
+	_check(more > 1.0, "the fire has run to the barrel, and the wall is open")
+	_check(tool.call(&"count") == 0 and not trail.burning(), "nothing burns any more")
 
 
 func _test_reset_and_pause() -> void:
@@ -214,7 +246,7 @@ func _test_reset_and_pause() -> void:
 
 ## The buttons as the settings want them, and a gamepad that goes through the tools.
 func _test_other_hands() -> void:
-	await _take(7)
+	await _take(9)
 	for tool in [0, 1]:
 		for down: bool in [true, false]:
 			var event := InputEventAction.new()

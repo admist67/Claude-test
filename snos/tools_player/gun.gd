@@ -42,13 +42,18 @@ func _physics_process(delta: float) -> void:
 	var near := player.aim(from.distance_to(eyes.origin) + 0.15)
 	if not near.is_empty():
 		from = eyes.origin + way * 0.1
-	demolition.fx.muzzle(from + way * 0.15, way, shot_sound, muzzle_power)
+	_flash(from + way * 0.15, way)
 	player.recoil(recoil)
 	_shoot(from, eyes, way)
 
 
 func _shoot(_from: Vector3, _eyes: Transform3D, _way: Vector3) -> void:
 	pass
+
+
+## What is seen and heard at the mouth.
+func _flash(at: Vector3, way: Vector3) -> void:
+	demolition.fx.muzzle(at, way, shot_sound, muzzle_power)
 
 
 ## The point under the crosshair, so that what leaves the mouth lands where the player looks.
@@ -60,7 +65,12 @@ func _target(eyes: Transform3D, way: Vector3) -> Vector3:
 func _process(delta: float) -> void:
 	var back := exp(-_since * 9.0) if _since < 2.0 else 0.0
 	var down := sin(clampf((_since / pause - 0.2) / 0.7, 0.0, 1.0) * PI)
+	_model.transform = _sway(delta) * _pose(back, down)
+
+
+## `back` is 1 right after a shot, `down` is 1 in the middle of reloading.
+func _pose(back: float, down: float) -> Transform3D:
 	var pose := Transform3D(Basis.from_euler(hold_turn), hold)
 	pose.origin += Vector3(0, 0.03 * back - 0.16 * down, 0.16 * back)
 	pose.basis = Basis.from_euler(Vector3(0.22 * back - 0.5 * down, 0, 0.2 * down)) * pose.basis
-	_model.transform = _sway(delta) * pose
+	return pose

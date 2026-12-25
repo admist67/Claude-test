@@ -212,6 +212,67 @@ def whistle(r):
     return (np.sin(p) + 0.35 * np.sin(2 * p) + 0.15 * np.sin(3 * p) + band(noise(r, s), 500, 3500) * 0.35) * e
 
 
+def disc_run(r):
+    """The wheel of the disc launcher: an electric hum with a thin steel ring on top."""
+    s = 2.0; x = np.arange(round(R * s)) / R
+    hum = sum(a * np.sin(2 * np.pi * f * x + 0.5 * np.sin(2 * np.pi * 3 * x)) for f, a in ((118, 0.7), (236, 0.6), (472, 0.35), (826, 0.2)))
+    ring = sum(a * np.sin(2 * np.pi * f * x) * (0.6 + 0.4 * np.sin(2 * np.pi * w * x)) for f, a, w in ((2360, 0.16, 11), (3187, 0.10, 14), (4410, 0.05, 9)))
+    return np.tanh(hum * 0.55 + ring + ring_noise(r, s, 700, 3600) * 0.09)
+
+
+def disc_shot(r):
+    """A knock of air, the wheel lets go with a clang, the blade sings away."""
+    s = 1.1; x = t(s); n = noise(r, s); f = 1650 * np.exp(-x / 0.9) + 60 * np.sin(2 * np.pi * 31 * x)
+    sing = (np.sin(2 * np.pi * np.cumsum(f) / R) + 0.5 * np.sin(2 * np.pi * np.cumsum(f * 1.52) / R)) * np.minimum(x / 0.02, 1) * np.exp(-x / 0.24) * (0.7 + 0.3 * np.sin(2 * np.pi * 47 * x))
+    o = band(n, 350, 5200) * env(s, 0.001, 0.055) * 1.5 + sing * 0.55 + band(n, 2400, 9000) * np.exp(-x / 0.16) * 0.28
+    put(o, thud(r, 92, 0.4, 0.06), 0, 1.7); put(o, modes(r, 0.4, [1480, 2630, 4120, 6050], [0.08, 0.06, 0.04, 0.02], [0.6, 0.5, 0.35, 0.2]), 0.004, 0.55); return np.tanh(o * 1.1)
+
+
+def disc_cut(r):
+    """Teeth run through wood in a tenth of a second."""
+    s = 0.5; x = t(s); rate = 520 - 240 * np.minimum(x / 0.16, 1); saw = np.sign(np.sin(2 * np.pi * np.cumsum(rate) / R))
+    e = np.minimum(x / 0.006, 1) * np.exp(-np.maximum(x - 0.07, 0) / 0.045)
+    o = band(noise(r, s), 700, 6200) * (0.55 + 0.45 * saw) * e * 1.6 + band(saw, 300, 2600) * e * 0.5; put(o, wood_hit(r)[: round(0.3 * R)], 0.0, 0.7)
+    put(o, env(0.2, 0.0005, 0.02) * band(noise(r, 0.2), 1200, 7000), 0.09, 0.5); return o
+
+
+def disc_bounce(r):
+    s = 1.0; x = t(s); f = r.uniform(2300, 2900) * (0.62 + 0.38 * np.exp(-x / 0.16)) + 45 * np.sin(2 * np.pi * r.uniform(24, 33) * x)
+    whine = np.sin(2 * np.pi * np.cumsum(f) / R) * np.minimum(x / 0.01, 1) * np.exp(-x / 0.2) * 0.5
+    return modes(r, s, [1710, 2890, 4370, 6240, 8800], [0.22, 0.16, 0.10, 0.06, 0.03], [0.9, 0.8, 0.55, 0.4, 0.25], 0.02) + env(s, 0.0004, 0.006) * band(noise(r, s), 2000, 12000) * 1.6 + whine
+
+
+def disc_stick(r):
+    """It bites into stone and the free half of it trembles."""
+    s = 1.1; x = t(s); w = 27 * (1 + 0.25 * x); wob = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(w) / R)
+    boing = (np.sin(2 * np.pi * 212 * x) + 0.6 * np.sin(2 * np.pi * 431 * x) + 0.45 * np.sin(2 * np.pi * 1190 * x)) * wob * np.exp(-x / 0.26) * 0.75
+    o = boing + env(s, 0.0006, 0.018) * band(noise(r, s), 500, 6500) * 1.7; put(o, thud(r, 118, 0.3, 0.05), 0, 1.3)
+    put(o, modes(r, 0.5, [2140, 3560, 5230], [0.07, 0.05, 0.03], [0.6, 0.45, 0.3]), 0, 0.6); return o
+
+
+def barrel_set(r):
+    """A full steel barrel put down: a dull boom, a rim that rings a little, a slosh."""
+    s = 0.9; f = r.uniform(88, 104); o = modes(r, s, [f, f * 1.93, f * 3.07, f * 5.4, f * 8.8], [0.11, 0.09, 0.07, 0.04, 0.025], [1.2, 0.8, 0.5, 0.35, 0.22], 0.02)
+    o += env(s, 0.0008, 0.012) * band(noise(r, s), 400, 4200) * 0.8; put(o, modes(r, 0.4, [f * 1.9, f * 5.2], [0.05, 0.03]), 0.085, 0.35)
+    x = t(0.6); slosh = band(noise(r, 0.6), 260, 1100) * np.sin(np.pi * x / 0.6) ** 2 * (0.6 + 0.4 * np.sin(2 * np.pi * 6 * x)) * 0.35; put(o, slosh, 0.14); return o
+
+
+def strike(r):
+    """A match: the scratch, the flare, the flame that settles."""
+    s = 1.0; x = t(s); o = band(noise(r, s), 1800, 8000) * np.minimum(x / 0.02, 1) * (x < 0.16) * 0.7 * (0.6 + 0.4 * np.sin(2 * np.pi * 70 * x))
+    y = np.maximum(x - 0.15, 0); return o + (band(noise(r, s), 500, 6500) * np.exp(-y / 0.12) * 1.3 + low(noise(r, s), 420) * np.exp(-y / 0.25) * 1.1) * (x > 0.15)
+
+
+def fizz(r):
+    """A third of a second of burning powder, soft at both ends: they are laid one over the other."""
+    s = 0.62; x = t(s); n = noise(r, s); crack = grains(r, s, 60, lambda: env(0.02, 0.0002, 0.0016) * band(noise(r, 0.02), 1500, 11000), 0.25)
+    return (band(n, 2200, 10500) * 0.55 * (0.8 + 0.6 * low(noise(r, s), 30) * 9) + band(n, 380, 1300) * 0.25 + crack * 0.9) * np.sin(np.pi * x / s) ** 0.6
+
+
+def powder_run(r):
+    s = 2.0; return ring_noise(r, s, 2600, 8200) * 0.5 * (1 + 0.25 * ring_noise(r, s, 3, 9)) + ring_pulses(r, s, 75, env(0.01, 0.0002, 0.001) * noise(r, 0.01), 0.6, 0.5) * 0.35
+
+
 def ui_tap(r):  # a thumb on a stiff rocker switch
     o = env(0.16, 0.0006, 0.007) * band(noise(r, 0.16), 900, 4200) * 0.8 + modes(r, 0.16, [410, 960, 1890], [0.018, 0.011, 0.006], [0.9, 0.5, 0.25], 0)
     put(o, env(0.08, 0.0004, 0.004) * band(noise(r, 0.08), 1800, 6500), 0.034, 0.35); return o
@@ -266,9 +327,10 @@ def town(r):
 
 COUNT = dict(cannon_shot=2, rocket_shot=2, reload=2, brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1,
              saw_run=1, saw_bite=1, breaker_run=1, winch_run=1, hook_shot=1, hook_bite=2, pin=1, hiss=1, whistle=1,
+             disc_run=1, disc_shot=2, disc_cut=3, disc_bounce=3, disc_stick=2, barrel_set=2, strike=1, fizz=3, powder_run=1,
              ui_tap=1, ui_tick=1, ui_back=1, ui_go=1, evening=1, town=1)
-LOOPS = {"wind", "evening", "town", "saw_run", "saw_bite", "breaker_run", "winch_run"}
-DRY = LOOPS | {"beep", "swing", "step", "place", "pin", "hiss", "ui_tap", "ui_tick", "ui_back"}
+LOOPS = {"wind", "evening", "town", "saw_run", "saw_bite", "breaker_run", "winch_run", "disc_run", "powder_run"}
+DRY = LOOPS | {"strike", "fizz", "beep", "swing", "step", "place", "pin", "hiss", "ui_tap", "ui_tick", "ui_back"}
 if __name__ == "__main__":
     for name, n in COUNT.items():
         if sys.argv[2:] and name not in sys.argv[2:]: continue

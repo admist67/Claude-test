@@ -19,6 +19,9 @@ func _physics_process(delta: float) -> void:
 		if hit.is_empty():
 			break
 		left = maxf(left - before.distance_to(hit.position) / maxf(speed, 1.0), 0.0)
+		if demolition.dent(hit, 0.5 * MASS * speed * speed):
+			_become_heavy(hit.position + hit.normal * RADIUS)
+			return
 		if hit.collider:  # the ground
 			demolition.fx.land(
 				load("res://materials/destruct/brick.tres"), hit.position, 3000.0, 4.0, 0.1

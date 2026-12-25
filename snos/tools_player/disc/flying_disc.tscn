@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/disc/flying_disc.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/disc/disc.glb" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="air"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.86, 0.84, 0.8, 0.28)
+
+[sub_resource type="TorusMesh" id="ring"]
+material = SubResource("air")
+inner_radius = 0.106
+outer_radius = 0.137
+rings = 36
+ring_segments = 4
+
+[sub_resource type="Gradient" id="fades"]
+offsets = PackedFloat32Array(0, 0.35, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.12, 1, 1, 1, 0.42)
+
+[sub_resource type="GradientTexture2D" id="wake"]
+gradient = SubResource("fades")
+width = 64
+height = 4
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 0)
+
+[sub_resource type="StandardMaterial3D" id="streak"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.95, 0.9, 0.82, 1)
+albedo_texture = SubResource("wake")
+
+[sub_resource type="QuadMesh" id="ribbon"]
+material = SubResource("streak")
+size = Vector2(1, 0.05)
+center_offset = Vector3(-0.5, 0, 0)
+
+[node name="Disc" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Blur" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.12, 0, 0, 0, 1, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("ring")
+
+[node name="Streak" type="Node3D" parent="."]
+
+[node name="Flat" type="MeshInstance3D" parent="Streak"]
+transform = Transform3D(0, 5, 0, 0, 0, 1, -1, 0, 0, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("ribbon")
+
+[node name="High" type="MeshInstance3D" parent="Streak"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, -1, 0, 0, 0, 0, 0)
+cast_shadow = 0
+mesh = SubResource("ribbon")

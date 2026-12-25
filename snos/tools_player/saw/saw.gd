@@ -35,9 +35,10 @@ func _ready() -> void:
 func _bite(hit: Dictionary, spent: float) -> void:
 	var material := demolition.material_at(hit)
 	var normal: Vector3 = hit.normal
-	if material == null:  # the ground
-		_grinds = false
-		var soil: DestructMaterial = load("res://materials/destruct/brick.tres")
+	if material == null:
+		_grinds = demolition.dent(hit, POWER * spent, true)
+		var ground: DestructMaterial = load("res://materials/destruct/brick.tres")
+		var soil := Keg.STEEL if _grinds else ground
 		demolition.fx.grind(soil, hit.position, normal + hit.way * -0.5, 2)
 		player.kick(0.22)
 		return

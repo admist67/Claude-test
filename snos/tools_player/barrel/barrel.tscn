@@ -1,0 +1,61 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/barrel/barrel_tool.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/barrel_in_hands.glb" id="2"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/powder.glb" id="3"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/match.glb" id="4"]
+[ext_resource type="Texture2D" path="res://ui/icons/barrel.svg" id="5"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/keg.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/powder_trail.tscn" id="7"]
+[ext_resource type="Script" path="res://tools_player/motor.gd" id="8"]
+[ext_resource type="AudioStream" path="res://audio/powder_run_0.wav" id="9"]
+
+[sub_resource type="StandardMaterial3D" id="fire"]
+shading_mode = 0
+albedo_color = Color(2.6, 1.5, 0.6, 1)
+
+[sub_resource type="SphereMesh" id="tongue"]
+material = SubResource("fire")
+radius = 0.008
+height = 0.05
+radial_segments = 10
+rings = 6
+
+[sub_resource type="StandardMaterial3D" id="glow"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(1.9, 0.42, 0.04, 0.55)
+
+[sub_resource type="SphereMesh" id="veil"]
+material = SubResource("glow")
+radius = 0.016
+height = 0.105
+radial_segments = 12
+rings = 8
+
+[node name="Barrel" type="Node3D"]
+script = ExtResource("1")
+title = "Бочки с фитилём"
+hint = "Ставьте бочки: порох сыплется за вами. Красная кнопка — поджечь"
+icon = ExtResource("5")
+throws = Array[PackedScene]([ExtResource("6"), ExtResource("7")])
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Can" parent="." instance=ExtResource("3")]
+
+[node name="Match" parent="." instance=ExtResource("4")]
+
+[node name="Flame" type="MeshInstance3D" parent="Match"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.021, 0.146, -0.17)
+cast_shadow = 0
+mesh = SubResource("tongue")
+
+[node name="Veil" type="MeshInstance3D" parent="Match/Flame"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.016, 0)
+cast_shadow = 0
+mesh = SubResource("veil")
+
+[node name="Pour" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("9")
+script = ExtResource("8")

@@ -44,7 +44,7 @@ func _physics_process(_delta: float) -> void:
 	if hit.is_empty():
 		return
 	var power := ENERGY * Tuning.value("hammer")
-	if hit.collider:  # the ground
+	if hit.collider and not hit.collider is Keg:  # the ground
 		demolition.fx.hit(
 			load("res://materials/destruct/brick.tres"), hit.position, hit.normal, 300.0
 		)

@@ -91,20 +91,33 @@ func _equip() -> void:
 	for path in wanted:
 		scenes.append(load(path))
 	player.equip(demolition, scenes)
-	var charge := _charge()
-	_hud.show_charges(charge.call(&"count") if charge else 0)
-	if charge and not charge.is_connected(&"count_changed", _hud.show_charges):
-		charge.connect(&"count_changed", _hud.show_charges)
+	for item in player.tools:
+		if (
+			item.has_signal(&"count_changed")
+			and not item.is_connected(&"count_changed", _count_red)
+		):
+			item.connect(&"count_changed", _count_red)
 	_hud.show_tools(player.tools)
 	_hud.show_tool(player.tool(), player.tool_index)
+	_count_red()
 
 
-## The tool that waits for the red button, if it came along.
-func _charge() -> PlayerTool:
+## The tools that wait for the red button: the one in hand if it does, or else all of them.
+func _waiting() -> Array[PlayerTool]:
+	var list: Array[PlayerTool] = []
 	for item in player.tools:
-		if item.has_signal(&"count_changed"):
-			return item
-	return null
+		if item.has_signal(&"count_changed") and item.call(&"count") > 0:
+			if item == player.tool():
+				return [item]
+			list.append(item)
+	return list
+
+
+func _count_red(_count := 0) -> void:
+	var all := 0
+	for item in _waiting():
+		all += item.call(&"count")
+	_hud.show_charges(all)
 
 
 ## Shows all tools and what flies out of them for a few frames behind the loading screen.
@@ -152,9 +165,8 @@ func _act(action: StringName) -> void:
 		&"next_tool":
 			_take(player.tool_index + 1)
 		&"detonate":
-			var charge := _charge()
-			if charge:
-				charge.call(&"detonate")
+			for item in _waiting():
+				item.call(&"detonate")
 		&"slow_motion":
 			_slow = not _slow
 			Engine.time_scale = SLOW if _slow else 1.0
@@ -176,6 +188,7 @@ func _stop_acting(action: StringName) -> void:
 func _take(index: int) -> void:
 	player.take(index)
 	_hud.show_tool(player.tool(), player.tool_index)
+	_count_red()
 
 
 func _pause() -> void:

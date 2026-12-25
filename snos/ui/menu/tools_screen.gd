@@ -3,7 +3,7 @@ extends Screen
 ## All tools as on a list to tick off. The first touch tells about a tool, the next one takes it
 ## along or leaves it; a touch on the tick does so at once.
 
-const COLUMNS := 4
+const COLUMNS := 5
 const TELL := 400.0
 
 var _tiles: Array[ToolTile] = []

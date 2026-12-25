@@ -131,7 +131,9 @@ func _pin(rope: Rope) -> void:
 func _tear(rope: Rope) -> void:
 	var torn := randi() % 2
 	rope.ends[torn].held = false
-	_site.fx.spark(rope.ends[torn].at)
+	var at: Vector3 = rope.ends[torn].at
+	_site.fx.sounds.play("metal_hit", at, 0.7, 1.7)
+	_site.fx.ricochet(at, Vector3.DOWN * 0.5)
 
 
 func _draw() -> void:

@@ -71,6 +71,8 @@ const SURFACES := {
 	["concrete", Color(0.045, 0.28, 0.29), 0.4, {"splash": 0.0, "uv_scale": 3.0, "enamel": 1.0}],
 	"case_yellow":
 	["concrete", Color(0.60, 0.37, 0.04), 0.4, {"splash": 0.0, "uv_scale": 3.0, "enamel": 0.9}],
+	"case_lime":
+	["concrete", Color(0.30, 0.45, 0.02), 0.4, {"splash": 0.0, "uv_scale": 3.0, "enamel": 1.0}],
 	"signal_green": ["concrete", Color(0.20, 1.60, 0.40), 0.2, {"splash": 0.0, "enamel": 1.0}],
 	"cast_grey":
 	["concrete", Color(0.23, 0.23, 0.245), 0.3, {"splash": 0.0, "uv_scale": 6.0, "enamel": 0.6}],
@@ -80,8 +82,14 @@ const SURFACES := {
 	["concrete", Color(0.80, 0.80, 0.83), 0.2, {"splash": 0.0, "uv_scale": 3.0, "cast_metal": 1.0}],
 	"dark_steel":
 	["concrete", Color(0.24, 0.24, 0.26), 0.2, {"splash": 0.0, "uv_scale": 4.0, "cast_metal": 0.8}],
+	"blade":
+	["concrete", Color(0.62, 0.63, 0.66), 0.1, {"splash": 0.0, "uv_scale": 9.0, "cast_metal": 1.0}],
 	"cable":
 	["concrete", Color(0.42, 0.42, 0.44), 0.2, {"splash": 0.0, "uv_scale": 9.0, "cast_metal": 0.5}],
+	"barrel_red":
+	["concrete", Color(0.60, 0.05, 0.025), 0.5, {"splash": 0.0, "uv_scale": 2.5, "enamel": 0.9}],
+	"cord":
+	["concrete", Color(0.52, 0.40, 0.24), 1.4, {"splash": 0.0, "uv_scale": 9.0, "bump": 1.8}],
 	"olive": ["paint", Color(0.30, 0.34, 0.19), 1.0, {"splash": 0.0, "uv_scale": 1.5}],
 	# The brickworks: concrete, steel, machines.
 	"panel": ["concrete", Color(1.06, 1.03, 0.95), 0.8, {}],

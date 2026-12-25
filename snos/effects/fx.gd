@@ -68,14 +68,14 @@ func restore() -> void:
 ## A tool struck a surface.
 func hit(material: DestructMaterial, at: Vector3, normal: Vector3, energy: float) -> void:
 	var power := clampf(energy / 900.0, 0.3, 2.5)
-	chips(material, at + normal * 0.03, normal * 2.6 * power, 10 + int(8 * power), 1.0)
+	_crumbs(material, at + normal * 0.03, normal * 2.6 * power, 10 + int(8 * power), 1.0)
 	dust(material, at + normal * 0.08, normal * 0.9, 0.55 * power, 3)
 	sounds.play(material.hit_sound, at, 1.1, 1.0)
 
 
 ## A machine works on a surface, many times a second: little of everything and no sound.
 func grind(material: DestructMaterial, at: Vector3, push: Vector3, count: int) -> void:
-	chips(material, at, push, count, 0.7)
+	_crumbs(material, at, push, count, 0.7)
 	if _ground_at < Engine.get_physics_frames():
 		_ground_at = Engine.get_physics_frames() + 7
 		dust(material, at, push * 0.3, 0.42, 1)
@@ -101,7 +101,7 @@ func land(
 			size * 1.1 + loud,
 			1 + int(loud * 4)
 		)
-		chips(
+		_crumbs(
 			material,
 			at + Vector3.UP * 0.05,
 			Vector3.UP * minf(speed, 5.0) * 0.4,
@@ -133,7 +133,7 @@ func strain(material: DestructMaterial, at: Vector3, loud: bool) -> void:
 	if loud:
 		sounds.play(material.strain_sound, at, 0.9, 0.9)
 	dust(material, at, Vector3.DOWN * 0.7, 0.35, 1)
-	chips(material, at, Vector3.DOWN * 0.5, 3, 0.6)
+	_crumbs(material, at, Vector3.DOWN * 0.5, 3, 0.6)
 
 
 ## Pieces thrown by a blast draw streaks of dust behind them.
@@ -197,8 +197,11 @@ func burn(at: Vector3) -> void:
 	_chips[&"spark"].throw_along(at, up + _around() * 2.0, Color.WHITE, 0.4, 0.05)
 
 
-## Fire and smoke at the mouth of a gun.
+## Fire and smoke at the mouth of a gun; without power it is only compressed air.
 func muzzle(at: Vector3, way: Vector3, sound: String, power: float) -> void:
+	if power <= 0.0:
+		_puff(at, way, sound)
+		return
 	sounds.play(sound, at, 1.6, 1.0)
 	_flash.position = at
 	_flash.light_energy = 7.0 * power
@@ -216,19 +219,70 @@ func muzzle(at: Vector3, way: Vector3, sound: String, power: float) -> void:
 		_chips[&"spark"].throw_along(at, fly, Color.WHITE, randf_range(0.12, 0.35), 0.06)
 
 
-## A live wire tears.
-func spark(at: Vector3) -> void:
-	sounds.play("metal_hit", at, 0.7, 1.7)
-	for i in 14:
-		var fly := (_around() + Vector3.DOWN * 0.3) * randf_range(1.5, 5.0)
-		_chips[&"spark"].throw_along(at, fly, Color.WHITE, randf_range(0.3, 0.8), 0.05)
+## A white breath and a few sparks of the wheel.
+func _puff(at: Vector3, way: Vector3, sound: String) -> void:
+	sounds.play(sound, at, 1.3, 1.0)
+	for i in 5:
+		var breath := Color(0.86, 0.86, 0.84, 0.30)
+		_puffs.throw(
+			at + way * 0.12 * i, way * (1.5 + i * 1.5) + _around() * 0.4, breath, 0.6, 0.35
+		)
+	for i in 6:
+		var fly := way * randf_range(3.0, 7.0) + _around() * 1.2
+		_chips[&"spark"].throw_along(at, fly, Color.WHITE, randf_range(0.1, 0.25), 0.04)
+
+
+## A blade jumps off metal: a fan of sparks along its new way.
+func ricochet(at: Vector3, way: Vector3) -> void:
+	_glow(at, 4.0)
+	for i in _affordable(26):
+		var fly := (way + _around() * 0.7) * randf_range(3.0, 13.0)
+		_chips[&"spark"].throw_along(
+			at, fly, Color.WHITE, randf_range(0.2, 0.7), randf_range(0.04, 0.1)
+		)
+
+
+## Black grains run out of a can.
+func grains(at: Vector3, way: Vector3) -> void:
+	for i in 3:
+		var fly := way * randf_range(0.6, 1.0) + _around() * 0.12
+		_chips[&"crumb"].throw(at, fly, Color(0.05, 0.05, 0.05, 1), 0.9, randf_range(0.004, 0.009))
+
+
+## Powder burns here: sparks fly up, white smoke stays, the ground around is lit.
+func fuse(at: Vector3, way: Vector3) -> void:
+	_glow(at + Vector3.UP * 0.25, randf_range(1.2, 2.6))
+	for i in _affordable(4):
+		var fly := (Vector3.UP * 0.9 + way * 0.5 + _around() * 0.8) * randf_range(1.2, 4.0)
+		_chips[&"spark"].throw_along(
+			at, fly, Color.WHITE, randf_range(0.2, 0.55), randf_range(0.03, 0.07)
+		)
+	_flames.throw(
+		at + Vector3.UP * 0.05,
+		Vector3.UP * randf_range(0.5, 1.3) + _around() * 0.2,
+		Color(0.3, 0.28, 0.26, 1.8),
+		randf_range(0.18, 0.32),
+		randf_range(0.14, 0.26)
+	)
+	if randf() < 0.22 * ease + 0.06:
+		var up := Vector3.UP * randf_range(0.6, 1.3) + _around() * 0.25
+		var pale := Color(0.55, 0.54, 0.53, 0.17)
+		_puffs.throw(at + Vector3.UP * 0.1, up, pale, randf_range(0.8, 1.5), randf_range(0.25, 0.5))
+
+
+## The one lamp of all effects; a weaker light does not put out a stronger one.
+func _glow(at: Vector3, energy: float) -> void:
+	if _flash.light_energy <= energy:
+		_flash.position = at
+		_flash.light_energy = energy
+		_flash.visible = true
 
 
 func give_way(material: DestructMaterial, at: Vector3, area: float) -> void:
 	var size := clampf(sqrt(area), 0.05, 0.6)
 	sounds.play(material.break_sound, at, 0.35 + size, 1.2 - size * 0.5)
 	dust(material, at, Vector3.DOWN * 0.3, 0.25 + size, 1)
-	chips(material, at, Vector3.DOWN * 0.6, 3 + int(size * 10.0), 0.8)
+	_crumbs(material, at, Vector3.DOWN * 0.6, 3 + int(size * 10.0), 0.8)
 
 
 func come_loose(material: DestructMaterial, at: Vector3, volume: float) -> void:
@@ -245,7 +299,7 @@ func come_loose(material: DestructMaterial, at: Vector3, volume: float) -> void:
 ## A lump, a post or a trunk cracks into several.
 func snap(material: DestructMaterial, at: Vector3, volume: float) -> void:
 	var size := clampf(pow(volume, 1.0 / 3.0), 0.1, 1.2)
-	chips(material, at, Vector3.UP * 1.5, int(4 + size * 8.0), 0.9 + size * 0.6)
+	_crumbs(material, at, Vector3.UP * 1.5, int(4 + size * 8.0), 0.9 + size * 0.6)
 	if material.dust_amount > 0.0:
 		dust(material, at, Vector3.UP * 0.3, 0.3 + size, 1)
 
@@ -253,7 +307,7 @@ func snap(material: DestructMaterial, at: Vector3, volume: float) -> void:
 ## A piece too small to simulate turns into chips.
 func crumble(material: DestructMaterial, at: Vector3, velocity: Vector3, volume: float) -> void:
 	var size := pow(maxf(volume, 1e-7), 1.0 / 3.0)
-	chips(material, at, velocity * 0.8, clampi(int(size * 60.0), 3, 14), 1.0 + size * 3.0)
+	_crumbs(material, at, velocity * 0.8, clampi(int(size * 60.0), 3, 14), 1.0 + size * 3.0)
 	if material.dust_amount > 0.0:
 		dust(material, at, velocity * 0.2, 0.2 + size * 1.5, 1)
 	if material.chip == &"glass":
@@ -300,7 +354,9 @@ func explosion(at: Vector3, radius: float) -> void:
 		_scorch(at, radius * 1.3)
 
 
-func chips(material: DestructMaterial, at: Vector3, push: Vector3, count: int, size: float) -> void:
+func _crumbs(
+	material: DestructMaterial, at: Vector3, push: Vector3, count: int, size: float
+) -> void:
 	var pool := _chips[material.chip]
 	var spread := 0.7 + push.length() * 0.45
 	for i in _affordable(count):
@@ -338,12 +394,6 @@ func dust(material: DestructMaterial, at: Vector3, push: Vector3, size: float, c
 			randf_range(1.2, 2.6) * (0.7 + size * 0.5),
 			size * randf_range(0.8, 1.7) * (0.7 + 0.3 * amount)
 		)
-
-
-## For the speed test: a thick cloud that hangs for a few seconds.
-func cloud(at: Vector3, count: int) -> void:
-	for i in count:
-		_puffs.throw(at + _around() * 2.0, _around() * 0.3, Color(0.6, 0.5, 0.4, 0.5), 2.5, 3.5)
 
 
 func _around() -> Vector3:

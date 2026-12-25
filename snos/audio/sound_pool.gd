@@ -30,6 +30,13 @@ const VARIANTS := {
 	"pin": 1,
 	"hiss": 1,
 	"whistle": 1,
+	"disc_shot": 2,
+	"disc_cut": 3,
+	"disc_bounce": 3,
+	"disc_stick": 2,
+	"barrel_set": 2,
+	"strike": 1,
+	"fizz": 3,
 }
 const VOICES := 24
 const GAP := 0.05
