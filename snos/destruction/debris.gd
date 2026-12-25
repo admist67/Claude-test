@@ -45,6 +45,9 @@ var velocity := Vector3.ZERO
 ## What it started with.
 var kick := Vector3.ZERO
 var spin := Vector3.ZERO
+## 1 when a lone shard has taken enough blows to break once more, see Splinters.
+var worn := 0.0
+var waits := false
 var awake := true
 ## Has its place in the canvas since this very tick.
 var fresh := true

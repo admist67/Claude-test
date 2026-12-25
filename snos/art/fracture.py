@@ -335,6 +335,9 @@ class Structure:
         if self.mast: info["mast"] = True
         json.dump(info, open(f"{folder}/{self.name}.json", "w"))
         open(f"{folder}/{self.name}.bin", "wb").write(zlib.compress(bytes(blob), 9))
+        if not self.name.endswith("_far"):  # those are only looked at
+            import splinters
+            splinters.split(folder)
         tris = {k: sum(s["count"][1] // 3 for s in surfaces if s["kind"] == k) for k in ("whole", "shards")}
         print(f"{self.name}: {len(self.elements)} elements, {len(shards)} shards, {len(bonds)} bonds, tris {tris}, {len(blob) // 1024} KB")
         return self

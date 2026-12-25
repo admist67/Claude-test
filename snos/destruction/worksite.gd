@@ -116,9 +116,9 @@ func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
 	var debris: Debris = _debris.get(owner)
 	if debris:
 		across = debris.now.basis.inverse() * across
-		_wake(debris)
+		wake(debris)
 		if debris.shards.size() == 1:
-			_wear(debris, energy)
+			_wear(debris, hit.position, energy)
 			return
 	var broken := 0
 	var left := energy * (1.0 - SHAKEN)
@@ -134,7 +134,7 @@ func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
 	if owner == 0:
 		structure.hit_at(spot.point, _clock)
 	if debris and broken > 0:
-		_fall_apart(debris)
+		fall_apart(debris)
 
 
 ## What stood on the cut goes over, away from the one who saws.
@@ -225,7 +225,7 @@ func haul(rider: Dictionary, to: Vector3, work: float, delta: float) -> float:
 	rider.work = 0.0
 	_tear_out(structure, piece, held.bonds, way, at)
 	if debris:
-		_fall_apart(debris)
+		fall_apart(debris)
 	return 1.0
 
 
@@ -290,9 +290,10 @@ func _spend(structure: Structure, bond: int, energy: float) -> float:
 	return energy - need
 
 
-func _wear(debris: Debris, energy: float) -> void:
+func _wear(debris: Debris, at: Vector3, energy: float) -> void:
 	var material := debris.structure.material_of(debris.shards[0])
 	if debris.volume > SAWN_AWAY:
+		_splinters.hit(debris, at, energy, 0.0)
 		return
 	_worn[debris.id] = _worn.get(debris.id, 0.0) + energy
 	if _worn[debris.id] > minf(material.crumble * debris.volume, SAWN_COST):
@@ -303,7 +304,7 @@ func _wear(debris: Debris, energy: float) -> void:
 
 ## Pulls a piece that already lies or flies. Returns false if the rope cannot move it.
 func _drag(debris: Debris, at: Vector3, way: Vector3, distance: float, delta: float) -> bool:
-	_wake(debris)
+	wake(debris)
 	var pace := debris.velocity.dot(way)
 	var wanted := HAUL_SPEED * clampf(distance / 4.0, 0.35, 1.0)
 	var push := clampf((wanted - pace) * debris.mass, 0.0, PULL * delta)

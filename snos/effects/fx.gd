@@ -242,6 +242,14 @@ func come_loose(material: DestructMaterial, at: Vector3, volume: float) -> void:
 		shaken.emit(at, clampf(volume * 0.06, 0.05, 0.35))
 
 
+## A lump, a post or a trunk cracks into several.
+func snap(material: DestructMaterial, at: Vector3, volume: float) -> void:
+	var size := clampf(pow(volume, 1.0 / 3.0), 0.1, 1.2)
+	chips(material, at, Vector3.UP * 1.5, int(4 + size * 8.0), 0.9 + size * 0.6)
+	if material.dust_amount > 0.0:
+		dust(material, at, Vector3.UP * 0.3, 0.3 + size, 1)
+
+
 ## A piece too small to simulate turns into chips.
 func crumble(material: DestructMaterial, at: Vector3, velocity: Vector3, volume: float) -> void:
 	var size := pow(maxf(volume, 1e-7), 1.0 / 3.0)

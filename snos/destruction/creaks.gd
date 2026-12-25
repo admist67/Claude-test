@@ -74,7 +74,7 @@ func note(structure: Structure, answer: SupportGraph) -> void:
 		if structure.graph.bond_health[bond] > 0.0:
 			var wait := _wait(structure, bond, overloaded[bond], answer.bare.has(bond))
 			structure.failing[bond] = _site.clock() + wait
-			structure.doubts[bond] = CONFIRMED_LOOSE if structure.is_loose() else CONFIRMED
+			structure.doubts[bond] = CONFIRMED_LOOSE if structure.shaken > 0.0 else CONFIRMED
 			fresh.append(bond)
 	if not fresh.is_empty():
 		_creaking[structure.index] = true

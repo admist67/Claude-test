@@ -100,6 +100,7 @@ func _test_every_tree_falls() -> void:
 		_check(spent > 0.2, "a %s can be sawn" % kind)
 		await _wait(4.0)
 		var top := 0
+		var high := tree.box.end.y
 		for shard in tree.center.size():
 			if tree.center[shard].y > tree.center[top].y and tree.group[shard] > 0:
 				top = shard
@@ -108,7 +109,8 @@ func _test_every_tree_falls() -> void:
 			* tree.center[top]
 		)
 		print("a %s is felled in %.1f s, its top lies at %.1v" % [kind, spent, at])
-		_check(at.y < 2.5, "a %s does not stay on its stump" % kind)
+		# Lying in pieces it may still stick a branch up.
+		_check(at.y < high * 0.4, "a %s does not stay on its stump" % kind)
 		_check(at.dot(from * Vector3(1, 0, 1)) < 0.0, "a %s falls away" % kind)
 
 

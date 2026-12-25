@@ -25,6 +25,9 @@ const BLAST := 45.0
 const SHARDS := 0
 const WHOLE := 1
 const INSIDES := 2
+const BITS := 3
+const BIT_INSIDES := 4
+const KINDS := {"shards": SHARDS, "whole": WHOLE, "bits": BITS}
 ## The insides of broken pieces: the skin throws their shadow well enough without them.
 const CORE := "_core"
 const RAW: Array[String] = ["rebar", "wood_raw", "wood_end"]
@@ -44,9 +47,10 @@ var _state_dirty := false
 var _slots_dirty := 0
 var _used := 0
 var _free_slots: Array[int] = []
-# building number -> cluster -> mesh with that cluster's shards
+# building number -> cluster -> mesh with that cluster's shards; -1 - cluster has their pieces
 var _shard_meshes: Array[Dictionary] = []
-var _ranges: Array[Vector3i] = []
+# Of every building: its first number, then how many shards, elements and pieces it has.
+var _ranges: Array[Vector4i] = []
 var _put_away: Array[MeshInstance3D] = []
 
 
@@ -65,7 +69,8 @@ func add(structure: Structure, paint: Dictionary) -> void:
 	var plan := structure.blueprint
 	structure.shard_ident = _used
 	structure.element_ident = _used + plan.shard_count
-	_ranges.append(Vector3i(_used, plan.shard_count, plan.element_count))
+	var pieces := plan.bits.shard_count if plan.bits else 0
+	_ranges.append(Vector4i(_used, plan.shard_count, plan.element_count, pieces))
 	make_meshes(plan)
 	var is_small := plan.box.get_longest_axis_size() < SMALL
 	var reach := maxf(FLIGHT, plan.box.size.y * TOPPLE)
@@ -73,16 +78,16 @@ func add(structure: Structure, paint: Dictionary) -> void:
 		reach = maxf(reach, BLAST)
 	var by_cluster: Dictionary[int, MeshInstance3D] = {}
 	for key: Vector2i in plan.meshes:
-		if key.y == INSIDES:
+		if key.y == INSIDES or key.y == BIT_INSIDES:
 			continue
 		var node := _node(plan, key, paint)
 		node.transform = structure.place
 		add_child(node)
-		if key.y == SHARDS:  # shards fly about, a whole element never leaves its place
+		if key.y != WHOLE:  # shards fly about, a whole element never leaves its place
 			node.custom_aabb = plan.box.grow(reach)
 			node.visible = false
-			by_cluster[key.x] = node
-			var inside := Vector2i(key.x, INSIDES)
+			by_cluster[key.x if key.y == SHARDS else -1 - key.x] = node
+			var inside := Vector2i(key.x, INSIDES if key.y == SHARDS else BIT_INSIDES)
 			if plan.meshes.has(inside):
 				var core := _node(plan, inside, paint)
 				core.custom_aabb = node.custom_aabb
@@ -94,7 +99,7 @@ func add(structure: Structure, paint: Dictionary) -> void:
 		elif is_small:
 			node.visibility_range_end = FAR_SMALL
 	_shard_meshes.append(by_cluster)
-	_used += plan.shard_count + plan.element_count
+	_used += plan.shard_count + plan.element_count + pieces
 
 
 func _node(plan: Blueprint, key: Vector2i, paint: Dictionary) -> MeshInstance3D:
@@ -120,13 +125,13 @@ static func make_meshes(plan: Blueprint) -> void:
 		return
 	var skins := {}
 	for surface: Dictionary in plan.surfaces:
-		if surface.kind != "whole" and not _is_raw(surface.surface):
-			skins[int(surface.cluster)] = true
+		if not _is_raw(surface.surface):
+			skins[Vector2i(int(surface.cluster), KINDS[surface.kind])] = true
 	for surface: Dictionary in plan.surfaces:
 		# x: inside or not for whole elements, the cluster for shards.
-		var key := Vector2i(int(surface.cluster), WHOLE if surface.kind == "whole" else SHARDS)
-		if key.y == SHARDS and skins.has(key.x) and _is_raw(surface.surface):
-			key.y = INSIDES
+		var key := Vector2i(int(surface.cluster), KINDS[surface.kind])
+		if key.y != WHOLE and skins.has(key) and _is_raw(surface.surface):
+			key.y = INSIDES if key.y == SHARDS else BIT_INSIDES
 		if not plan.meshes.has(key):
 			plan.meshes[key] = ArrayMesh.new()
 			plan.mesh_surfaces[key] = []
@@ -161,6 +166,9 @@ func restore() -> void:
 	for at in _ranges:
 		for ident in range(at.x, at.x + at.y):
 			_state.encode_u16(ident * 4, HIDDEN)
+		var pieces := at.x + at.y + at.z
+		for ident in range(pieces, pieces + at.w):
+			_state.encode_u16(ident * 4, HIDDEN)
 	for meshes in _shard_meshes:
 		for cluster: int in meshes:
 			(meshes[cluster] as MeshInstance3D).visible = false
@@ -177,6 +185,19 @@ func crack_open(structure: Structure, element: int) -> void:
 		_state.encode_u16((structure.shard_ident + shard) * 4, STILL)
 	(_shard_meshes[structure.index][plan.element_cluster[element]] as MeshInstance3D).visible = true
 	_state_dirty = true
+
+
+## Gets ready to draw the pieces of a broken shard instead of it, as sooty as it was.
+func break_up(structure: Structure, shard: int, from: int, to: int) -> void:
+	hide_shard(structure, shard)
+	var plan := structure.blueprint
+	var pieces := structure.pieces()
+	for piece in range(from, to):
+		_state[(pieces.shard_ident + piece) * 4 + 3] = _state[
+			(structure.shard_ident + shard) * 4 + 3
+		]
+	var cluster := plan.element_cluster[plan.element[shard]]
+	(_shard_meshes[structure.index][-1 - cluster] as MeshInstance3D).visible = true
 
 
 func move_shard(structure: Structure, shard: int, slot: int) -> void:

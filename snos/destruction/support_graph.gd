@@ -204,6 +204,14 @@ func copy_for(
 	return copy
 
 
+## Shards without a single joint.
+func lie_loose(where: PackedVector3Array, kilograms: PackedFloat32Array) -> void:
+	center = where
+	mass = kilograms
+	first.resize(mass.size() + 1)
+	standing.resize(mass.size())
+
+
 ## A copy that another thread may solve while the game goes on breaking this one.
 func snapshot() -> SupportGraph:
 	var copy := SupportGraph.new()

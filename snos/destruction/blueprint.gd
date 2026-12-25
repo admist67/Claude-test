@@ -44,6 +44,10 @@ var frame := false
 var mast := false
 ## One convex shape per shard, points relative to the shard's centre.
 var shapes: Array[RID] = []
+## Big shards were cut once more: their pieces, a plan of its own without joints. Shard n breaks into
+## the pieces from parts_first[n] up to parts_first[n + 1], and those may break again.
+var bits: Blueprint
+var parts_first: PackedInt32Array
 ## What the canvas made of the surfaces, see ShardCanvas.
 var meshes: Dictionary[Vector2i, ArrayMesh] = {}
 var mesh_surfaces: Dictionary[Vector2i, Array] = {}
@@ -56,6 +60,7 @@ var slender := false
 ## For a tower: the joints that a level cut through it would meet, metre by metre.
 var cuts: Array[PackedInt32Array] = []
 
+var _masses: PackedFloat32Array
 var _bytes: PackedByteArray
 var _layout: Dictionary
 
@@ -72,8 +77,10 @@ static func read(building: String) -> Blueprint:
 ## Frees what the copies shared, once the map is gone.
 static func forget_all() -> void:
 	for building in _cache:
-		for shape in _cache[building].shapes:
-			PhysicsServer3D.free_rid(shape)
+		var plan := _cache[building]
+		for shape in plan.shapes + (plan.bits.shapes if plan.bits else [] as Array[RID]):
+			if shape.is_valid():
+				PhysicsServer3D.free_rid(shape)
 	_cache.clear()
 
 
@@ -82,6 +89,15 @@ static func materials() -> Array[DestructMaterial]:
 		for key in MATERIAL_ORDER:
 			_materials.append(load("res://materials/destruct/%s.tres" % key))
 	return _materials
+
+
+## Kilograms of every shard.
+func masses() -> PackedFloat32Array:
+	if _masses.is_empty():
+		_masses.resize(shard_count)
+		for shard in shard_count:
+			_masses[shard] = materials()[material[shard]].density * volume[shard] * fill[shard]
+	return _masses
 
 
 func surface_arrays(key: String) -> Array:
@@ -127,16 +143,49 @@ func _load(path: String) -> void:
 	bond_joint = _floats("bond_joint")
 	bond_middle = _vectors("bond_middle")
 	_make_shapes()
+	if info.has("bits"):
+		parts_first = _ints("bits_of_shard")
+		bits = _load_bits(int(info.bits.count))
+
+
+func _load_bits(count: int) -> Blueprint:
+	var plan := Blueprint.new()
+	plan.name = name
+	plan.loose = true
+	plan.shard_count = count
+	plan.center = _vectors("bits_center")
+	plan.volume = _floats("bits_volume")
+	plan.fill = _floats("bits_fill")
+	plan.radius = _floats("bits_radius")
+	plan.material = _ints("bits_material")
+	plan.element = _ints("bits_element")
+	plan.element_cluster = element_cluster
+	plan.element_count = element_count
+	plan.hull_first = _ints("bits_hull_first")
+	plan.hull = _vectors("bits_hull")
+	plan.parts_first = _ints("bits_of_bit")
+	plan.shapes.resize(count)
+	plan.masses()
+	return plan
+
+
+## Most pieces are never needed, so theirs are made when they break off.
+func need_shape(shard: int) -> void:
+	if not shapes[shard].is_valid():
+		shapes[shard] = _make_shape(shard)
+
+
+func _make_shape(shard: int) -> RID:
+	var shape := PhysicsServer3D.convex_polygon_shape_create()
+	PhysicsServer3D.shape_set_data(shape, hull.slice(hull_first[shard], hull_first[shard + 1]))
+	return shape
 
 
 func _make_shapes() -> void:
 	box = AABB(center[0], Vector3.ZERO)
 	var spread := box
 	for shard in shard_count:
-		var points := hull.slice(hull_first[shard], hull_first[shard + 1])
-		var shape := PhysicsServer3D.convex_polygon_shape_create()
-		PhysicsServer3D.shape_set_data(shape, points)
-		shapes.append(shape)
+		shapes.append(_make_shape(shard))
 		box = box.merge(AABB(center[shard], Vector3.ZERO).grow(radius[shard]))
 		spread = spread.expand(center[shard])
 	slender = mast or spread.size.y > SLENDER * maxf(spread.size.x, spread.size.z)

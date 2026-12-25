@@ -145,16 +145,16 @@ func _test_what_shakes_a_house_loose() -> void:
 	var house := _structure("test_house")
 	house.shake(48000.0, 0.0)
 	house.shake(48000.0, 3.0)
-	_check(not house.is_loose(), "rockets one after another leave the house sound")
+	_check(house.shaken == 0.0, "rockets one after another leave the house sound")
 	house.shake(42000.0, 3.2)
-	_check(house.is_loose(), "blasts at once shake it loose")
+	_check(house.shaken > 0.0, "blasts at once shake it loose")
 	house.restore()
 	house.shake(95000.0, 9.0)
 	_check(is_equal_approx(house.shaken, 95000.0 - Structure.BRIDGED), "a bomb shakes it alone")
 
 
 func _structure(building: String) -> Structure:
-	return Structure.new(building, Transform3D.IDENTITY, RID())
+	return Structure.new(Blueprint.read(building), Transform3D.IDENTITY, RID())
 
 
 func _test_building_stands(building: String) -> void:

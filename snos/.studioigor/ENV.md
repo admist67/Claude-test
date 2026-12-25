@@ -18,7 +18,7 @@ VERIFIED: yes
 
 ## Commands
 RUN: пользователь играет только на телефоне — push в main, APK из Releases
-TEST: for t in support_graph collapse controls; do godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_$t.gd; done
+TEST: for t in support_graph collapse controls splinters; do godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_$t.gd; done
 BUILD: push в main → .github/workflows/snos-apk.yml → релиз snos-0.1.N
 CAPTURE: mkdir -p .studioigor/captures && xvfb-run -a -s "-screen 0 1207x540x24" env -u VK_DRIVER_FILES VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json godot --audio-driver Dummy --path . --resolution 1207x540 --disable-vsync --fixed-fps 15 --script res://tools/shot_ground.gd -- "$PWD/.studioigor/captures/ruin" ruin
 EDITOR: none (облако без экрана)

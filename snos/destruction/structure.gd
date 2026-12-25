@@ -54,6 +54,8 @@ var place_back := Transform3D.IDENTITY
 ## Everything it consists of, in the world.
 var box := AABB()
 var bodies: Array[RID] = []
+## See pieces().
+var bits: Structure
 var total_mass := 0.0
 ## Centre of the untouched building's mass.
 var middle := Vector3.ZERO
@@ -90,20 +92,42 @@ var _bridged := 0.0
 var _blasted_at := -INF
 
 
-func _init(building: String, at: Transform3D, space: RID) -> void:
-	blueprint = Blueprint.read(building)
+## Of one that is `loose` nothing stands and nothing holds together.
+func _init(plan: Blueprint, at: Transform3D, space: RID, loose := false) -> void:
+	blueprint = plan
 	place = at
 	place_back = at.affine_inverse()
-	shapes = blueprint.shapes
-	box = place * blueprint.box
+	shapes = plan.shapes
+	center = place * plan.center
+	group.resize(plan.shard_count)
 	_space = space
-	center = place * blueprint.center
+	if not loose:
+		_put_up()
+
+
+func _put_up() -> void:
+	box = place * blueprint.box
 	bond_middle = place * blueprint.bond_middle
-	group.resize(blueprint.shard_count)
 	element_whole.resize(blueprint.element_count)
 	element_whole.fill(1)
 	_make_graph()
 	_make_bodies()
+
+
+## What its big shards break into, as a building of its own.
+func pieces() -> Structure:
+	if blueprint.bits == null:  # it is one of these itself
+		return self
+	if bits == null:
+		bits = Structure.new(blueprint.bits, place, _space, true)
+		bits.index = index
+		bits.shard_ident = element_ident + blueprint.element_count
+		bits.element_whole.resize(blueprint.element_count)
+		bits.group.fill(-1)
+		bits.total_mass = total_mass
+		bits.middle = middle
+		bits.graph.lie_loose(bits.center, blueprint.bits.masses())
+	return bits
 
 
 func stand_down(shard: int) -> void:
@@ -123,10 +147,6 @@ func shake(energy: float, clock: float) -> void:
 	_bridged = maxf(before, minf(energy, BRIDGED))
 	shaken += energy + before - _bridged
 	_blasted_at = clock
-
-
-func is_loose() -> bool:
-	return shaken > 0.0
 
 
 ## Remembers where these shards were. Wounds that have come to rest are forgotten, and so is what
@@ -180,6 +200,7 @@ func restore() -> void:
 		if not graph.standing[shard]:
 			PhysicsServer3D.body_set_space(bodies[shard], _space)
 	graph.restore()
+	bits = null
 	group.fill(0)
 	element_whole.fill(1)
 	failing.clear()
@@ -315,12 +336,8 @@ func root_toughness(shard: int) -> float:
 
 
 func _make_graph() -> void:
-	var count := blueprint.shard_count
-	graph.mass.resize(count)
-	for shard in count:
-		graph.mass[shard] = (
-			material_of(shard).density * blueprint.volume[shard] * blueprint.fill[shard]
-		)
+	graph.mass = blueprint.masses()
+	for shard in blueprint.shard_count:
 		total_mass += graph.mass[shard]
 		middle += center[shard] * graph.mass[shard]
 	middle /= total_mass
