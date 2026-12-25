@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://maps/site/site.gd" id="1"]
+[ext_resource type="AudioStream" path="res://audio/town_0.wav" id="2"]
+
+[node name="SiteMap" type="Node3D"]
+script = ExtResource("1")
+start = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 43)
+borders = Rect2(-50, -61, 100, 118)
+corner = Vector3(0, 0.05, 43)
+outwards = Vector3(0, 0, 1)
+inwards = Vector3(-0.1, 0, -1)
+look = "dusk"
+
+[node name="Town" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2")
+volume_db = -7.0
+autoplay = true
+bus = &"Nature"

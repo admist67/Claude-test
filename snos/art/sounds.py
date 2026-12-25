@@ -248,10 +248,26 @@ def evening(r):
     return o
 
 
+def town(r):
+    """What reaches a building site from the town at dusk: its hum, a few cars, two dogs, a loose rope on the crane."""
+    s = 24.0; n = round(R * s); x = np.arange(n) / R; slow = 0.8 + 0.2 * np.sin(2 * np.pi * x / s + 0.7)
+    o = ring_noise(r, s, 45, 190) * slow * 0.50 + ring_noise(r, s, 190, 620) * 0.10 + ring_noise(r, s, 700, 1500) * slow ** 2 * 0.02
+    for at, wide, loud, hi in ((3.4, 1.5, 0.20, 1100), (9.1, 2.1, 0.13, 800), (14.8, 1.3, 0.17, 1250), (20.3, 1.8, 0.11, 700)):
+        away = np.abs((x - at + s / 2) % s - s / 2); o += ring_noise(r, s, 230, hi) * np.exp(-(away / wide) ** 2) * loud
+    for f, loud, barks in ((410, 0.10, (5.2, 5.62, 6.5)), (560, 0.06, (7.1, 7.36, 7.62, 17.2, 17.5))):
+        for at in barks:
+            y = t(0.15); bend = f * (1 + 0.5 * np.sin(np.pi * y / 0.15)); tone = np.sin(2 * np.pi * np.cumsum(bend) / R)
+            bark = band(np.tanh(tone * 3) + noise(r, 0.15) * 0.4, 300, 1700) * np.sin(np.pi * y / 0.15) ** 0.7 * loud
+            for echo, share in ((0.0, 1.0), (0.21, 0.4), (0.47, 0.2)): put(o, bark, at + echo, share)
+    for at in (1.3, 1.62, 2.4, 11.2, 11.9, 12.1, 18.7, 19.5): put(o, modes(r, 0.9, [742, 1490, 2310, 3120], [0.30, 0.16, 0.08, 0.05], [1, 0.5, 0.35, 0.2]), at, r.uniform(0.012, 0.03))
+    for at, f in ((12.9, 150), (21.6, 128)): put(o, low(creak(r, f, 1.5, 4), 900) * 0.10, at)
+    return o
+
+
 COUNT = dict(cannon_shot=2, rocket_shot=2, reload=2, brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1,
              saw_run=1, saw_bite=1, breaker_run=1, winch_run=1, hook_shot=1, hook_bite=2, pin=1, hiss=1, whistle=1,
-             ui_tap=1, ui_tick=1, ui_back=1, ui_go=1, evening=1)
-LOOPS = {"wind", "evening", "saw_run", "saw_bite", "breaker_run", "winch_run"}
+             ui_tap=1, ui_tick=1, ui_back=1, ui_go=1, evening=1, town=1)
+LOOPS = {"wind", "evening", "town", "saw_run", "saw_bite", "breaker_run", "winch_run"}
 DRY = LOOPS | {"beep", "swing", "step", "place", "pin", "hiss", "ui_tap", "ui_tick", "ui_back"}
 if __name__ == "__main__":
     for name, n in COUNT.items():
@@ -260,4 +276,4 @@ if __name__ == "__main__":
             r = rng_of(f"{name}{i}"); x = globals()[name](r)
             if name not in DRY: x = yard(r, x, 0.32 if name in ("explosion", "cannon_shot") else 0.16, 1.2 if name in ("explosion", "cannon_shot") else 0.45)
             if name not in LOOPS: x = x[: np.nonzero(np.abs(x) > np.abs(x).max() * 0.002)[0][-1] + 1]; k = min(300, len(x)); x[-k:] *= np.linspace(1, 0, k)
-            wavfile.write(f"{sys.argv[1]}/{name}_{i}.wav", R, (x / np.abs(x).max() * (0.5 if name in ("wind", "evening") else 0.92) * 32767).astype(np.int16))
+            wavfile.write(f"{sys.argv[1]}/{name}_{i}.wav", R, (x / np.abs(x).max() * (0.5 if name in ("wind", "evening", "town") else 0.92) * 32767).astype(np.int16))

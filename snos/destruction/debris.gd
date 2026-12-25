@@ -19,6 +19,8 @@ const CONTACTS := 4
 ## How many times taller than wide a piece must be to go over, and how fast it starts, radians a second.
 const SLENDER := 1.7
 const TIPPING := 0.42
+## The arms of a crane do not count for more than so many metres of width.
+const MAST := 3.0
 ## A factory chimney: from this height on it turns about its foot, slowly at first, and does not
 ## find its balance on the rubble under it before it leans that much, radians.
 const STACK := 13.0
@@ -86,9 +88,10 @@ var _touching := 0.0
 var _grating := false
 
 
-## Shards that have just come loose, with the push they got. `parent` is the piece they broke off.
+## Shards that have just come loose, with the push they got. `parent` is the piece they broke off,
+## `turn` its spin; without a parent it is the side the building was cut from when they let go.
 static func gather(
-	from: Structure, loose: PackedInt32Array, parent: Debris, turning: Vector3
+	from: Structure, loose: PackedInt32Array, parent: Debris, turn: Vector3
 ) -> Debris:
 	var debris := Debris.new()
 	var graph := from.graph
@@ -114,14 +117,20 @@ static func gather(
 			twist += arm.cross(from.kicks[shard]) * graph.mass[shard]
 			from.kicks.erase(shard)
 	# A push that is stronger on one side turns the piece; a lone shard tumbles as it was hit.
-	debris.spin = turning + twist / (debris.mass * maxf(debris.reach * debris.reach * 0.35, 0.01))
+	debris.spin = (
+		(turn if parent else Vector3.ZERO)
+		+ twist / (debris.mass * maxf(debris.reach * debris.reach * 0.35, 0.01))
+	)
 	if parent == null and debris.kick.length_squared() > 1.0:
 		var wild := Vector3(randfn(0.0, 1.0), randfn(0.0, 1.0), randfn(0.0, 1.0))
 		debris.spin += wild * minf(debris.kick.length() * 0.12 / maxf(debris.reach, 0.1), 5.0)
 	debris.velocity = debris.kick
 	debris._height = size.size.y
-	if parent == null and size.size.y > SLENDER * maxf(size.size.x, size.size.z):
-		debris._tip()
+	var wide := maxf(size.size.x, size.size.z)
+	if from.blueprint.mast:
+		wide = minf(wide, MAST)
+	if parent == null and size.size.y > SLENDER * wide:
+		debris._tip(turn)
 	elif parent and debris._height > STACK:
 		debris._over = parent._over
 	debris.spin = debris.spin.limit_length(MOST_SPIN)
@@ -141,10 +150,10 @@ static func gather(
 
 
 ## A tower or a tree does not sit down on its stump: it goes over, towards the side it was cut from.
-func _tip() -> void:
+func _tip(side: Vector3) -> void:
 	var way := Vector3(-kick.x, 0, -kick.z)
 	if way.length() < FEEBLE * mass / structure.total_mass:
-		way = structure.wound * Vector3(1, 0, 1)
+		way = side * Vector3(1, 0, 1)
 	if way.length_squared() < 1e-6:
 		way = Vector3(randfn(0.0, 1.0), 0, randfn(0.0, 1.0))
 	var over := Vector3.UP.cross(way.normalized())

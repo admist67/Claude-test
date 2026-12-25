@@ -38,6 +38,10 @@ var name := ""
 var loose := false
 ## Joules it goes off with once it is broken; 0 for what does not burn.
 var fuel := 0.0
+## Floors on columns: what stands over a hole goes down with it, however high the house is.
+var frame := false
+## Goes over whole like a chimney, however far its arms reach: a crane.
+var mast := false
 ## One convex shape per shard, points relative to the shard's centre.
 var shapes: Array[RID] = []
 ## What the canvas made of the surfaces, see ShardCanvas.
@@ -100,6 +104,8 @@ func _load(path: String) -> void:
 	)
 	loose = info.loose
 	fuel = info.get("fuel", 0.0)
+	frame = info.get("frame", false)
+	mast = info.get("mast", false)
 	_layout = info.arrays
 	surfaces = info.surfaces
 	shard_count = int(info.shards)
@@ -133,7 +139,7 @@ func _make_shapes() -> void:
 		shapes.append(shape)
 		box = box.merge(AABB(center[shard], Vector3.ZERO).grow(radius[shard]))
 		spread = spread.expand(center[shard])
-	slender = spread.size.y > SLENDER * maxf(spread.size.x, spread.size.z)
+	slender = mast or spread.size.y > SLENDER * maxf(spread.size.x, spread.size.z)
 	if slender:
 		_make_cuts()
 

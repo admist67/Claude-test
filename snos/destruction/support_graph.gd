@@ -68,6 +68,8 @@ var wounds := PackedVector3Array()
 ## weak. Without any blow a collapse goes on as far as it can.
 var blows := PackedVector3Array()
 var room := 0.0
+## A frame of columns: a collapse dies away to the sides, not upwards.
+var frame := false
 ## By how much more a joint must be strained by now, because the last blow was long ago.
 var tired := 0.0
 ## Metres from each overloaded joint to the nearest wound.
@@ -211,6 +213,7 @@ func snapshot() -> SupportGraph:
 		&"bond_middle",
 		&"bond_width",
 		&"anchored",
+		&"frame",
 		&"first",
 		&"links",
 		&"link_bonds",
@@ -327,24 +330,36 @@ func _measure_wounds() -> void:
 		var reach := 0.0
 		for hole in holes:
 			var felt := NEAR + FELT * hole.box.get_longest_axis_size()
-			if not hole.box.grow(felt).has_point(point):
+			var level := minf(point.y, hole.box.end.y) if frame else point.y
+			if not hole.box.grow(felt).has_point(Vector3(point.x, level, point.z)):
 				continue
-			for wound in hole.wounds:
-				var distance := point.distance_squared_to(wound)
-				if distance < nearest:
-					nearest = distance
-					reach = felt
+			var distance := _nearest(point, hole.wounds)
+			if distance < nearest:
+				nearest = distance
+				reach = felt
 		nearest = sqrt(nearest)
 		var asked := 1.0 + SPREADS * (nearest - NEAR)
 		if not blows.is_empty():
-			var far := INF
-			for blow in blows:
-				far = minf(far, point.distance_squared_to(blow))
-			asked += maxf(sqrt(far) - room, 0.0) * DIES_AWAY + tired
+			var far := sqrt(_nearest(point, blows))
+			asked += maxf(far - room, 0.0) * DIES_AWAY + tired
 		if nearest <= reach and overloaded[bond] >= asked:
 			away[bond] = nearest
 		else:
 			overloaded.erase(bond)
+
+
+## Square of the metres from a joint to the nearest of these wounds or blows. In a frame those
+## upwards do not count: with its columns gone all floors over the hole hang in the air alike.
+func _nearest(point: Vector3, spots: PackedVector3Array) -> float:
+	var least := INF
+	if frame:
+		for spot in spots:
+			spot.y = maxf(spot.y, point.y)
+			least = minf(least, point.distance_squared_to(spot))
+		return least
+	for spot in spots:
+		least = minf(least, point.distance_squared_to(spot))
+	return least
 
 
 ## Wounds near each other are one hole; two holes at two ends of a building are not a big one.

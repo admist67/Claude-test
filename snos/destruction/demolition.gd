@@ -810,6 +810,7 @@ func _take_answer(structure: Structure, answer: SupportGraph) -> void:
 func _let_go(structure: Structure, shards: PackedInt32Array, first := false) -> void:
 	var box := AABB(structure.center[shards[0]], Vector3.ZERO)
 	var lost_before := structure.lost_mass
+	var side := structure.side()  # later cuts of the stump do not turn what falls already
 	for shard in shards:
 		structure.stand_down(shard)
 		box = box.expand(structure.center[shard])
@@ -820,7 +821,9 @@ func _let_go(structure: Structure, shards: PackedInt32Array, first := false) -> 
 		structure.wound_at(hole, _clock)
 	_disturbed.append(box.grow(0.3))
 	fallen_in_a_row += shards.size()
-	var next := {"structure": structure, "shards": shards}
+	if side.is_zero_approx():
+		side = structure.side()
+	var next := {"structure": structure, "shards": shards, "side": side}
 	if first:
 		_pending.push_front(next)
 	else:
@@ -834,17 +837,17 @@ func _spawn_pending() -> void:
 		var next: Dictionary = _pending.pop_front()
 		# Blows may have cut the group further while it waited.
 		for part in (next.structure as Structure).graph.split(next.shards):
-			_launch(next.structure, part, null, Vector3.ZERO)
+			_launch(next.structure, part, null, next.side)
 			bodies += 1
 		shards += (next.shards as PackedInt32Array).size()
 
 
 ## Makes one body out of shards that hold together. `parent` is the debris they broke off from.
-## Returns null if they went to crumbs.
+## `turn` as in Debris.gather(). Returns null if they went to crumbs.
 func _launch(
-	structure: Structure, shards: PackedInt32Array, parent: Debris, spin: Vector3
+	structure: Structure, shards: PackedInt32Array, parent: Debris, turn: Vector3
 ) -> Debris:
-	var debris := Debris.gather(structure, shards, parent, spin)
+	var debris := Debris.gather(structure, shards, parent, turn)
 	var at := debris.now.origin
 	var material := structure.material_of(shards[0])
 	if shards.size() == 1 and debris.volume < material.crumb_volume * Tuning.value("crumbs"):

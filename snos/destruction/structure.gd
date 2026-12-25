@@ -13,9 +13,15 @@ const HOLLOW := 0.3
 const LEFT_STANDING := 0.1
 ## Share of the mass after whose loss it matters little on which side the next piece goes.
 const FIRST_LOSS := 0.01
+## A metre straight down in a frame, against 1.0 in a house with walls.
+const FRAME_DOWN := 0.2
 ## Metres past the outermost joint of a section where it still bears.
 const TOE := 0.15
 const HINGE_STRAIN := 4.0
+## A smaller share of the mass than this is only a stump: it does not say where the rest goes over.
+const STUB := 0.01
+## Above this share of its height the arms of a crane and their ropes hold each other.
+const CROWN := 0.75
 ## Seconds without a loss after which the next blow starts a collapse of its own.
 const WOUND_HEALS := 2.5
 ## Explosions with no more than so many seconds between them shake a building loose together.
@@ -56,8 +62,10 @@ var blown_at := -INF
 ## Joules of the explosions that hurt it together, without what a building bridges. They shake it
 ## loose until it has come to rest.
 var shaken := 0.0
-## Points from the middle to where the first pieces were lost: a tower goes over that way.
+## Points from the middle to where the first pieces were lost.
 var wound := Vector3.ZERO
+## Where a tower leans whose last joints began to open; see side().
+var lean := Vector3.ZERO
 var needs_solve := false
 ## Overloaded bonds and the moment they give way.
 var failing: Dictionary[int, float] = {}
@@ -101,7 +109,10 @@ func _init(building: String, at: Transform3D, space: RID) -> void:
 func stand_down(shard: int) -> void:
 	graph.standing[shard] = 0
 	var early := exp(-lost_mass / (total_mass * FIRST_LOSS))
-	wound += (center[shard] - middle) * graph.mass[shard] * early
+	var torn := (center[shard] - middle) * graph.mass[shard] * early
+	wound += torn
+	if not lean.is_zero_approx():
+		lean += torn
 	lost_mass += graph.mass[shard]
 	PhysicsServer3D.body_set_space(bodies[shard], RID())
 
@@ -184,6 +195,7 @@ func restore() -> void:
 	_bridged = 0.0
 	_blasted_at = -INF
 	wound = Vector3.ZERO
+	lean = Vector3.ZERO
 	_wounded_at = -INF
 	needs_solve = false
 
@@ -193,9 +205,14 @@ func free_bodies() -> void:
 		PhysicsServer3D.free_rid(body)
 
 
+## A tower goes over to this side.
+func side() -> Vector3:
+	return wound if lean.is_zero_approx() else lean
+
+
 ## A tower leans towards its wound: behind it the joints open, nothing is squeezed out there.
 func is_back(bond: int) -> bool:
-	return blueprint.slender and ((bond_middle[bond] - middle) * Vector3(1, 0, 1)).dot(wound) < 0.0
+	return blueprint.slender and ((bond_middle[bond] - middle) * Vector3(1, 0, 1)).dot(side()) < 0.0
 
 
 ## A tower breaks where its weight is no longer over what is left of the section or of its legs: the
@@ -212,28 +229,39 @@ func hinge() -> Dictionary[int, float]:
 	for shard in center.size():
 		if graph.standing[shard]:
 			var level := clampi(int(center[shard].y - box.position.y), 0, levels - 1)
+			if _is_aside(center[shard]):  # hangs from the jib, however low
+				level = levels - 1
 			above[level] += graph.mass[shard]
 			moment[level] += graph.mass[shard] * _from_middle(center[shard])
 	for level in range(levels - 2, -1, -1):
 		above[level] += above[level + 1]
 		moment[level] += moment[level + 1]
-	for level in range(1, levels):
+	for level in range(1, int(levels * CROWN) if blueprint.mast else levels):
 		var sound := PackedInt32Array()
 		var spots := PackedVector2Array()
 		for bond in blueprint.cuts[level]:
-			if graph.bond_health[bond] > 0.0:
+			if graph.bond_health[bond] > 0.0 and not _is_aside(bond_middle[bond]):
 				sound.append(bond)
 				spots.append(_from_middle(bond_middle[bond]))
-		if sound.is_empty() or above[level] <= 0.0:
+		if sound.is_empty() or above[level] <= total_mass * STUB:
 			continue
 		var way := _overhang(spots, moment[level] / above[level])
 		if way == Vector2.ZERO:
 			continue
-		wound = Vector3(way.x, 0, way.y) * wound.length()
+		if blueprint.mast:  # the next leg gives way too, on the side of the blast
+			var blast := Vector2(wound.x, wound.z).normalized()
+			if way.dot(blast) > 0.0:
+				way = (way + blast).normalized()
+		lean = Vector3(way.x, 0, way.y) * side().length()
 		for bond in sound:
 			joints[bond] = HINGE_STRAIN
 		return joints
 	return joints
+
+
+## Not in the mast of a crane but out on its arms.
+func _is_aside(point: Vector3) -> bool:
+	return blueprint.mast and _from_middle(point).length() > Debris.MAST
 
 
 func _from_middle(point: Vector3) -> Vector2:
@@ -244,7 +272,7 @@ func _from_middle(point: Vector3) -> Vector2:
 func _overhang(joints: PackedVector2Array, weight: Vector2) -> Vector2:
 	var most := 0.0
 	var worst := Vector2.ZERO
-	var toward := Vector2(wound.x, wound.z).angle()
+	var toward := Vector2(side().x, side().z).angle()
 	for i in SIDES:
 		var way := Vector2.from_angle(toward + i * TAU / SIDES)
 		var edge := -INF
@@ -306,6 +334,7 @@ func _calculate_strength() -> void:
 	var pattern := SupportGraph.new()
 	pattern.mass = graph.mass
 	pattern.anchored = blueprint.anchored
+	pattern.frame = blueprint.frame
 	pattern.center = center
 	pattern.bond_middle = bond_middle
 	pattern.bond_a = blueprint.bond_a
@@ -344,7 +373,11 @@ func _capacity(down: float, compression: float, shear: float, tension: float) ->
 	return lerpf(shear, compression, down) if down > 0.0 else lerpf(shear, tension, -down)
 
 
+## What a metre of the way to the ground costs. In a frame the weight goes down the next column and
+## does not wander along the slabs to the core: with the columns gone, what they carried comes down.
 func _cost(down: float, span: float) -> int:
+	if blueprint.frame and down > 0.0:
+		return ceili(span * 10.0 * lerpf(2.6, FRAME_DOWN, smoothstep(0.0, 0.6, down)))
 	return ceili(span * 10.0 * (lerpf(2.6, 1.0, down) if down > 0.0 else lerpf(2.6, 5.0, -down)))
 
 

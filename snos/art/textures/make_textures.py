@@ -94,6 +94,61 @@ def tex_brick(rng, out, name="brick"):
     finish(name, out, col, h, 0.93 - 0.08 * face, metres=2.08)
 
 
+def tex_block(rng, out):
+    """Pale blocks of aerated concrete, 52 by 30 cm, glued with thin joints that were smeared here and there."""
+    rows, cols = 7, 4
+    warp = (noise(rng, 16, 1.6) - 0.5) * 0.02
+    v = Y * rows + warp; row = np.floor(v).astype(int)
+    u = X * cols + (row % 2) * 0.5 + warp; col = np.floor(u).astype(int)
+    fu, fv = u - col, v - row
+    edge = np.minimum(np.minimum(fv, 1 - fv) * 300, np.minimum(fu, 1 - fu) * 520)
+    ident = (row % rows) * cols + col % cols
+    grain, pores, dirt, chip = noise(rng, 90, 0.7), noise(rng, 180, 0.3), noise(rng, 3, 1.8, (1, 0.35)), noise(rng, 26, 1.3)
+    face = smooth(2.0, 5.0, edge - np.maximum(chip - 0.62, 0) * 60)
+    glue = smooth(0.62, 0.72, noise(rng, 9, 1.4)) * (1 - smooth(6, 16, edge))
+    r = rng.random(64)[ident]
+    c = mix(rgb(186, 184, 176), rgb(208, 206, 198), r) * (0.88 + 0.16 * grain[..., None])
+    c = mix(c, c * 0.72, smooth(0.72, 0.86, pores))
+    c = mix(rgb(120, 116, 108), c, face)
+    c = mix(c, rgb(168, 164, 154), glue * 0.8)
+    c = mix(c, c * rgb(168, 156, 134), smooth(0.45, 0.95, dirt) * 0.7)
+    finish("block", out, c, face * 4 + glue * 2 + grain * 0.8 - smooth(0.72, 0.86, pores) * 1.0, 0.95, metres=2.08)
+
+
+def tex_brick_silicate(rng, out):
+    """White sand-lime bricks in grey mortar: even, a few yellowish ones, chipped edges, faint streaks of rain."""
+    edge, ident, fu, fv = brick_layout(rng)
+    chip, grain, rain = noise(rng, 30, 1.3), noise(rng, 110, 0.7), noise(rng, 3, 1.5, (0.12, 1))
+    r, r2 = rng.random(300)[ident], rng.random(300)[ident]
+    face = smooth(3.0, 5.5, edge - (chip - 0.45) * 5)
+    base = mix(rgb(186, 182, 174), rgb(206, 203, 196), r)
+    base = mix(base, rgb(200, 188, 162), (r2 < 0.16).astype(float) * 0.7)
+    base = base * (0.90 + 0.18 * grain[..., None])
+    mortar = mix(rgb(150, 146, 139), rgb(172, 168, 160), noise(rng, 60, 1.0))
+    col = mix(mortar, base, face)
+    col = mix(col, col * rgb(196, 188, 174), smooth(0.45, 0.95, rain) * 0.6)
+    h = face * (7 + (rng.random(300)[ident] - 0.5) * (fu - 0.5) * 2 + r2 * 1.5) + grain * 0.9 + chip * 1.0
+    finish("brick_silicate", out, col, h, 0.94 - 0.05 * face, metres=2.08, bump=0.5)
+
+
+def tex_net(rng, out):
+    """One panel of the cloth on a scaffold: woven strips, hanging folds, hems with eyelets, dust and faded folds. Pale,
+    the surface library gives the colour."""
+    fold = noise(rng, 1.2, 2.7, (0.13, 1)) * 0.85 + noise(rng, 3, 2.0, (0.16, 1)) * 0.15
+    strips = 0.5 + 0.5 * np.sin(2 * np.pi * X * 128) * np.sign(np.sin(2 * np.pi * Y * 64))
+    grain, dust = noise(rng, 120, 0.6), noise(rng, 3, 1.7, (0.5, 1))
+    side = np.minimum(np.minimum(X, 1 - X) * 2.5, np.minimum(Y, 1 - Y) * 2.0)  # metres from the edge of the panel
+    hem = 1 - smooth(0.045, 0.052, side)
+    sewn = np.exp(-((side - 0.047) / 0.003) ** 2) * (np.sin(2 * np.pi * (X + Y) * 90) > -0.2)
+    near = lambda a, step: np.abs((a / step + 0.5) % 1 - 0.5) * step
+    ring = np.minimum(np.hypot(near(X * 2.5 + 0.25, 0.5), np.minimum(Y, 1 - Y) * 2.0 - 0.024), np.hypot(near(Y * 2.0 + 0.25, 0.5), np.minimum(X, 1 - X) * 2.5 - 0.024))
+    tone = 0.54 + 0.46 * fold + (strips - 0.5) * 0.16 + (grain - 0.5) * 0.16 + hem * 0.10 - sewn * 0.18
+    col = np.repeat(tone[..., None], 3, 2) * rgb(214, 214, 208)
+    col = mix(col, rgb(196, 188, 166), smooth(0.55, 1.0, dust) * 0.40 + smooth(0.80, 1.0, Y) * 0.22)
+    col = mix(col, rgb(150, 150, 146), (ring < 0.016).astype(float)); col = mix(col, rgb(20, 20, 20), (ring < 0.008).astype(float))
+    finish("net", out, col, fold * 95 + strips * 1.2 + hem * 1.5 - sewn * 1.5, 0.92, metres=2.5)
+
+
 def tex_brick_core(rng, out):
     """The broken inside of a wall: rough clay, mortar smears."""
     edge, ident, _, _ = brick_layout(rng)
@@ -368,6 +423,58 @@ def tex_sign_village(rng, out):
     rust = smooth(0.68, 0.8, rust)[..., None]
     col = col * (1 - rust) + rgb(120, 66, 36) * rust
     Image.fromarray((col * 255).astype(np.uint8)).save(f"{out}/sign_village_a.webp", quality=92)
+
+
+def tex_sign_site(rng, out):
+    """The board at the gate: the house as it was to be, who builds it, and the year in which it was to be done."""
+    from PIL import ImageDraw, ImageFont, ImageFilter
+    w, h, q = 1280, 720, 2
+    im = Image.new("RGB", (w * q, h * q)); d = ImageDraw.Draw(im)
+    box = lambda x0, y0, x1, y1, c: d.rectangle((x0 * q, y0 * q, x1 * q, y1 * q), fill=c)
+    font = lambda size, bold=True: ImageFont.truetype(f"/usr/share/fonts/truetype/dejavu/DejaVuSans{'-Bold' if bold else ''}.ttf", size * q)
+    for y in range(h * q):  # sky of a brochure
+        f = min(y / (430 * q), 1.0); d.line((0, y, w * q, y), fill=tuple(int(a + (b - a) * f) for a, b in zip((70, 140, 205), (214, 232, 240))))
+    for cx, cy, r in ((150, 110, 34), (200, 96, 46), (255, 112, 36), (700, 70, 26), (738, 60, 36), (780, 72, 26)): d.ellipse([v * q for v in (cx - r * 1.4, cy - r * 0.6, cx + r * 1.4, cy + r * 0.6)], fill=(240, 246, 248))
+    box(0, 420, w, 520, (104, 158, 74)); box(0, 470, w, 520, (128, 176, 92))
+    for x in range(0, 860, 46):  # trees behind
+        r = 26 + int(rng.random() * 14); y = 408 - int(rng.random() * 14); d.ellipse([v * q for v in (x - r, y - r, x + r, y + r)], fill=(74 + int(rng.random() * 24), 128 + int(rng.random() * 20), 66))
+    def house(x, y, cols, floors, cw, fh, wall, stripe):
+        W, H = cols * cw, floors * fh
+        box(x, y - H, x + W, y, wall); box(x - 5, y - H - 9, x + W + 5, y - H, (120, 60, 46))
+        for c in range(cols):
+            if c % 4 == 1: box(x + c * cw, y - H, x + (c + 1) * cw, y - fh, stripe)
+            for f in range(floors):
+                a, b = x + c * cw + cw * 0.2, y - (f + 1) * fh + fh * 0.22
+                box(a, b, a + cw * 0.6, b + fh * 0.52, (92, 140, 178)); box(a + cw * 0.28, b, a + cw * 0.32, b + fh * 0.52, (236, 240, 240))
+                if c % 4 == 1: box(a - 3, b + fh * 0.4, a + cw * 0.6 + 3, b + fh * 0.62, (232, 226, 210))
+        d.polygon([v * q for v in (x + W, y - H, x + W + 40, y - H + 16, x + W + 40, y, x + W, y)], fill=tuple(int(v * 0.72) for v in wall))
+    house(470, 470, 9, 5, 34, 36, (226, 214, 190), (190, 96, 64))
+    house(90, 486, 9, 9, 36, 40, (238, 232, 216), (204, 112, 70))
+    for x in (60, 440, 480, 800, 846):  # young limes and a car or two in front
+        d.ellipse([v * q for v in (x - 22, 440, x + 22, 492)], fill=(62, 122, 58)); box(x - 2, 484, x + 2, 508, (92, 70, 50))
+    for x, c in ((250, (190, 40, 36)), (590, (240, 240, 240)), (690, (40, 70, 130))):
+        d.rounded_rectangle([v * q for v in (x, 500, x + 66, 517)], 6 * q, fill=c); d.rounded_rectangle([v * q for v in (x + 14, 489, x + 52, 504)], 6 * q, fill=c); box(x + 18, 492, x + 48, 500, (60, 80, 96))
+    box(0, 518, w, h, (24, 62, 112)); box(0, 512, w, 520, (232, 176, 44))
+    box(880, 0, w, 512, (244, 244, 238)); box(880, 0, w, 74, (206, 60, 36))
+    d.text((1080 * q, 38 * q), "ПАСПОРТ ОБЪЕКТА", font=font(28), fill=(255, 255, 255), anchor="mm")
+    lines = (("Объект:", "9-этажный жилой дом"), ("Секций:", "4"), ("Квартир:", "168"), ("Застройщик:", "ООО «Стройпуть»"), ("Подрядчик:", "СУ № 17"), ("Начало работ:", "март 2008 г."))
+    for i, (a, b) in enumerate(lines):
+        d.text((902 * q, (104 + i * 52) * q), a, font=font(18, False), fill=(90, 90, 90)); d.text((902 * q, (124 + i * 52) * q), b, font=font(23), fill=(26, 30, 40))
+    d.text((902 * q, 424 * q), "Окончание работ:", font=font(18, False), fill=(90, 90, 90)); d.text((902 * q, 446 * q), "IV кв. 2009 г.", font=font(34), fill=(206, 40, 28))
+    d.text((640 * q, 578 * q), "ЖИЛОЙ КОМПЛЕКС «РАССВЕТ»", font=font(66), fill=(255, 255, 255), anchor="mm")
+    d.text((640 * q, 655 * q), "ваш новый дом уже скоро", font=font(40, False), fill=(240, 200, 90), anchor="mm")
+    im = im.resize((w, h), Image.LANCZOS)
+    col = np.asarray(im).astype(float) / 255
+    size = lambda a: np.array(Image.fromarray((a * 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)) / 255
+    col = col * (0.84 + 0.2 * size(noise(rng, 5, 1.6)))[..., None] * 0.86 + 0.12  # ten summers of sun
+    streak = np.repeat(rng.random((1, w)), h, 0) * np.linspace(0.25, 1.0, h)[:, None]
+    col = col * (1 - 0.16 * streak[..., None] ** 2)
+    grey = smooth(0.70, 0.82, size(noise(rng, 6, 1.4)))[..., None] * 0.75  # where the film has come off
+    col = col * (1 - grey) + rgb(166, 162, 152) * grey
+    edge = np.minimum.reduce([np.arange(w)[None].repeat(h, 0), w - 1 - np.arange(w)[None].repeat(h, 0), np.arange(h)[:, None].repeat(w, 1), h - 1 - np.arange(h)[:, None].repeat(w, 1)])
+    rust = (smooth(0.55, 0.75, size(noise(rng, 7, 1.5))) * np.clip(1 - edge / 60, 0, 1))[..., None]
+    col = col * (1 - rust) + rgb(120, 66, 36) * rust
+    Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8)).save(f"{out}/sign_site_a.webp", quality=90)
 
 
 ALL = {k[4:]: v for k, v in globals().items() if k.startswith("tex_")}

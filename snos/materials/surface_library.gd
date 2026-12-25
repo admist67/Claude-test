@@ -105,6 +105,17 @@ const SURFACES := {
 	"ballast": ["dirt", Color(0.80, 0.78, 0.76), 0.25, {"splash": 0.0, "bump": 2.2}],
 	"sleeper": ["wood_old", Color(0.42, 0.36, 0.32), 0.6, {"splash": 0.0}],
 	"rail": ["rust", Color(0.62, 0.50, 0.44), 0.7, {"splash": 0.0, "metal": 0.12}],
+	# The building site.
+	"net_green": ["net", Color(0.21, 0.56, 0.38), 1.0, {"splash": 0.0}],
+	"fence_sheet": ["paint", Color(0.24, 0.36, 0.42), 0.9, {}],
+	"hut_blue": ["paint", Color(0.23, 0.40, 0.55), 0.8, {}],
+	"hut_orange": ["paint", Color(0.80, 0.34, 0.12), 0.9, {}],
+	"truck_white": ["paint", Color(0.86, 0.86, 0.82), 0.8, {}],
+	"toilet_blue": ["concrete", Color(0.16, 0.36, 0.56), 0.5, {}],
+	"cement_bag": ["concrete", Color(0.86, 0.80, 0.70), 0.6, {"uv_scale": 1.6}],
+	"sign_site": ["sign_site", Color(1, 1, 1), 0.9, {"splash": 0.0}],
+	"brick_silicate": ["brick_silicate", Color(1.0, 0.98, 0.95), 0.9, {}],
+	"block": ["block", Color(0.92, 0.92, 0.90), 0.9, {}],
 	"tape": ["concrete", Color(0.10, 0.10, 0.11), 1.0, {"splash": 0.0}],
 	"glove":
 	["concrete", Color(0.62, 0.42, 0.24), 1.6, {"splash": 0.0, "uv_scale": 4.0, "bump": 1.6}],

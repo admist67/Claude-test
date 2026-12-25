@@ -5,6 +5,7 @@ extends RefCounted
 const CARDS: Array[String] = [
 	"res://maps/village/card.tres",
 	"res://maps/factory/card.tres",
+	"res://maps/site/card.tres",
 	"res://maps/test_ground/card.tres",
 ]
 

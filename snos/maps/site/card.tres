@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MapCard" format=3]
+
+[ext_resource type="Script" path="res://maps/map_card.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/cards/map_site.webp" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"site"
+title = "Заброшенная стройка"
+place = "Жилой комплекс «Рассвет»"
+about = "Недостроенная многоэтажка, башенный кран над ней, кирпичная секция в лесах, бетонный узел и городок строителей. Вечер, в городе зажигают окна."
+facts = PackedStringArray("кран 39 м", "8 этажей", "кран падает на дом")
+loading = "Открываем ворота стройки…"
+scene = "res://maps/site/site.tscn"
+picture = ExtResource("2")

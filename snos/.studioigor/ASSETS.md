@@ -44,6 +44,10 @@
 - Цеха, труба, контора: `art/factory.py`, `factory_parts.py`. Двор, рельсы, краны, машины, силосы, склад горючего: `art/factory_yard.py`, `factory_steel.py`, `factory_machines.py`, `factory_gear.py`, `factory_booths.py` → `buildings/<имя>/`. Асфальт, щебень, разметка: `art/textures/make_yard.py`. Расстановка: `maps/factory/layout.gd`. Всё своё, без реальных марок.
 - Сцена завода: 304 постройки, 14 230 осколков, 190–565 вызовов отрисовки, 63–380 тыс. треугольников с тенями.
 
+## Заброшенная стройка
+- Главный дом и начатая секция: `art/site_tower.py`. Кран, подъёмник, леса с сеткой: `art/site_steel.py`. Кирпичная секция и первый этаж: `art/site_brick.py`. Вагончики, забор, штабели, силосы, щит: `art/site_yard.py`; миксер, экскаватор, бетономешалка: `art/site_machines.py` → `buildings/<имя>/`. Блоки, силикатный кирпич, сетка, щит «Рассвет»: `art/textures/make_textures.py`. Город вдали: `maps/site/city_view.gd`. Звук города: `art/sounds.py` → `audio/town_0.wav`. Расстановка: `maps/site/layout.gd`. Всё своё, жилой комплекс и названия выдуманы.
+- Сцена стройки: 259 построек, около 11 600 осколков, 118–335 вызовов отрисовки, 98–270 тыс. треугольников с тенями.
+
 ## Меню
 - Стиль «наряд на снос»: `ui/theme/README.md`. Тема собирается `tools/make_theme.gd` из `ui/theme/look.gd`. Картинки инструментов и карт в `ui/cards/` снимает из самой игры `tools/render_cards.gd`; новой карте нужна строка в `VIEWS`.
 - Звуки кнопок и вечерний ветер: `art/sounds.py` → `audio/ui_*`, `audio/evening_0.wav`. Свои.
