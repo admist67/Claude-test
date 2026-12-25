@@ -12,10 +12,12 @@ func _initialize() -> void:
 	_test_tower()
 	_test_cut_tower_falls_as_one()
 	_test_two_posts_share_a_beam()
+	_test_weight_finds_a_better_way()
 	_test_far_joint_does_not_feel_the_hole()
 	for building in BUILDINGS:
 		_test_building_stands(building)
 	_test_house_without_a_wall()
+	_test_what_shakes_a_house_loose()
 	print("support graph: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
 
@@ -81,8 +83,28 @@ func _test_two_posts_share_a_beam() -> void:
 	graph.solve()
 	_check(graph.overloaded.is_empty(), "two posts hold the beam")
 	graph.bond_health[0] = 0.0
+	for i in 6:
+		graph.solve(1.0, i == 0)
+	_check(graph.overloaded.size() == 1, "the weak post alone is overloaded")
+	_check(absf(graph.overloaded.get(1, 0.0) - 2.5) < 0.2, "it carries the whole beam")
+
+
+## A heavy block stands on a weak pillar and touches the top of a strong one: the weight finds that
+## out by itself, and without the strong one the weak one gives way.
+func _test_weight_finds_a_better_way() -> void:
+	var masses := [5, 5, 30, 5, 5, 5, 5]
+	var bonds := [[1, 0, 20], [2, 1, 60], [4, 3, 90], [5, 4, 90], [6, 5, 90], [2, 6, 90]]
+	var graph := _graph(masses, [1, 0, 0, 1, 0, 0, 0], bonds)
 	graph.solve()
-	_check(is_equal_approx(graph.overloaded.get(1, 0.0), 2.5), "the weak post alone is overloaded")
+	_check(graph.overloaded.has(0), "at first the weak pillar carries it all")
+	for i in 12:
+		graph.solve(1.0, false)
+	_check(graph.overloaded.is_empty(), "then the strong one helps it")
+	graph.restore()
+	graph.bond_health[5] = 0.0
+	for i in 12:
+		graph.solve(1.0, i == 0)
+	_check(graph.overloaded.has(0), "without a neighbour nothing helps")
 
 
 func _test_far_joint_does_not_feel_the_hole() -> void:
@@ -102,7 +124,33 @@ func _test_far_joint_does_not_feel_the_hole() -> void:
 	_check(graph.overloaded.is_empty(), "a small hole is not felt four metres away")
 	graph.wounds.append(joint + Vector3.RIGHT * 9.0)
 	graph.solve(20.0)
-	_check(graph.overloaded.has(0), "a big one is")
+	_check(graph.overloaded.is_empty(), "two small holes are not a big one")
+	for metres: float in [7.5, 5.5]:
+		graph.wounds.append(joint + Vector3.RIGHT * metres)
+	graph.solve(20.0)
+	_check(graph.overloaded.has(0), "a big one is felt")
+	graph.wounds = PackedVector3Array([joint])
+	graph.blows = PackedVector3Array([joint + Vector3.RIGHT * 9.0])
+	graph.solve(3.0, false)
+	_check(graph.overloaded.is_empty(), "nine metres from the blow a collapse has died away")
+	graph.room = 9.0
+	graph.solve(3.0, false)
+	_check(graph.overloaded.has(0), "in a building shaken loose it goes on")
+	graph.tired = 3.0
+	graph.solve(3.0, false)
+	_check(graph.overloaded.is_empty(), "long after the last blow it stops")
+
+
+func _test_what_shakes_a_house_loose() -> void:
+	var house := _structure("test_house")
+	house.shake(48000.0, 0.0)
+	house.shake(48000.0, 3.0)
+	_check(not house.is_loose(), "rockets one after another leave the house sound")
+	house.shake(42000.0, 3.2)
+	_check(house.is_loose(), "blasts at once shake it loose")
+	house.restore()
+	house.shake(95000.0, 9.0)
+	_check(is_equal_approx(house.shaken, 95000.0 - Structure.BRIDGED), "a bomb shakes it alone")
 
 
 func _structure(building: String) -> Structure:
@@ -115,23 +163,10 @@ func _test_building_stands(building: String) -> void:
 	structure.graph.solve()
 	var spent := (Time.get_ticks_usec() - began) / 1000.0
 	_check(structure.graph.islands.is_empty(), building + " has loose shards")
-	structure.graph.solve(100.0)  # so that every loaded bond is reported
-	var worst := 0.0
-	var worst_bond := -1
-	for bond in structure.graph.overloaded:
-		if structure.graph.overloaded[bond] > worst:
-			worst = structure.graph.overloaded[bond]
-			worst_bond = bond
-	worst /= 100.0
-	var where := structure.bond_middle[worst_bond] if worst_bond >= 0 else Vector3.ZERO
-	var what := structure.material_of(structure.blueprint.bond_a[worst_bond]).title
-	print(
-		(
-			"%s: %.0f kg, strained to %d%% (%s at %.1v), solved in %.2f ms"
-			% [building, structure.total_mass, worst * 100.0, what, where, spent]
-		)
-	)
-	_check(worst < 0.75, building + " can hardly carry itself")
+	print("%s: %.0f kg, solved in %.2f ms" % [building, structure.total_mass, spent])
+	structure.graph.restore()
+	structure.graph.solve(1.0 / 0.75)
+	_check(structure.graph.overloaded.is_empty(), building + " can hardly carry itself")
 	structure.free_bodies()
 
 

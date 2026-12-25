@@ -5,7 +5,7 @@ extends RefCounted
 const GRAVITY := 9.8
 const LAYER := 2
 ## Share of its strength a joint may use in the untouched building.
-const BUILT_WITH := 0.33
+const BUILT_WITH := 0.44
 ## What stands in the ground holds this many times better than its own broken section.
 const DUG_IN := 4.0
 ## Share of its toughness that a hollow thing keeps at least.
@@ -18,6 +18,11 @@ const TOE := 0.15
 const HINGE_STRAIN := 4.0
 ## Seconds without a loss after which the next blow starts a collapse of its own.
 const WOUND_HEALS := 2.5
+## Explosions with no more than so many seconds between them shake a building loose together.
+const TOGETHER := 1.0
+## A building bridges the hole of one explosion up to so many joules, a rocket or a charge. What a
+## bomb has above that shakes it loose.
+const BRIDGED := 50000.0
 ## Points kept of them all, and metres between two of them.
 const MOST_WOUNDS := 160
 const WOUND_SPOT := 0.7
@@ -47,11 +52,19 @@ var total_mass := 0.0
 ## Centre of the untouched building's mass.
 var middle := Vector3.ZERO
 var lost_mass := 0.0
+var blown_at := -INF
+## Joules of the explosions that hurt it together, without what a building bridges. They shake it
+## loose until it has come to rest.
+var shaken := 0.0
 ## Points from the middle to where the first pieces were lost: a tower goes over that way.
 var wound := Vector3.ZERO
 var needs_solve := false
 ## Overloaded bonds and the moment they give way.
 var failing: Dictionary[int, float] = {}
+## Those of them that so many more calculations have to confirm.
+var doubts: Dictionary[int, int] = {}
+## So many more calculations have to find nothing overloaded before it is at rest.
+var settling := 0
 ## The overloaded bonds of the last answer that hold something with nothing under it.
 var bare: Dictionary[int, bool] = {}
 ## When the last overloaded bond gave way.
@@ -63,6 +76,10 @@ var _space: RID
 ## Where it lost something lately: a collapse runs from here. One point for each spot.
 var _wounds: Dictionary[Vector3i, Vector3] = {}
 var _wounded_at := -INF
+## Where it was hit since it last stood at rest.
+var _blows: Dictionary[Vector3i, Vector3] = {}
+var _bridged := 0.0
+var _blasted_at := -INF
 
 
 func _init(building: String, at: Transform3D, space: RID) -> void:
@@ -89,10 +106,28 @@ func stand_down(shard: int) -> void:
 	PhysicsServer3D.body_set_space(bodies[shard], RID())
 
 
-## Remembers where these shards were. Wounds that have come to rest are forgotten.
+## An explosion hurt it. A small one that comes alone does not shake it loose.
+func shake(energy: float, clock: float) -> void:
+	var before := _bridged if clock - _blasted_at <= TOGETHER else 0.0
+	_bridged = maxf(before, minf(energy, BRIDGED))
+	shaken += energy + before - _bridged
+	_blasted_at = clock
+
+
+func is_loose() -> bool:
+	return shaken > 0.0
+
+
+## Remembers where these shards were. Wounds that have come to rest are forgotten, and so is what
+## shook the building before.
 func wound_at(points: PackedVector3Array, clock: float) -> void:
 	if not is_wounded(clock):
 		_wounds.clear()
+		_blows.clear()
+		shaken = 0.0
+		for point in points:
+			_blows[Vector3i((point / WOUND_SPOT).floor())] = point
+		blown_at = clock
 	_wounded_at = clock
 	for point in points:
 		var spot := Vector3i((point / WOUND_SPOT).floor())
@@ -100,6 +135,13 @@ func wound_at(points: PackedVector3Array, clock: float) -> void:
 		_wounds[spot] = point
 	while _wounds.size() > MOST_WOUNDS:
 		_wounds.erase(_wounds.keys()[0])
+
+
+## One more blow while it is still losing pieces from the last one.
+func hit_at(point: Vector3, clock: float) -> void:
+	if is_wounded(clock):
+		_blows[Vector3i((point / WOUND_SPOT).floor())] = point
+		blown_at = clock
 
 
 ## An old hole where nothing moves any more does not count.
@@ -118,6 +160,10 @@ func wounds() -> PackedVector3Array:
 	return PackedVector3Array(_wounds.values())
 
 
+func blows() -> PackedVector3Array:
+	return PackedVector3Array(_blows.values())
+
+
 func restore() -> void:
 	for shard in blueprint.shard_count:
 		if not graph.standing[shard]:
@@ -126,11 +172,17 @@ func restore() -> void:
 	group.fill(0)
 	element_whole.fill(1)
 	failing.clear()
+	doubts.clear()
+	settling = 0
 	bare = {}
 	gave_way_at = -INF
 	_wounds.clear()
+	_blows.clear()
 	kicks.clear()
 	lost_mass = 0.0
+	shaken = 0.0
+	_bridged = 0.0
+	_blasted_at = -INF
 	wound = Vector3.ZERO
 	_wounded_at = -INF
 	needs_solve = false

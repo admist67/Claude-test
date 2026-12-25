@@ -4,6 +4,14 @@ extends RefCounted
 ## and runs away from it.
 
 const PER_TICK := 16
+## So many more calculations have to find a joint overloaded before it gives way: until then the
+## weight may still find its way round it.
+const CONFIRMED := 3
+## The same in a building that several explosions have shaken loose: it is to come down, and soon.
+const CONFIRMED_LOOSE := 1
+## A building is at rest only when so many calculations in a row found nothing overloaded: round a
+## wide hole the load jumps from joint to joint, and one of them may miss it.
+const SETTLED := 6
 ## Joints that show cracks and trickle dust when a building starts to give way.
 const WARNING_SIGNS := 6
 const BURST_SPEED := 1.8
@@ -49,10 +57,16 @@ func note(structure: Structure, answer: SupportGraph) -> void:
 	for bond in overloaded:
 		edge = minf(edge, away.get(bond, 0.0))
 	edge += RAGGED
+	structure.settling = structure.settling - 1 if overloaded.is_empty() else SETTLED
 	structure.bare = answer.bare
 	for bond: int in structure.failing.keys():
 		if not overloaded.has(bond) or away.get(bond, 0.0) > edge:
 			structure.failing.erase(bond)
+			structure.doubts.erase(bond)
+		elif structure.doubts.get(bond, 0) > 1:
+			structure.doubts[bond] -= 1
+		else:
+			structure.doubts.erase(bond)
 	var fresh: Array[int] = []
 	for bond in overloaded:
 		if away.get(bond, 0.0) > edge or structure.failing.has(bond):
@@ -60,6 +74,7 @@ func note(structure: Structure, answer: SupportGraph) -> void:
 		if structure.graph.bond_health[bond] > 0.0:
 			var wait := _wait(structure, bond, overloaded[bond], answer.bare.has(bond))
 			structure.failing[bond] = _site.clock() + wait
+			structure.doubts[bond] = CONFIRMED_LOOSE if structure.is_loose() else CONFIRMED
 			fresh.append(bond)
 	if not fresh.is_empty():
 		_creaking[structure.index] = true
@@ -102,7 +117,11 @@ func tick() -> void:
 			continue
 		for bond: int in structure.failing.keys():
 			var due := structure.failing[bond]
-			if now < due or (now < due + held and not structure.bare.has(bond)):
+			if (
+				structure.doubts.has(bond)
+				or now < due
+				or (now < due + held and not structure.bare.has(bond))
+			):
 				continue
 			left -= 1
 			if left < 0:

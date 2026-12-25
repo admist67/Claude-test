@@ -131,6 +131,8 @@ func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
 		_fell(structure, spot.point, hit.way)
 	left = energy * SHAKEN + maxf(left, 0.0)
 	broken += _hurt(structure, spot.shard, spot.point, left, 0.3)
+	if owner == 0:
+		structure.hit_at(spot.point, _clock)
 	if debris and broken > 0:
 		_fall_apart(debris)
 
@@ -400,6 +402,7 @@ func _tear_out(
 	structure.needs_solve = true
 	fx.shaken.emit(at, clampf(mass / 1500.0, 0.08, 0.35))
 	_let_go(structure, piece, true)
+	structure.hit_at(at, _clock)
 
 
 func _hurt(structure: Structure, start: int, point: Vector3, energy: float, radius: float) -> int:

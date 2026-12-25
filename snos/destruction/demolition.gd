@@ -52,11 +52,20 @@ const CORE_VOLUME := 0.02
 const SMOKING := 6
 ## So many of the shards that fall mark the place from where a collapse runs on.
 const WOUND_POINTS := 8
-## The more of a building is gone the less its other joints have in reserve: a hole from a hammer
-## is nothing to it, without a wall it comes down.
-const UNSETTLED := 14.0
-## Never so much that what nobody touched comes down by itself.
-const MOST_UNSETTLED := 1.9
+## Explosions shake a building loose: so many joules of them for each of its kilograms, without the
+## strongest one, make all its weight count twice. Never more than so many times.
+const SHAKEN_LOOSE := 0.38
+const MOST_SHAKEN := 2.4
+## A collapse runs so many metres from the blow, and so many more in a building that is all loose.
+const ROOM := 2.0
+const LOOSE_ROOM := 10.0
+## It runs in full for so many seconds after the last blow, longer in a loose building. Every second
+## later a joint has to be strained by so much more to give way.
+const LASTS := 3.0
+const LOOSE_LASTS := 12.0
+const TIRES := 0.3
+## An explosion that is farther away than this only breaks the windows: 0 at its edge, 1 at the wall.
+const BESIDE := 0.5
 const RUBBLE := &"leftovers"
 
 var structures: Array[Structure] = []
@@ -122,6 +131,7 @@ func strike(
 		var structure := structures[at.x]
 		_kick_around(structure, at.y, hit.position, direction * push, radius)
 		_hurt(structure, at.y, hit.position, energy, radius)
+		structure.hit_at(hit.position, _clock)
 		if not quiet:
 			fx.hit(structure.material_of(at.y), hit.position, hit.normal, energy)
 		var gained := minf(push, energy * 0.35 / structure.total_mass)
@@ -165,6 +175,7 @@ func pierce(hit: Dictionary, velocity: Vector3, mass: float, energy: float) -> V
 	if need > energy * 0.8:
 		_kick_around(structure, shard, at, way * 3.0, 0.8)
 		_hurt(structure, shard, at, energy, 0.8)
+		structure.hit_at(at, _clock)
 		return velocity.bounce(hit.normal) * 0.12
 	var shared := velocity * mass / (mass + structure.graph.mass[shard])
 	_kick_around(structure, shard, at, shared * 0.5, 0.7)
@@ -172,6 +183,7 @@ func pierce(hit: Dictionary, velocity: Vector3, mass: float, energy: float) -> V
 	_cut_loose(structure, shard)
 	structure.kicks[shard] = shared.limit_length(15.0)
 	_let_go(structure, PackedInt32Array([shard]), true)
+	structure.hit_at(at, _clock)
 	return velocity * sqrt(maxf(0.0, (energy - need) * 0.5 / energy))
 
 
@@ -181,6 +193,7 @@ func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
 	for structure in structures:
 		if structure.box.grow(radius).has_point(point):
 			_blast_structure(structure, point, energy, radius, push)
+			structure.hit_at(point, _clock)
 	for debris: Debris in _debris.values():
 		var away := debris.now.origin - point
 		var distance := away.length()
@@ -723,7 +736,9 @@ func _blast_structure(
 		canvas.soot(structure, shard, smoothstep(0.25, 0.9, near) * 0.85)
 	if nearest >= 0:
 		var falloff := 1.0 - closest / radius
-		_hurt(structure, nearest, point, energy * falloff, radius)
+		var broken := _hurt(structure, nearest, point, energy * falloff, radius)
+		if broken > 0 and falloff > BESIDE:
+			structure.shake(energy, _clock)
 		var away := structure.middle - point
 		var gained := minf(push, energy * 0.05 / structure.total_mass) * falloff
 		_topple(structure, point, (away.normalized() + Vector3.UP * 0.35) * gained)
@@ -758,14 +773,23 @@ func _solve_next() -> void:
 	for n in structures.size():
 		_solve_turn = (_solve_turn + 1) % structures.size()
 		var structure := structures[_solve_turn]
-		if not structure.needs_solve:
+		var changed := structure.needs_solve
+		if not changed and structure.settling <= 0:
 			continue
 		structure.needs_solve = false
+		if changed and structure.is_wounded(_clock):
+			structure.settling = Creaks.SETTLED
 		var copy := structure.graph.snapshot()
 		copy.wounds = structure.wounds()
+		copy.blows = structure.blows()
 		var weight := Tuning.value("weight") / Tuning.value("strength")
-		weight *= minf(1.0 + UNSETTLED * structure.lost_mass / structure.total_mass, MOST_UNSETTLED)
-		_building_job.begin(structure, copy, copy.solve.bind(weight))
+		var loose := structure.shaken / structure.total_mass / SHAKEN_LOOSE
+		weight *= minf(1.0 + loose, MOST_SHAKEN)
+		copy.room = ROOM + LOOSE_ROOM * loose
+		var late := _clock - structure.blown_at - LASTS - LOOSE_LASTS * loose
+		copy.tired = maxf(late, 0.0) * TIRES
+		var work := copy.solve_twice.bind(weight, changed, not structure.is_loose())
+		_building_job.begin(structure, copy, work)
 		return
 
 
