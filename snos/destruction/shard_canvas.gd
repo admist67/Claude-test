@@ -9,6 +9,8 @@ const STATE_SIDE := 128
 const SLOTS := 2048
 const SLOTS_PER_ROW := 32
 const HIDDEN := 65535
+## Added to the slot of a shard that is only one end of a board, see Structure.trims.
+const TRIMMED := 32768
 ## Numbers per body in the slot texture: three rows of its transform.
 const POSE := 12
 ## The widest a shard bends, metres; stored as a root so that hair cracks do not vanish.
@@ -40,15 +42,21 @@ const SMALL := 3.0
 var _state := PackedByteArray()
 var _slots := PackedFloat32Array()
 var _slots_before := PackedFloat32Array()
+# Four numbers for every slot, used only by those that hold an end of a board.
+var _trims := PackedFloat32Array()
 var _state_texture: ImageTexture
 var _slot_texture: ImageTexture
+var _trim_texture: ImageTexture
 var _state_dirty := false
+var _trims_dirty := false
 # Ticks for which the slots must still be sent: a body that stopped needs one more.
 var _slots_dirty := 0
 var _used := 0
 var _free_slots: Array[int] = []
 # building number -> cluster -> mesh with that cluster's shards; -1 - cluster has their pieces
 var _shard_meshes: Array[Dictionary] = []
+# building number -> its meshes of whole elements
+var _whole_meshes: Array[Array] = []
 # Of every building: its first number, then how many shards, elements and pieces it has.
 var _ranges: Array[Vector4i] = []
 var _put_away: Array[MeshInstance3D] = []
@@ -58,8 +66,10 @@ func _init() -> void:
 	_state.resize(STATE_SIDE * 4)
 	_slots.resize(SLOTS * POSE)
 	_slots_before.resize(SLOTS * POSE)
+	_trims.resize(SLOTS * 4)
 	_state_texture = ImageTexture.create_from_image(_state_image())
 	_slot_texture = ImageTexture.create_from_image(_slot_image())
+	_trim_texture = ImageTexture.create_from_image(_trim_image())
 	_clear_slots()
 
 
@@ -77,12 +87,15 @@ func add(structure: Structure, paint: Dictionary) -> void:
 	if plan.fuel > 0.0:
 		reach = maxf(reach, BLAST)
 	var by_cluster: Dictionary[int, MeshInstance3D] = {}
+	var wholes: Array[MeshInstance3D] = []
 	for key: Vector2i in plan.meshes:
 		if key.y == INSIDES or key.y == BIT_INSIDES:
 			continue
 		var node := _node(plan, key, paint)
 		node.transform = structure.place
 		add_child(node)
+		if key.y == WHOLE:
+			wholes.append(node)
 		if key.y != WHOLE:  # shards fly about, a whole element never leaves its place
 			node.custom_aabb = plan.box.grow(reach)
 			node.visible = false
@@ -99,6 +112,7 @@ func add(structure: Structure, paint: Dictionary) -> void:
 		elif is_small:
 			node.visibility_range_end = FAR_SMALL
 	_shard_meshes.append(by_cluster)
+	_whole_meshes.append(wholes)
 	_used += plan.shard_count + plan.element_count + pieces
 
 
@@ -155,6 +169,7 @@ func _look(surface: String) -> ShaderMaterial:
 	var look := SurfaceLibrary.shard(surface)
 	look.set_shader_parameter("state_map", _state_texture)
 	look.set_shader_parameter("slot_map", _slot_texture)
+	look.set_shader_parameter("trim_map", _trim_texture)
 	return look
 
 
@@ -200,25 +215,43 @@ func break_up(structure: Structure, shard: int, from: int, to: int) -> void:
 	(_shard_meshes[structure.index][-1 - cluster] as MeshInstance3D).visible = true
 
 
+## A broken element's own mesh is of no more use: it may show one end of a board that was cut, as
+## sooty as the shard was. Returns its number, or -1 if it shows one already.
+func spare(structure: Structure, shard: int) -> int:
+	var ident := structure.element_ident + structure.blueprint.element[shard]
+	if structure.idents or _state.decode_u16(ident * 4) != HIDDEN:
+		return -1
+	_state[ident * 4 + 3] = _state[_ident(structure, shard) * 4 + 3]
+	for node: MeshInstance3D in _whole_meshes[structure.index]:
+		node.custom_aabb = structure.blueprint.box.grow(FLIGHT)
+	return ident
+
+
 func move_shard(structure: Structure, shard: int, slot: int) -> void:
-	_state.encode_u16((structure.shard_ident + shard) * 4, slot)
+	if structure.trims:
+		var trim := structure.trims[shard]
+		for i in 4:
+			_trims[slot * 4 + i] = trim[i]
+		_trims_dirty = true
+		slot += TRIMMED
+	_state.encode_u16(_ident(structure, shard) * 4, slot)
 	_state_dirty = true
 
 
 func hide_shard(structure: Structure, shard: int) -> void:
-	_state.encode_u16((structure.shard_ident + shard) * 4, HIDDEN)
+	_state.encode_u16(_ident(structure, shard) * 4, HIDDEN)
 	_state_dirty = true
 
 
 ## Opens cracks around a shard, or buckles it if it is metal.
 func bend(structure: Structure, shard: int, amount: float) -> void:
-	var at := (structure.shard_ident + shard) * 4 + 2
+	var at := _ident(structure, shard) * 4 + 2
 	_state[at] = maxi(_state[at], ceili(sqrt(minf(amount / MOST_BENT, 1.0)) * 255.0))
 	_state_dirty = true
 
 
 func soot(structure: Structure, shard: int, amount: float) -> void:
-	var at := (structure.shard_ident + shard) * 4 + 3
+	var at := _ident(structure, shard) * 4 + 3
 	_state[at] = mini(_state[at] + roundi(amount * 255.0), 255)
 	_state_dirty = true
 
@@ -276,6 +309,9 @@ func put_slot(slot: int, basis: Basis, offset: Vector3, from := STILL) -> void:
 
 ## Call once per tick, after the bodies have been placed.
 func flush() -> void:
+	if _trims_dirty:
+		_trim_texture.update(_trim_image())
+		_trims_dirty = false
 	if _state_dirty:
 		_state_texture.update(_state_image())
 		_state_dirty = false
@@ -290,6 +326,10 @@ func show_part(part: float) -> void:
 	RenderingServer.global_shader_parameter_set(PART, part)
 
 
+func _ident(structure: Structure, shard: int) -> int:
+	return structure.idents[shard] if structure.idents else structure.shard_ident + shard
+
+
 func _clear_slots() -> void:
 	_free_slots.clear()
 	for slot in range(SLOTS - 1, 0, -1):
@@ -301,6 +341,12 @@ func _clear_slots() -> void:
 func _state_image() -> Image:
 	return Image.create_from_data(
 		STATE_SIDE, _state.size() / STATE_SIDE / 4, false, Image.FORMAT_RGBA8, _state
+	)
+
+
+func _trim_image() -> Image:
+	return Image.create_from_data(
+		SLOTS_PER_ROW, SLOTS / SLOTS_PER_ROW, false, Image.FORMAT_RGBAF, _trims.to_byte_array()
 	)
 
 

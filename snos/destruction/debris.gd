@@ -53,6 +53,9 @@ var awake := true
 var fresh := true
 ## Lies still and costs nothing until something wakes it.
 var frozen := false
+## The end of a cut board hangs on by these shards of its building; -1 is the ground. See Boards.
+var nails := PackedInt32Array()
+var nailed_to: Structure
 ## Where it lay, and whether it has moved off since it woke.
 var rest := Vector3.ZERO
 var moved_off := true
@@ -207,6 +210,14 @@ func make_body(space: RID, material: DestructMaterial, moved: Callable) -> void:
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, velocity)
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, spin)
 	PhysicsServer3D.body_set_state_sync_callback(body, moved.bind(self))
+
+
+## Whether one of its nails still sits in something that stands.
+func is_nailed() -> bool:
+	for shard in nails:
+		if shard < 0 or nailed_to.graph.standing[shard]:
+			return true
+	return false
 
 
 ## Its middle is over what it touches, so it is not just about to fall over.

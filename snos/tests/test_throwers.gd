@@ -102,16 +102,20 @@ func _test_disc_mows_a_fence() -> void:
 	var row := await _open(
 		{
 			Vector3.ZERO: "fence_picket",
-			Vector3(2.4, 0, 0): "fence_picket",
-			Vector3(4.8, 0, 0): "fence_picket"
+			Vector3(4.8, 0, 0): "fence_picket",
+			Vector3(9.6, 0, 0): "fence_picket"
 		}
 	)
-	_throw(Vector3(-8, 0.62, 0.03), Vector3(8, 0.58, 0.03))
+	_throw(Vector3(-8, 0.8, 0.03), Vector3(8, 0.8, 0.03))
 	await _wait(3.0)
 	var parts := row.map(_fallen)
 	print("fence along its row: fallen %.2f, %.2f, %.2f" % parts)
 	_check(parts[0] > 0.2 and parts[1] > 0.1, "one disc goes through more than one fence")
-	_check(row[0].graph.standing.count(1) > 5, "what is under the cut stays")
+	var stumps := 0
+	for debris: Debris in _site._debris.values():
+		stumps += int(debris.is_nailed())
+	print("%d stumps stand" % stumps)
+	_check(stumps > 15, "what is under the cut stays")
 
 
 func _test_disc_jumps_and_sticks() -> void:

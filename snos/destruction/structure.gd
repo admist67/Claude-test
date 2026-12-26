@@ -56,6 +56,12 @@ var box := AABB()
 var bodies: Array[RID] = []
 ## See pieces().
 var bits: Structure
+## The ends of its boards that a blade has cut, see Boards. Theirs have numbers in the canvas that
+## belonged to others, and each knows how much of that mesh it is; both lists are empty otherwise.
+var ends: Structure
+var idents := PackedInt32Array()
+## x and z of the way its grain runs, y is never negative; from where to where it goes along that.
+var trims := PackedVector4Array()
 var total_mass := 0.0
 ## Centre of the untouched building's mass.
 var middle := Vector3.ZERO
@@ -201,6 +207,7 @@ func restore() -> void:
 			PhysicsServer3D.body_set_space(bodies[shard], _space)
 	graph.restore()
 	bits = null
+	ends = null
 	group.fill(0)
 	element_whole.fill(1)
 	failing.clear()

@@ -64,6 +64,8 @@ const LOOSE_LASTS := 12.0
 const TIRES := 0.3
 ## An explosion that is farther away than this only breaks the windows: 0 at its edge, 1 at the wall.
 const BESIDE := 0.5
+## A blast that does no more than this to a piece, 1 being the most, leaves it hanging by its nails.
+const FAINT := 0.15
 const RUBBLE := &"leftovers"
 
 var structures: Array[Structure] = []
@@ -200,13 +202,15 @@ func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
 		if distance > radius * 1.6:
 			continue
 		var share := pow(1.0 - distance / (radius * 1.6), 2.0)
+		if share < FAINT and debris.is_nailed():
+			continue
 		wake(debris)
 		var speed := push * share * minf(1.0, 60.0 / debris.mass + 0.15)
 		var up := Vector3.UP * speed * 0.3
 		PhysicsServer3D.body_apply_central_impulse(
 			debris.body, (away.normalized() * speed + up) * debris.mass
 		)
-		if share > 0.15:
+		if share > FAINT:
 			_queue_impact(debris, -1, point, energy * share * 0.25, Vector3.ZERO, RID(), [], 0.0)
 
 
@@ -926,6 +930,7 @@ func wake(debris: Debris) -> void:
 		return
 	_lying.remove(debris)
 	debris.frozen = false
+	debris.nails.clear()
 	debris.moved_off = false
 	debris.woken_at = _clock
 	debris.velocity = Vector3.ZERO

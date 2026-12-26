@@ -1,5 +1,6 @@
 uniform highp sampler2D state_map : filter_nearest, repeat_disable;
 uniform highp sampler2D slot_map : filter_nearest, repeat_disable;
+uniform highp sampler2D trim_map : filter_nearest, repeat_disable;
 // Copies of one building share a mesh; this tells their shards apart.
 instance uniform int first_ident = 0;
 // How far the time is between the last two ticks of the physics.
@@ -16,6 +17,13 @@ void fly(inout vec3 position, inout vec3 normal, inout vec3 tangent, vec4 custom
 		return;
 	}
 	position += custom.yzw * state.b * state.b * 0.15;
+	if (slot >= 32768) {  // one end of a board: what lies beyond the cut is drawn back to it
+		slot -= 32768;
+		vec4 trim = texelFetch(trim_map, ivec2(slot % 32, slot / 32), 0);
+		vec3 axis = vec3(trim.x, sqrt(max(1.0 - dot(trim.xy, trim.xy), 0.0)), trim.y);
+		float along = dot(position, axis);
+		position += axis * (clamp(along, trim.z, trim.w) - along);
+	}
 	if (slot == 0) {  // still in its place, as most are
 		return;
 	}

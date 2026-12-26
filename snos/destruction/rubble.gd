@@ -45,7 +45,11 @@ func least(count: int) -> Array[Debris]:
 			if debris.shards.size() == 1:
 				singles[debris] = true
 	var sorted := singles.keys()
-	sorted.sort_custom(func(a: Debris, b: Debris) -> bool: return a.volume < b.volume)
+	# What still hangs on by a nail goes last: everybody would see that.
+	sorted.sort_custom(
+		func(a: Debris, b: Debris) -> bool:
+			return a.volume + a.nails.size() < b.volume + b.nails.size()
+	)
 	return sorted.slice(0, count)
 
 

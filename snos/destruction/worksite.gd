@@ -31,6 +31,14 @@ const STARTS := 1.2
 const TORN_SPEED := 5.0
 ## A rope that has nothing to pull any more.
 const SLACK := -1.0
+## What a blade throws off a board: metres per second along its way, upwards and to the side, and
+## radians per second. Kilograms up to which a piece that cannot be cut is torn out whole.
+const THROWS := 1.6
+const LIFTS := 1.0
+const TURNS := 3.4
+## Tearing a board off its nails takes a blade this share of the joules that pulling it off does.
+const TEARS := 0.25
+const LIGHT := 4.0
 
 ## Joules spent on sawing pieces that have no joints left.
 var _worn: Dictionary[int, float] = {}
@@ -39,6 +47,7 @@ var _falling: Dictionary[int, Dictionary] = {}
 ## Building and element -> which way it is longest, in the building's own space.
 var _grains: Dictionary[Vector2i, Vector3] = {}
 var _fuel := Fuel.new(self)
+var _boards := Boards.new()
 
 
 func restore() -> void:
@@ -46,12 +55,16 @@ func restore() -> void:
 	_worn.clear()
 	_falling.clear()
 	_fuel.restore()
+	_boards.clear()
 
 
 func _physics_process(delta: float) -> void:
 	super(delta)
 	_tilt_trees(delta)
 	_fuel.tick(delta)
+	for end in _boards.loose():
+		if has(end):
+			wake(end)
 
 
 func add_building(building: String, place: Transform3D, paint := {}) -> Structure:
@@ -129,14 +142,175 @@ func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
 	_part(hit, across, energy * (1.0 - SHAKEN), energy * SHAKEN)
 
 
-## A blade flies through: only what stands on both sides of its cut comes apart. Returns the joules
-## it has left, nothing if a joint has held it.
+## A blade flies through. A board is two afterwards, of anything thicker what stands on both sides of
+## the cut comes apart. Returns the joules it has left. `hit.held` tells that nothing came off, so it
+## can only stay in its notch; `hit.made` lists the bodies that are new in its way.
 func slice(hit: Dictionary, across: Vector3, energy: float) -> float:
-	return _part(hit, across, energy, -1.0)
+	hit.made = []
+	var spot := ride(hit)
+	hit.held = not spot.is_empty()
+	if spot.is_empty():
+		return energy
+	if _boards.find(spot.structure, spot.shard):
+		return _slice_board(hit, spot, energy)
+	var left := _part(hit, across, energy, -1.0)
+	if hit.held:
+		hit.held = not _goes_deeper(hit, spot)
+	return _knock_out(hit, spot, left) if hit.held else left
+
+
+## Whether the cut is open here, but there is more of the same trunk or beam behind.
+func _goes_deeper(hit: Dictionary, spot: Dictionary) -> bool:
+	var structure: Structure = spot.structure
+	var shard: int = spot.shard
+	var plan := structure.blueprint
+	var graph := structure.graph
+	var is_open := false
+	for link in range(graph.first[shard], graph.first[shard + 1]):
+		if graph.bond_health[graph.link_bonds[link]] <= 0.0:
+			is_open = is_open or plan.element[graph.links[link]] == plan.element[shard]
+	if not is_open:
+		return false
+	var way: Vector3 = hit.way
+	var query := PhysicsRayQueryParameters3D.create(
+		hit.position, hit.position + way * CUT, Structure.LAYER | BIG_LAYER, [hit.rid]
+	)
+	var next := get_world_3d().direct_space_state.intersect_ray(query)
+	if next.is_empty():
+		return false
+	var behind := ride(next)
+	return (
+		behind.get("structure") == structure and plan.element[behind.shard] == plan.element[shard]
+	)
+
+
+## A small thing that cannot be cut comes out whole, if that takes no more than the blade has.
+func _knock_out(hit: Dictionary, spot: Dictionary, energy: float) -> float:
+	var structure: Structure = spot.structure
+	var shard: int = spot.shard
+	var need := structure.grip_of(shard) * Tuning.value("strength")
+	if structure.group[shard] != 0 or structure.graph.mass[shard] > LIGHT or need > energy:
+		return energy
+	hit.held = false
+	_cut_loose(structure, shard)
+	structure.kicks[shard] = (hit.way as Vector3) * THROWS + Vector3.UP * LIFTS
+	_let_go(structure, PackedInt32Array([shard]), true)
+	structure.hit_at(hit.position, _clock)
+	return energy - need
+
+
+## The end above the cut flies off, that below it stays on its nails. An end without any always goes,
+## and of a board that lies level the one that has less to hold it.
+func _slice_board(hit: Dictionary, spot: Dictionary, energy: float) -> float:
+	var structure: Structure = spot.structure
+	var shard: int = spot.shard
+	var board := _boards.find(structure, shard)
+	var debris: Debris = _debris.get(structure.group[shard])
+	var at := board.at(structure.place_back * (spot.point as Vector3))
+	var nails: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
+	var grip := PackedFloat32Array([0.0, 0.0])
+	_feel_nails(structure, shard, board, at, nails, grip)
+	var upper_goes := nails[1].is_empty() or not nails[0].is_empty()
+	if board.axis.y < 0.5 and not nails[0].is_empty() and not nails[1].is_empty():
+		upper_goes = grip[1] <= grip[0]
+	var need := grip[int(upper_goes)] * TEARS
+	need += board.section * structure.material_of(shard).toughness
+	need *= Tuning.value("strength")
+	if need > energy:
+		return energy
+	hit.held = false
+	if debris and debris.shards.size() > 1:  # falls with others: out of there it comes in one piece
+		_cut_loose(structure, shard)
+		fall_apart(debris)
+		return energy - need
+	if debris == null:
+		_cut_loose(structure, shard)
+		_open_element(structure, structure.blueprint.element[shard])
+		structure.stand_down(shard)
+		structure.wound_at([structure.center[shard]], _clock)
+		structure.hit_at(spot.point, _clock)
+		_disturbed.append(AABB(structure.center[shard], Vector3.ZERO).grow(0.3))
+	structure.group[shard] = -1
+	var spare := canvas.spare(structure, shard)
+	var made := _boards.cut(structure, shard, at, upper_goes, spare)
+	var ends := structure if structure.idents else structure.ends
+	var push := _boards.push_of(structure, shard, debris, hit.way)
+	if made.y >= 0:
+		ends.kicks[made.y] = push * THROWS + Vector3.UP * LIFTS
+	else:
+		fx.crumble(structure.material_of(shard), hit.position, push * 2.0, board.section * 0.2)
+	var bodies: Array[Debris] = []
+	for number in [made.x, made.y]:
+		if number >= 0:
+			bodies.append(_launch(ends, PackedInt32Array([number]), debris, Vector3.ZERO))
+	var held := debris.nails if debris else PackedInt32Array()
+	if debris:
+		_remove(debris, false)
+	for body in bodies:
+		if body:
+			hit.made.append(body.body)
+			_slip_past(body, structure, nails)
+	if bodies[0] and not nails[int(not upper_goes)].is_empty():
+		_nail(bodies[0], structure, nails[int(not upper_goes)])
+	elif bodies[0] and held:  # an end that was nailed is cut once more
+		_nail(bodies[0], debris.nailed_to, held)
+	if bodies.size() > 1 and bodies[1]:
+		var turning := push.cross(Vector3.UP) * TURNS * randf_range(0.6, 1.4)
+		PhysicsServer3D.body_set_state(
+			bodies[1].body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, turning
+		)
+	return energy - need
+
+
+## Rests where it is until its nails let go.
+func _nail(end: Debris, to: Structure, nails: PackedInt32Array) -> void:
+	end.nailed_to = to
+	end.nails = nails
+	_boards.hold(end)
+	end.frozen = true
+	end.velocity = Vector3.ZERO
+	end.footprint = AABB(end.now.origin, Vector3.ZERO).grow(end.reach)
+	_moving.erase(end.id)
+	_lying.add(end)
+	PhysicsServer3D.body_set_mode(end.body, PhysicsServer3D.BODY_MODE_STATIC)
+
+
+## An end does not hang on the battens that it was nailed to.
+func _slip_past(end: Debris, structure: Structure, nails: Array[PackedInt32Array]) -> void:
+	for side in nails:
+		for shard in side:
+			if shard >= 0 and structure.bodies:
+				PhysicsServer3D.body_add_collision_exception(end.body, structure.bodies[shard])
+
+
+## What holds the two ends of a board, joules and shards: below the cut and above it. -1 is the
+## ground.
+func _feel_nails(
+	structure: Structure,
+	shard: int,
+	board: Boards.Board,
+	at: float,
+	nails: Array[PackedInt32Array],
+	grip: PackedFloat32Array
+) -> void:
+	var graph := structure.graph
+	var owner := structure.group[shard]
+	for link in range(graph.first[shard], graph.first[shard + 1]):
+		var bond := graph.link_bonds[link]
+		if graph.bond_health[bond] <= 0.0 or structure.group[graph.links[link]] != owner:
+			continue
+		var point := structure.place_back * structure.bond_middle[bond]
+		var side := int(point.dot(board.axis) > at)
+		nails[side].append(graph.links[link])
+		grip[side] += structure.bond_toughness(bond) * graph.bond_health[bond]
+	if owner == 0 and graph.root_health[shard] > 0.0 and not structure.blueprint.loose:
+		nails[0].append(-1)
+		grip[0] += structure.root_toughness(shard) * graph.root_health[shard]
 
 
 ## Joules for the joints in the plane of a cut and for shaking those around it; what the cut leaves
-## shakes too. Less than nothing for shaking: a clean cut.
+## shakes too. Less than nothing for shaking: a clean cut, after which `hit.held` tells whether
+## everything still holds together.
 func _part(hit: Dictionary, across: Vector3, energy: float, shaking: float) -> float:
 	var spot := ride(hit)
 	if spot.is_empty():
@@ -152,14 +326,18 @@ func _part(hit: Dictionary, across: Vector3, energy: float, shaking: float) -> f
 		if debris.shards.size() == 1:
 			var worn := energy + shaking if shaking >= 0.0 else minf(energy, SAWN_COST)
 			_wear(debris, hit.position, worn)
+			hit.held = has(debris)
 			return maxf(energy - worn, 0.0)
 	var broken := 0
 	var left := energy
+	var cut := PackedInt32Array([spot.shard])
 	for bond in _cut_through(structure, spot.shard, spot.point, across):
 		left = _spend(structure, bond, left)
 		if left <= 0.0:
 			break
 		broken += 1
+		if bond >= 0:
+			cut.append_array([structure.blueprint.bond_a[bond], structure.blueprint.bond_b[bond]])
 	if owner == 0 and broken > 0:
 		_fell(structure, spot.point, hit.way)
 	left = maxf(left, 0.0)
@@ -167,9 +345,44 @@ func _part(hit: Dictionary, across: Vector3, energy: float, shaking: float) -> f
 		broken += _hurt(structure, spot.shard, spot.point, shaking + left, 0.3)
 	if owner == 0:
 		structure.hit_at(spot.point, _clock)
-	if debris and broken > 0:
-		fall_apart(debris)
+		hit.held = shaking >= 0.0 or broken == 0 or not _hangs_free(structure, cut)
+	if debris:
+		hit.held = broken == 0 or not fall_apart(debris)
 	return left
+
+
+## Whether one of these shards has no way to the ground any more.
+func _hangs_free(structure: Structure, shards: PackedInt32Array) -> bool:
+	var graph := structure.graph
+	var seen: Dictionary[int, int] = {}  # shard -> from where it was reached
+	for start in shards:
+		if seen.has(start) or not graph.standing[start]:
+			continue
+		seen[start] = start
+		var open := PackedInt32Array([start])
+		var is_free := true
+		while is_free and not open.is_empty():
+			var shard := open[-1]
+			open.remove_at(open.size() - 1)
+			is_free = graph.root_health[shard] <= 0.0
+			var lowest := INF  # goes down first: most ways to the ground are short
+			for link in range(graph.first[shard], graph.first[shard + 1]):
+				var other := graph.links[link]
+				if graph.bond_health[graph.link_bonds[link]] <= 0.0:
+					continue
+				if seen.has(other):  # the others all had a way
+					is_free = is_free and seen[other] == start
+					continue
+				seen[other] = start
+				var height := structure.center[other].y
+				if height < lowest:
+					open.append(other)
+					lowest = height
+				else:
+					open.insert(open.size() - 1, other)
+		if is_free:
+			return true
+	return false
 
 
 ## What stood on the cut goes over, away from the one who saws.

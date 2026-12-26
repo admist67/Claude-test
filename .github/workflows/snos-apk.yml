@@ -87,6 +87,7 @@ jobs:
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_controls.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_tools.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_throwers.gd
+            godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_boards.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_splinters.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_village.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_factory.gd

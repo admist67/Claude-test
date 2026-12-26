@@ -92,8 +92,9 @@ func _shave(delta: float) -> void:
 		var material := demolition.material_at(hit)
 		if material and material.chip == &"splinter" and _edge > 0.0:
 			hit.way = velocity.normalized()
-			_edge = demolition.slice(hit, up, _edge) - _rub(hit)
-			_passed.append(hit.rid)
+			_slice(hit, _rub(hit))
+			if not hit.held:  # or else the middle must meet it too, if it is wide enough
+				_passed.append(hit.rid)
 
 
 ## Returns false when its flight is over.
@@ -132,10 +133,15 @@ func _cut(hit: Dictionary, material: DestructMaterial) -> bool:
 	fx.grind(material, hit.position + hit.way * 0.1, hit.way * 3.4, 6)
 	fx.sounds.play("disc_cut", hit.position, 1.1)
 	var rubs := _rub(hit)
-	_edge = demolition.slice(hit, up, _edge) - rubs
-	if _edge <= 0.0:  # too thick for one: it stays in the notch, the next one goes on
+	_slice(hit, rubs)
+	if _edge <= 0.0 or hit.held:  # too thick for one: it stays in the notch, the next one goes on
 		return _stick(hit, 0.0)
 	return _go_on(hit, lerpf(0.99, 0.93, rubs / RUBS.y))
+
+
+func _slice(hit: Dictionary, rubs: float) -> void:
+	_edge = maxf(demolition.slice(hit, up, _edge) - rubs, 0.0) if _edge > 0.0 else 0.0
+	_passed.append_array(hit.get("made", []))
 
 
 func _rub(hit: Dictionary) -> float:
