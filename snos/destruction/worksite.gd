@@ -188,8 +188,10 @@ func _goes_deeper(hit: Dictionary, spot: Dictionary) -> bool:
 func _knock_out(hit: Dictionary, spot: Dictionary, energy: float) -> float:
 	var structure: Structure = spot.structure
 	var shard: int = spot.shard
+	if structure.group[shard] != 0 or structure.graph.mass[shard] > LIGHT:
+		return energy  # what has fallen already holds on to nothing
 	var need := structure.grip_of(shard) * Tuning.value("strength")
-	if structure.group[shard] != 0 or structure.graph.mass[shard] > LIGHT or need > energy:
+	if need > energy:
 		return energy
 	hit.held = false
 	_cut_loose(structure, shard)

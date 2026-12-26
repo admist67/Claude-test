@@ -13,9 +13,18 @@ const RUBS := Vector2(4.0, 40.0)
 const DENT := 260.0
 const STAB := 800.0
 const SMASH := 420.0
-## The rim reaches so far to both sides of its way.
-const SIDE := 0.1
-const MEETINGS := 9
+## The blade feels its way along these lines, the middle first: they lie closer to each other than a
+## lath is wide, or else one could stand between two of them and stay whole.
+const LINES: Array[float] = [
+	0.0, 0.025, -0.025, 0.05, -0.05, 0.075, -0.075, 0.1, -0.1, 0.125, -0.125
+]
+const BITES: Array[float] = [0.1, -0.1]
+## A thick thing this near to the middle stops it, one farther out only gets a notch.
+const NEAR := 0.03
+## Cosine: a surface turned this much to the rim is met flat, a corner pushes towards the middle.
+const FACING := 0.94
+## Things it can go through in one tick; what is left waits for the next one.
+const MEETINGS := 6
 const JUMPS := 6
 ## Slower than this it only falls.
 const SPENT := 13.0
@@ -34,6 +43,8 @@ const STUCK := &"stuck_discs"
 var up := Vector3.UP
 
 var _edge := EDGE
+## Has a notch at the side; only the middle of the blade can still meet it.
+var _notched: Array[RID] = []
 var _jumps := 0
 var _flown := 0.05
 var _rider := {}
@@ -62,39 +73,50 @@ func _physics_process(delta: float) -> void:
 	_blade.rotate_y(-SPIN * delta)
 	_flown = minf(_flown + velocity.length() * delta, WAKE)
 	_streak.scale.z = _flown
-	_shave(delta)
+	velocity.y -= gravity * delta
 	var left := delta
 	for meeting in MEETINGS:
-		var before := global_position
-		var speed := velocity.length()
-		var hit := _advance(left)
+		var hit := _next(velocity * left)
 		if hit.is_empty():
+			global_position += velocity * left
+			_face()
 			break
-		left = maxf(left - before.distance_to(hit.position) / maxf(speed, 1.0), 0.0)
-		hit.way = velocity.normalized()
+		left = maxf(left - hit.far / maxf(velocity.length(), 1.0), 0.0)
 		if not _meet(hit):
 			return
 	if global_position.length() > FAR:
 		queue_free()
 
 
-## The rim takes along what stands beside the way of the middle.
-func _shave(delta: float) -> void:
-	var space := get_world_3d().direct_space_state
-	var side := global_basis.x * SIDE
-	for from: Vector3 in [global_position + side, global_position - side]:
-		var query := PhysicsRayQueryParameters3D.create(
-			from, from + velocity * delta, MASK, _passed
-		)
-		var hit := space.intersect_ray(query)
-		if hit.is_empty() or hit.collider:
+## What the round blade meets first, with any part of its rim. `hit.reach` tells how far that is from
+## the middle, `hit.at` where the middle is by then. The ground and what lies on it count for the
+## middle alone, a barrel does not.
+func _next(way: Vector3) -> Dictionary:
+	var ahead := way.normalized()
+	var aside := global_basis.x
+	var beside := _passed + _notched
+	var next := {}
+	var far := INF
+	for reach in LINES:
+		var depth := sqrt(RADIUS * RADIUS - reach * reach)
+		var from := global_position + aside * reach
+		var known := _passed if absf(reach) < NEAR else beside
+		var hit := _feel(from, from + way + ahead * depth, known)
+		if hit.is_empty() or (reach != 0.0 and hit.collider and not hit.collider is Keg):
 			continue
-		var material := demolition.material_at(hit)
-		if material and material.chip == &"splinter" and _edge > 0.0:
-			hit.way = velocity.normalized()
-			_slice(hit, _rub(hit))
-			if not hit.held:  # or else the middle must meet it too, if it is wide enough
-				_passed.append(hit.rid)
+		var run := maxf((hit.position - from).dot(ahead) - depth, 0.0)
+		if run < far:
+			far = run
+			next = hit
+			next.reach = reach
+			var inward := -(aside * reach + ahead * depth) / RADIUS
+			if reach != 0.0 and inward.dot(hit.normal) < FACING:  # a corner, a pipe
+				next.normal = inward
+	if next:
+		next.way = ahead
+		next.far = far
+		next.at = global_position + ahead * far
+	return next
 
 
 ## Returns false when its flight is over.
@@ -133,15 +155,42 @@ func _cut(hit: Dictionary, material: DestructMaterial) -> bool:
 	fx.grind(material, hit.position + hit.way * 0.1, hit.way * 3.4, 6)
 	fx.sounds.play("disc_cut", hit.position, 1.1)
 	var rubs := _rub(hit)
-	_slice(hit, rubs)
-	if _edge <= 0.0 or hit.held:  # too thick for one: it stays in the notch, the next one goes on
-		return _stick(hit, 0.0)
-	return _go_on(hit, lerpf(0.99, 0.93, rubs / RUBS.y))
+	_slice(hit)
+	var is_near := absf(hit.reach) < NEAR
+	if hit.held and is_near and _edge > 0.0:
+		_bite(hit)
+	if _edge <= 0.0 or (hit.held and is_near):  # it stays in the notch, the next one goes on
+		if demolition.ride(hit):
+			return _stick(hit, 0.0)
+		_drop()  # what took the last of its edge is off
+		return false
+	return _go_on(hit, lerpf(0.99, 0.93, rubs / RUBS.y), _notched if hit.held else _passed)
 
 
-func _slice(hit: Dictionary, rubs: float) -> void:
-	_edge = maxf(demolition.slice(hit, up, _edge) - rubs, 0.0) if _edge > 0.0 else 0.0
-	_passed.append_array(hit.get("made", []))
+## The sides of the blade help where the middle alone cannot get through.
+func _bite(hit: Dictionary) -> void:
+	for reach in BITES:
+		var from: Vector3 = hit.at + global_basis.x * reach
+		var side := _feel(from, from + hit.way * RADIUS * 2.0, _passed)
+		if side.is_empty() or side.collider or _edge <= 0.0:
+			continue
+		side.way = hit.way
+		var material := demolition.material_at(side)
+		if material and material.chip == &"splinter":
+			_slice(side)
+	if _edge > 0.0:
+		_slice(hit)
+
+
+func _slice(hit: Dictionary) -> void:
+	var rubs := _rub(hit)
+	_edge = maxf(demolition.slice(hit, up, _edge) - rubs, 0.0)
+	_passed.append_array(hit.made)
+
+
+func _feel(from: Vector3, to: Vector3, known: Array[RID]) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, MASK, known)
+	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
 func _rub(hit: Dictionary) -> float:
@@ -151,10 +200,10 @@ func _rub(hit: Dictionary) -> float:
 	return clampf((spot.structure as Structure).graph.mass[spot.shard] * RUB, RUBS.x, RUBS.y)
 
 
-func _go_on(hit: Dictionary, keep: float) -> bool:
-	_passed.append(hit.rid)
+func _go_on(hit: Dictionary, keep: float, among := _passed) -> bool:
+	among.append(hit.rid)
 	velocity *= keep
-	global_position = hit.position
+	global_position = hit.at
 	if velocity.length() < SPENT:
 		_drop()
 		return false
@@ -165,6 +214,7 @@ func _jump(hit: Dictionary, material: DestructMaterial, keep: float) -> bool:
 	_jumps += 1
 	_flown = 0.05
 	_passed.clear()
+	_notched.clear()
 	var fx := demolition.fx
 	if material == null or material.chip == &"spark":
 		fx.ricochet(hit.position, hit.way.bounce(hit.normal))
@@ -172,7 +222,7 @@ func _jump(hit: Dictionary, material: DestructMaterial, keep: float) -> bool:
 	velocity = velocity.bounce(hit.normal) * keep
 	velocity += Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * velocity.length() * 0.07
 	up = (up + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 0.22).normalized()
-	global_position = hit.position + hit.normal * 0.04
+	global_position = hit.at + hit.normal * 0.04
 	_face()
 	if _jumps > JUMPS or velocity.length() < SPENT:
 		_drop()
@@ -191,7 +241,7 @@ func _stick(hit: Dictionary, blow: float) -> bool:
 		up = up.rotated(hit.way, randf_range(-0.5, 0.5))
 	demolition.fx.sounds.play("disc_stick", hit.position, 1.3)
 	_face()
-	global_position = hit.position - hit.way * RADIUS * 0.3
+	global_position = hit.at + hit.way * RADIUS * 0.7
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_rider = rider
 	_rest = global_transform
