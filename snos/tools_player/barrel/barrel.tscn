@@ -9,6 +9,9 @@
 [ext_resource type="PackedScene" path="res://tools_player/barrel/powder_trail.tscn" id="7"]
 [ext_resource type="Script" path="res://tools_player/motor.gd" id="8"]
 [ext_resource type="AudioStream" path="res://audio/powder_run_0.wav" id="9"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/mods.glb" id="10"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/rolling_keg.tscn" id="11"]
+[ext_resource type="PackedScene" path="res://tools_player/barrel/gravel_keg.tscn" id="12"]
 
 [sub_resource type="StandardMaterial3D" id="fire"]
 shading_mode = 0
@@ -38,9 +41,15 @@ script = ExtResource("1")
 title = "Бочки с фитилём"
 hint = "Ставьте бочки: порох сыплется за вами. Красная кнопка — поджечь"
 icon = ExtResource("5")
-throws = Array[PackedScene]([ExtResource("6"), ExtResource("7")])
+throws = Array[PackedScene]([ExtResource("6"), ExtResource("7"), ExtResource("11"), ExtResource("12")])
+hides = Dictionary[StringName, PackedStringArray]({
+&"gravel": PackedStringArray("body"),
+&"rolling": PackedStringArray("body", "left", "left_arm", "right", "right_arm")
+})
 
 [node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Mods" parent="Model" instance=ExtResource("10")]
 
 [node name="Can" parent="." instance=ExtResource("3")]
 

@@ -17,6 +17,9 @@ const STEP_LENGTH := 1.55
 var wish := Vector2.ZERO
 var tools: Array[PlayerTool] = []
 var tool_index := 0
+## What draws the player up instead of the legs, or nothing. Whoever ties it unties it, too, and so
+## does a jump.
+var rope: Ascent
 
 var _yaw := 0.0
 var _pitch := 0.0
@@ -62,6 +65,7 @@ func equip(demolition: Worksite, scenes: Array[PackedScene]) -> void:
 			item.demolition = demolition
 			_camera.add_child(item)
 			item.visible = false
+			item.fit(&"")
 		tools.append(item)
 	for item: PlayerTool in had.values():
 		item.clear()
@@ -92,7 +96,10 @@ func turn(angle: float) -> void:
 
 
 func jump() -> void:
-	if is_on_floor():
+	if rope:
+		rope = null
+		velocity.y = maxf(velocity.y, 0.0) + JUMP * 0.5
+	elif is_on_floor():
 		velocity.y = JUMP
 
 
@@ -101,6 +108,7 @@ func go_home() -> void:
 
 
 func stand_at(place: Transform3D) -> void:
+	rope = null
 	global_transform = Transform3D(Basis.IDENTITY, place.origin)
 	velocity = Vector3.ZERO
 	_yaw = place.basis.get_euler().y
@@ -157,6 +165,21 @@ func _physics_process(delta: float) -> void:
 		look(turn * turn.length() * STICK_TURN * delta / LOOK_SPEED)
 	if Input.is_action_just_pressed("jump"):
 		jump()
+	if rope:
+		if rope.draw(self, delta) == Ascent.STANDS:
+			rope = null
+		_was_falling = 0.0
+	else:
+		_walk(delta, stick)
+	if _borders.has_area():
+		global_position.x = clampf(global_position.x, _borders.position.x, _borders.end.x)
+		global_position.z = clampf(global_position.z, _borders.position.y, _borders.end.y)
+	if global_position.y < -5.0:
+		go_home()
+	_walk_sounds(delta)
+
+
+func _walk(delta: float, stick: Vector2) -> void:
 	var push := wish if wish else stick
 	var speed := RUN if push.length() > 0.9 else WALK * minf(push.length() / 0.75, 1.0)
 	var way := Basis(Vector3.UP, _yaw) * Vector3(push.x, 0, push.y).normalized() * speed
@@ -171,12 +194,6 @@ func _physics_process(delta: float) -> void:
 		_was_falling = 0.0
 	_step_over(delta)
 	move_and_slide()
-	if _borders.has_area():
-		global_position.x = clampf(global_position.x, _borders.position.x, _borders.end.x)
-		global_position.z = clampf(global_position.z, _borders.position.y, _borders.end.y)
-	if global_position.y < -5.0:
-		go_home()
-	_walk_sounds(delta)
 
 
 ## Lifts the feet over bricks and boards that would stop them.
@@ -214,7 +231,7 @@ func _process(delta: float) -> void:
 	_shake_time += delta * 34.0
 	var power := _shake * _shake * Tuning.value("shake")
 	var at := get_global_transform_interpolated().origin + Vector3.UP * (EYES - _dip)
-	var pace := Vector2(velocity.x, velocity.z).length()
+	var pace := Vector2(velocity.x, velocity.z).length() if rope == null else 0.0
 	_stride = fposmod(_stride + pace / STEP_LENGTH * delta, 1.0)
 	at.y += sin(_stride * PI) * 0.028 * minf(pace / WALK, 1.4)
 	var wobble := Vector3(

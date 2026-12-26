@@ -37,6 +37,7 @@ const FEW_TICKS := 30
 const CROWD := 60
 const HANDFUL := 30
 
+## None in a view where nothing breaks.
 var demolition: Demolition
 var sun: DirectionalLight3D
 ## What grows on it is drawn less far in the thrifty quality.
@@ -102,7 +103,8 @@ func _process(delta: float) -> void:
 	busy_ms = _busy / _frames
 	_start_over()
 	var change := 0.1 if frame_ms < LATE * _slack else -0.25
-	demolition.ease = clampf(demolition.ease + change, 0.0, _quality.ease)
+	if demolition:
+		demolition.ease = clampf(demolition.ease + change, 0.0, _quality.ease)
 	_judge()
 
 
@@ -150,7 +152,7 @@ func _judge() -> void:
 	if _lagging > LAGS:
 		_lagging = 0.0
 		_coarser()
-	if frame_ms < EASY * _slack and demolition.moving_count() < CROWD:
+	if frame_ms < EASY * _slack and _moving() < CROWD:
 		_calm += JUDGE
 		if _calm > CALM and level > _finest:
 			_calm = 0.0
@@ -198,8 +200,12 @@ func _show_detail(passed: float) -> void:
 		RenderingServer.global_shader_parameter_set(&"fineness", _detail)
 
 
+func _moving() -> int:
+	return demolition.moving_count() if demolition else 0
+
+
 func _mind_the_ticks() -> void:
-	var moving := demolition.moving_count()
+	var moving := _moving()
 	if moving > CROWD:
 		Engine.physics_ticks_per_second = FEW_TICKS
 	elif moving < HANDFUL:

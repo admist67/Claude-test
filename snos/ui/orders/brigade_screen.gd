@@ -1,7 +1,7 @@
 class_name BrigadeScreen
 extends Screen
 ## The brigade: its orders on a plan of the place, the chosen one told about at the right, the
-## money and the way to the shop.
+## money and the way to the shop. A second list has the work beside the orders, see SideJobs.
 
 signal asked(what: StringName)
 
@@ -25,11 +25,16 @@ var _shop: Button
 var _shop_says := Look.label("", &"Small")
 var _go: Button
 var _just_bought := false
+## Shows the work beside the orders.
+var _beside := false
+var _tabs: Array[Button] = []
 
 
-func _init() -> void:
+## `beside` begins with the other list; so it does when all orders are done.
+func _init(beside := false) -> void:
 	super()
 	name = "Brigade"
+	_beside = beside or Career.next() == null
 
 
 func _build() -> void:
@@ -37,6 +42,10 @@ func _build() -> void:
 	page.add_child(rows)
 	var head := header("Бригада", " ")
 	_note = head.get_child(1).get_child(0)
+	head.add_child(_lists())
+	var back: Control = head.get_child(0)
+	back.focus_neighbor_right = back.get_path_to(_tabs[0])
+	_tabs[0].focus_neighbor_left = _tabs[0].get_path_to(back)
 	head.add_child(_purse)
 	rows.add_child(head)
 	var line := row(24.0)
@@ -54,8 +63,42 @@ func _build() -> void:
 	_plan.add_child(_shop_button())
 	_plan.chosen_one.connect(_tell)
 	_plan.entered.connect(func() -> void: (_go if _go else _shop).grab_focus())
-	var next := Career.next()
-	_plan.choose(next if next else Career.orders()[-1])
+	_show_list(_beside)
+
+
+## The two lists, one of them pressed.
+func _lists() -> Control:
+	var line := row(0.0)
+	line.size_flags_vertical = SIZE_SHRINK_CENTER
+	for one: Array in [[false, "Наряды", "Orders"], [true, "Подработка", "Beside"]]:
+		var made := button(one[1], _show_list.bind(one[0]))
+		made.name = one[2]
+		made.toggle_mode = true
+		made.custom_minimum_size.x = 210
+		_tabs.append(made)
+		line.add_child(made)
+	side_by_side(_tabs[0], _tabs[1])
+	return line
+
+
+func _show_list(beside: bool) -> void:
+	_beside = beside
+	for i in _tabs.size():
+		_tabs[i].set_pressed_no_signal(bool(i) == beside)
+	if beside:
+		var list: Array[Order] = []
+		if SideJobs.is_open():
+			list = SideJobs.board()
+		_plan.show_orders(list)
+		if list:
+			_plan.choose(list[0])
+		else:
+			_tell(null)
+	else:
+		_plan.show_orders(Career.orders())
+		var next := Career.next()
+		_plan.choose(next if next else Career.orders()[-1])
+	_tell_note()
 
 
 func chosen() -> Order:
@@ -63,23 +106,32 @@ func chosen() -> Order:
 
 
 func first() -> Control:
-	return _go if _go else _plan.pin_of(chosen())
+	if _go:
+		return _go
+	return _plan.pin_of(chosen()) if chosen() else _tabs[0]
 
 
 func turn_back() -> bool:
 	if leads_home:
-		asked.emit(&"menu")
+		asked.emit(&"base")
 	return leads_home
 
 
 func refresh() -> void:
-	var extra := Advice.bonuses()
-	var done := [Career.done_count(), Career.orders().size(), extra.x, extra.y]
-	_note.text = "ЛИПОВКА · СДАНО %d ИЗ %d · ПРЕМИЙ %d ИЗ %d" % done
+	_tell_note()
 	_purse.refresh()
 	_plan.refresh()
 	_tell(chosen())
 	_tell_shop()
+
+
+func _tell_note() -> void:
+	if _beside:
+		_note.text = "СОСЕДНИЕ СЁЛА · СДЕЛАНО ЗАЯВОК: %d" % SideJobs.done()
+		return
+	var extra := Advice.bonuses()
+	var done := [Career.done_count(), Career.orders().size(), extra.x, extra.y]
+	_note.text = "ЛИПОВКА · СДАНО %d ИЗ %d · ПРЕМИЙ %d ИЗ %d" % done
 
 
 ## In the corner of the plan; says what the money is good for.
@@ -111,16 +163,21 @@ func _shop_button() -> Button:
 
 func _tell_shop() -> void:
 	var wanted := Advice.wanted()
-	if wanted == &"":
-		_shop_says.text = "Всё куплено"
-		Look.tint(_shop_says, Look.DUST)
-		return
-	var title: String = ToolCards.of(wanted).title
-	if Career.can_buy(wanted):
+	var mod := Mods.of(Advice.wanted_mod())
+	var can := true
+	if wanted and Career.can_buy(wanted):
 		_shop_says.text = "Хватает на " + ToolCards.of(wanted).buy
+	elif mod and Career.can_buy(mod.id):
+		_shop_says.text = "Доработка: " + mod.title
 	else:
-		_shop_says.text = "%s, %s" % [title, Money.text(Career.PRICES[wanted])]
-	Look.tint(_shop_says, Look.ORANGE if Career.can_buy(wanted) else Look.DUST)
+		can = false
+		_shop_says.text = "Всё куплено"
+		if wanted:
+			var price := Money.text(Career.PRICES[wanted])
+			_shop_says.text = "%s, %s" % [ToolCards.of(wanted).title, price]
+		elif mod:
+			_shop_says.text = "%s, %s" % [mod.title, Money.text(mod.price)]
+	Look.tint(_shop_says, Look.ORANGE if can else Look.DUST)
 	_shop.offset_right = maxf(SHOP.x, _shop_says.get_combined_minimum_size().x + 78.0 + PAD)
 
 
@@ -131,20 +188,23 @@ func _tell(order: Order) -> void:
 		_card.remove_child(old)
 		old.queue_free()
 	_go = null
+	for tab in _tabs:
+		tab.focus_neighbor_bottom = NodePath()
 	var rows := column(8.0)
 	_card.add_child(rows)
+	if order == null:
+		_tell_closed(rows)
+		return
 	rows.add_child(_heading(order))
-	var task := Look.label(order.task, &"Small")
-	Look.tint(task, Look.BONE if Career.is_open(order) else Look.DUST)
-	task.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	task.custom_minimum_size = Vector2(CARD - 2.0 * PAD, 0)
-	rows.add_child(task)
+	rows.add_child(_paragraph(order.task, Look.BONE if Career.is_open(order) else Look.DUST))
 	rows.add_child(_pays(order))
+	if order.side:
+		rows.add_child(_paragraph("Погода: %s." % SideJobs.WEATHER[order.look], Look.DUST))
 	rows.add_child(_place(order))
 	if Career.is_open(order):
 		rows.add_child(_advice(order))
 		_go = _way_in(order)
-		rows.add_child(_go)
+		rows.add_child(_go if order.side == "" else _with_another(order))
 	else:
 		var why := Look.label(_opens_when(order), &"Small")
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -153,9 +213,59 @@ func _tell(order: Order) -> void:
 		rows.add_child(why)
 	# A gamepad comes back to the same number: any other would become the chosen one.
 	for made: Button in rows.find_children("*", "Button", true, false):
-		made.focus_neighbor_left = made.get_path_to(_plan.pin_of(order))
+		if made.name != &"Another":
+			made.focus_neighbor_left = made.get_path_to(_plan.pin_of(order))
+		if made == _go:
+			for tab in _tabs:
+				tab.focus_neighbor_bottom = tab.get_path_to(made)
 	rows.modulate.a = 0.0
 	Look.motion(rows).tween_property(rows, "modulate:a", 1.0, Look.FAST)
+
+
+## Why there is no work beside the orders yet.
+func _tell_closed(rows: VBoxContainer) -> void:
+	rows.add_child(Look.label("ПОДРАБОТКА", &"Name"))
+	var words := "Соседние сёла тоже хотят что-нибудь снести. "
+	words += "Заявки не кончаются, и платят за каждую."
+	rows.add_child(_paragraph(words, Look.BONE))
+	rows.add_child(spring())
+	var left_to_do := SideJobs.AFTER - Career.done_count()
+	var before := "Сдайте ещё %d наряда, и соседи позвонят." % left_to_do
+	if left_to_do == 1:
+		before = "Сдайте ещё один наряд, и соседи позвонят."
+	rows.add_child(_paragraph(before, Look.ORANGE))
+
+
+func _paragraph(text: String, color: Color) -> Label:
+	var made := Look.label(text, &"Small")
+	Look.tint(made, color)
+	made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	made.custom_minimum_size = Vector2(CARD - 2.0 * PAD, 0)
+	return made
+
+
+## The way to work, and beside it one to another request of that size.
+func _with_another(order: Order) -> Control:
+	if Game.order and order.id == Game.order.id:  # being worked on: off the board nobody would pay it
+		return _go
+	var line := row(10.0)
+	_go.add_theme_font_size_override("font_size", 42)
+	_go.size_flags_horizontal = SIZE_EXPAND_FILL
+	line.add_child(_go)
+	var other := button("Другая", _swap.bind(order), &"", "")
+	other.name = "Another"
+	other.custom_minimum_size = Vector2(136, 100)
+	other.add_theme_font_size_override("font_size", 30)
+	line.add_child(other)
+	side_by_side(_go, other)
+	return line
+
+
+func _swap(order: Order) -> void:
+	var fresh := SideJobs.replace(order, false)
+	Career.save()
+	_plan.show_orders(SideJobs.board())
+	_plan.choose(fresh)
 
 
 ## What is left between the sums and the button.
@@ -167,6 +277,9 @@ func _place(order: Order) -> Control:
 				return
 			var shown := TextureRect.new()
 			shown.texture = order.picture()
+			if shown.texture == null:
+				shown.texture = ToolCards.picture(ToolCards.of(order.tool))
+				shown.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			shown.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			shown.mouse_filter = MOUSE_FILTER_IGNORE
@@ -180,7 +293,7 @@ func _place(order: Order) -> Control:
 static func _opens_when(order: Order) -> String:
 	if order.after:
 		return "Откроется после наряда № %d" % Career.find(order.after).number
-	var left_to_do := Career.orders_before(order)
+	var left_to_do := Advice.orders_before(order)
 	if left_to_do == 1:
 		return "Откроется, когда сдадите ещё один наряд"
 	var word := "наряда" if left_to_do < 5 else "нарядов"
@@ -194,7 +307,10 @@ func _heading(order: Order) -> Control:
 		state = "СДАН"
 	elif Career.is_open(order):
 		state = "ОТКРЫТ"
-	words.add_child(Look.label("НАРЯД № %d · %s" % [order.number, state], &"Note"))
+	var note := order.heading()
+	if order.side == "":
+		note += " · " + state
+	words.add_child(Look.label(note, &"Note"))
 	var title := Look.label(order.title.to_upper(), &"Name")
 	var room := CARD - 2.0 * PAD
 	var wide := Look.HEAD.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 54).x

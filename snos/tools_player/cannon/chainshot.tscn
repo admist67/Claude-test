@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/cannon/chainshot.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/cannon/chainshot.glb" id="2"]
+[ext_resource type="Shader" path="res://tools_player/cannon/whirl.gdshader" id="3"]
+
+[sub_resource type="ShaderMaterial" id="air"]
+shader = ExtResource("3")
+
+[sub_resource type="PlaneMesh" id="arc"]
+material = SubResource("air")
+size = Vector2(1.52, 1.52)
+
+[node name="Chainshot" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Whirl" type="Node3D" parent="."]
+
+[node name="Model" parent="Whirl" instance=ExtResource("2")]
+
+[node name="Air" type="MeshInstance3D" parent="Whirl"]
+cast_shadow = 0
+mesh = SubResource("arc")

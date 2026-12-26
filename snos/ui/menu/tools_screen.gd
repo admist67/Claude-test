@@ -11,6 +11,7 @@ var _count := Look.label("", &"Figure")
 var _picture := TextureRect.new()
 var _title := Look.label("", &"Name")
 var _line := Look.label("", &"Body")
+var _mods := Look.label("", &"Small")
 var _measures: Array[Measure] = []
 var _all: Button
 
@@ -78,6 +79,8 @@ func _teller() -> Control:
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line.custom_minimum_size = Vector2(TELL - 60.0, 74)
 	rows.add_child(_line)
+	Look.tint(_mods, Look.DUST)
+	rows.add_child(_mods)
 	rows.add_child(HSeparator.new())
 	for measure in ToolCards.MEASURES:
 		var one := row()
@@ -95,6 +98,11 @@ func _tell(card: Dictionary) -> void:
 	_picture.texture = ToolCards.picture(card)
 	_title.text = (card.title as String).to_upper()
 	_line.text = card.line
+	var mods := Mods.of_tool(card.id)
+	var had := mods.filter(func(mod: Dictionary) -> bool: return Career.owns(mod.id))
+	_mods.text = "Доработки: %d из %d" % [had.size(), mods.size()]
+	if had.is_empty():
+		_mods.text = "Доработки покупаются в «Бригаде»"
 	for i in _measures.size():
 		_measures[i].level = card.measures[i]
 	for tile in _tiles:

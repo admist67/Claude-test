@@ -6,6 +6,9 @@ const FOLDER := "res://audio/"
 const VARIANTS := {
 	"cannon_shot": 2,
 	"rocket_shot": 2,
+	"grape_shot": 2,
+	"chain_shot": 2,
+	"chain_drop": 2,
 	"reload": 2,
 	"brick_hit": 3,
 	"brick_fall": 3,
@@ -27,6 +30,7 @@ const VARIANTS := {
 	"place": 1,
 	"hook_shot": 1,
 	"hook_bite": 2,
+	"rope_tight": 2,
 	"pin": 1,
 	"hiss": 1,
 	"whistle": 1,
@@ -37,6 +41,20 @@ const VARIANTS := {
 	"barrel_set": 2,
 	"strike": 1,
 	"fizz": 3,
+	"strain_grip": 2,
+	"heavy_hit": 2,
+	"chop": 3,
+	"split": 3,
+	"burst": 2,
+	"valve": 1,
+	"splat": 2,
+	"jet": 1,
+	"rocket_small": 2,
+	"plane": 1,
+	"iron_fall": 1,
+	"iron_land": 1,
+	"barrel_roll": 3,
+	"gravel": 2,
 }
 const VOICES := 24
 const GAP := 0.05

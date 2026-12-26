@@ -4,6 +4,8 @@ extends Projectile
 
 ## What it holds, see Demolition.ride(); empty while it flies.
 var rider := {}
+## Which way the surface looks that it bit into.
+var normal := Vector3.UP
 ## Nothing to bite: it flew too far or met the ground.
 var missed := false
 
@@ -27,6 +29,7 @@ func _physics_process(delta: float) -> void:
 		missed = global_position.distance_to(_start) > _reach
 		return
 	global_position = hit.position
+	normal = hit.normal
 	rider = demolition.ride(hit)
 	if rider.is_empty():
 		missed = true

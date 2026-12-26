@@ -4,12 +4,18 @@
 [ext_resource type="PackedScene" path="res://tools_player/rocket/launcher.glb" id="2"]
 [ext_resource type="Texture2D" path="res://ui/icons/rocket.svg" id="3"]
 [ext_resource type="PackedScene" path="res://tools_player/rocket/flying_rocket.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://tools_player/rocket/small.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://tools_player/rocket/tandem.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://tools_player/rocket/mods.glb" id="7"]
 
 [node name="Launcher" type="Node3D"]
 script = ExtResource("1")
 title = "Ракетница"
 icon = ExtResource("3")
-throws = Array[PackedScene]([ExtResource("4")])
+throws = Array[PackedScene]([ExtResource("4"), ExtResource("5"), ExtResource("6")])
+hides = Dictionary[StringName, PackedStringArray]({
+&"salvo": PackedStringArray("launcher")
+})
 pause = 1.5
 recoil = 0.05
 shot_sound = "rocket_shot"
@@ -19,3 +25,5 @@ hold_turn = Vector3(0.0, 0.03, -0.25)
 mouth = Vector3(0, 0, -0.5)
 
 [node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Mods" parent="Model" instance=ExtResource("7")]

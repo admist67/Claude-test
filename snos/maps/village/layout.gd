@@ -457,3 +457,33 @@ static func frame(lot: Dictionary) -> Transform3D:
 	if lot.side == "west":
 		return Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(WEST, 0, lot.at))
 	return Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(EAST, 0, lot.at))
+
+
+## Where everything of one kind stands, x and z; fences between the yards and behind them not.
+static func places(kind: String) -> PackedVector2Array:
+	var found := PackedVector2Array()
+	for lot: Dictionary in LOTS:
+		var space := frame(lot)
+		for thing: Array in lot.things:
+			if thing[0] == kind:
+				var at := space * Vector3(thing[1], 0, thing[2])
+				found.append(Vector2(at.x, at.z))
+	for thing: Array in ROADSIDE:
+		if thing[0] == kind:
+			found.append(Vector2(thing[1], thing[2]))
+	for i in POLES.size():
+		if kind == ("pole_lamp" if i % 2 else "pole"):
+			found.append(Vector2(POLE_X, POLES[i]))
+	return found
+
+
+## The lot around a point as x, z, width and depth, or nothing if that is on no lot.
+static func lot_at(at: Vector2) -> Rect2:
+	for lot: Dictionary in LOTS:
+		var wide: float = lot.get("wide", LOT)
+		var box := Rect2(EAST, lot.at - wide * 0.5, DEEP, wide)
+		if lot.side == "west":
+			box.position.x = WEST - DEEP
+		if box.has_point(at):
+			return box
+	return Rect2()

@@ -68,16 +68,16 @@ const LANTERN_STEP := 26.0
 var _tool := SurfaceTool.new()
 
 
-func _init() -> void:
+func _init(blocks: Array = BLOCKS, cranes: Array = CRANES, street := STREET) -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in BLOCKS.size():
-		_build(BLOCKS[i], i)
-	for crane: Array in CRANES:
+	for i in blocks.size():
+		_build(blocks[i], i)
+	for crane: Array in cranes:
 		_raise(crane)
 	_raise_mast()
 	for i in LANTERNS:
-		_light(Vector3((i - LANTERNS / 2) * LANTERN_STEP + 11.0, 0, STREET))
+		_light(Vector3((i - LANTERNS / 2) * LANTERN_STEP + 11.0, 0, street))
 	mesh = _tool.commit()
 	var look := ShaderMaterial.new()
 	look.shader = LOOK

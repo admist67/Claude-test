@@ -70,10 +70,17 @@ var _layout: Dictionary
 static func read(building: String) -> Blueprint:
 	if not _cache.has(building):
 		var blueprint := Blueprint.new()
-		blueprint.name = building
-		blueprint._load("res://buildings/%s/%s" % [building, building])
+		blueprint._load(building)
 		_cache[building] = blueprint
 	return _cache[building]
+
+
+## Only its outline and what one sees of it, for things that never break. Nobody else gets this
+## copy, and it is gone with the last one who holds it.
+static func skin(building: String) -> Blueprint:
+	var blueprint := Blueprint.new()
+	blueprint._open(building)
+	return blueprint
 
 
 ## Frees what the copies shared, once the map is gone.
@@ -115,20 +122,30 @@ func surface_arrays(key: String) -> Array:
 	return arrays
 
 
-func _load(path: String) -> void:
+## What tells how it looks. The rest is needed to break it.
+func _open(building: String) -> Dictionary:
+	name = building
+	var path := "res://buildings/%s/%s" % [building, building]
 	var info: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path + ".json"))
 	_bytes = FileAccess.get_file_as_bytes(path + ".bin").decompress(
 		int(info.bytes), FileAccess.COMPRESSION_DEFLATE
 	)
-	loose = info.loose
-	fuel = info.get("fuel", 0.0)
-	frame = info.get("frame", false)
-	mast = info.get("mast", false)
 	_layout = info.arrays
 	surfaces = info.surfaces
 	shard_count = int(info.shards)
 	element_count = int(info.elements)
 	center = _vectors("center")
+	hull_first = _ints("hull_first")
+	hull = _vectors("hull")
+	return info
+
+
+func _load(building: String) -> void:
+	var info := _open(building)
+	loose = info.loose
+	fuel = info.get("fuel", 0.0)
+	frame = info.get("frame", false)
+	mast = info.get("mast", false)
 	volume = _floats("volume")
 	fill = _floats("fill")
 	radius = _floats("radius")
@@ -137,8 +154,6 @@ func _load(path: String) -> void:
 	element_first = _ints("element_first")
 	element_cluster = _ints("element_cluster")
 	anchored = _ints("anchored")
-	hull_first = _ints("hull_first")
-	hull = _vectors("hull")
 	bond_a = _ints("bond_a")
 	bond_b = _ints("bond_b")
 	bond_area = _floats("bond_area")

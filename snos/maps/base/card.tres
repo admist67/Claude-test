@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="MapCard" format=3]
+
+[ext_resource type="Script" path="res://maps/map_card.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/cards/map_base.webp" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"base"
+title = "База бригады"
+place = "Двор на окраине города"
+about = "Бытовки, мастерская под навесом, экскаватор и всё, что привезли с нарядов. За воротами с табличкой полигон: стены, столбы и будка, чтобы пробовать инструменты."
+facts = PackedStringArray("10 стендов", "экскаватор 1 на 4 части", "трофеи с 9 нарядов")
+loading = "Открываем ворота двора…"
+picture = ExtResource("2")
+scene = "res://maps/base/base.tscn"

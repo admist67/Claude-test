@@ -5,6 +5,8 @@ uniform highp sampler2D trim_map : filter_nearest, repeat_disable;
 instance uniform int first_ident = 0;
 // How far the time is between the last two ticks of the physics.
 global uniform float slot_part;
+// A machine shakes everything round this point, by so many metres.
+global uniform vec4 tremor;
 
 // custom.x is the shard's number in its building, custom.yzw is where the vertex goes when the shard cracks or bends.
 void fly(inout vec3 position, inout vec3 normal, inout vec3 tangent, vec4 custom, out float burnt) {
@@ -36,4 +38,14 @@ void fly(inout vec3 position, inout vec3 normal, inout vec3 tangent, vec4 custom
 	position = vec3(dot(x, p), dot(y, p), dot(z, p));
 	normal = vec3(dot(x.xyz, normal), dot(y.xyz, normal), dot(z.xyz, normal));
 	tangent = vec3(dot(x.xyz, tangent), dot(y.xyz, tangent), dot(z.xyz, tangent));
+}
+
+// How far a vertex is off its place while it is shaken. Each shard shakes in its own time.
+vec3 shiver(mat4 model, vec3 position, float number, float time) {
+	if (tremor.w <= 0.0) {
+		return vec3(0.0);
+	}
+	float near = 1.0 - distance((model * vec4(position, 1.0)).xyz, tremor.xyz) / 2.6;
+	float phase = float(first_ident) + number;
+	return sin(time * vec3(83.0, 71.0, 97.0) + phase * vec3(2.4, 4.1, 1.7)) * tremor.w * clamp(near, 0.0, 1.0);
 }

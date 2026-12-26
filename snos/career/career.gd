@@ -11,8 +11,6 @@ const KEPT := "kept"
 const MOST_MONEY := 9_999_999
 const MOST_PARTS := 99_999
 const FIRST_TOOL := &"hammer"
-## Roubles for a tonne of whatever came down.
-const SCRAP := 10
 ## So many unfinished orders are open at once, after the very first one.
 const OPEN := 3
 ## What the tools cost, the cheapest first.
@@ -36,7 +34,8 @@ static var file := "user://career.cfg"
 static var newest := &""
 
 static var _money := 0
-static var _tools: Array[StringName] = []
+## Ids of tools and of modifications.
+static var _owned: Array[StringName] = []
 ## Order.id -> numbers of the bonuses that were paid, for every order that is done.
 static var _done: Dictionary[StringName, Array] = {}
 ## The most parts that ever fell from one blow in an order that counts them.
@@ -86,19 +85,21 @@ static func orders() -> Array[Order]:
 	return _orders
 
 
+## Also of a request on the board of work beside.
 static func find(id: StringName) -> Order:
 	for order in orders():
 		if order.id == id:
 			return order
-	return null
+	return SideJobs.find(id)
 
 
 static func money() -> int:
 	return _money
 
 
-static func owns(tool: StringName) -> bool:
-	return tool in _tools
+## A tool or a modification.
+static func owns(id: StringName) -> bool:
+	return id in _owned
 
 
 ## In the order of the strip.
@@ -106,17 +107,30 @@ static func tools() -> Array[StringName]:
 	return ToolCards.ids().filter(owns)
 
 
-static func can_buy(tool: StringName) -> bool:
-	return PRICES.has(tool) and not owns(tool) and _money >= PRICES[tool]
+## Of a tool or a modification; less than nothing for what is not for sale.
+static func price(id: StringName) -> int:
+	return PRICES[id] if PRICES.has(id) else Mods.of(id).get("price", -1)
 
 
-static func buy(tool: StringName) -> bool:
-	if not can_buy(tool):
+## A modification only for a tool that is there.
+static func can_buy(id: StringName) -> bool:
+	var cost := price(id)
+	var whose: StringName = Mods.of(id).get("tool", FIRST_TOOL)
+	return cost >= 0 and not owns(id) and _money >= cost and owns(whose)
+
+
+## A modification is fitted at once.
+static func buy(id: StringName) -> bool:
+	if not can_buy(id):
 		return false
-	_money -= PRICES[tool]
-	_tools.append(tool)
-	newest = tool
-	_write()
+	_money -= price(id)
+	_owned.append(id)
+	newest = id
+	var mod := Mods.of(id)
+	if mod:
+		newest = mod.tool
+		Mods.fit(newest, id)
+	save()
 	return true
 
 
@@ -137,12 +151,9 @@ static func done_count() -> int:
 ## Done ones can be done again; of the others the first few wait. In the beginning it is only one,
 ## so that there is nothing to choose before the first blow.
 static func is_open(order: Order) -> bool:
-	return is_done(order) or orders_before(order) == 0
-
-
-## The most parts that ever fell from one blow, 0 before the first try.
-static func best_chain() -> int:
-	return _chain
+	if order.side:
+		return SideJobs.is_open()
+	return is_done(order) or Advice.orders_before(order) == 0
 
 
 ## The first one that is still to be done, or null when all are.
@@ -163,22 +174,8 @@ static func bill(order: Order, met: Array[bool], tonnes: float) -> Bill:
 		made.had.append(has_bonus(order, i))
 		made.bonuses.append(order.bonuses[i].pay if made.met[i] and not made.had[i] else 0)
 	made.tonnes = tonnes
-	made.scrap = floori(maxf(tonnes, 0.0)) * SCRAP
+	made.scrap = Money.for_scrap(tonnes)
 	return made
-
-
-## So many orders have to be done before this one opens.
-static func orders_before(order: Order) -> int:
-	if order.after:
-		return 0 if is_done(find(order.after)) else 1
-	var before := 0
-	for other in orders():
-		if other == order:
-			break
-		before += int(not is_done(other))
-	if done_count() == 0:
-		return maxi(before - OPEN + 1, mini(before, 1))
-	return maxi(before - OPEN + 1, 0)
 
 
 ## Writes down what is finished but not handed in, for the case that the phone closes the game in
@@ -186,7 +183,7 @@ static func orders_before(order: Order) -> int:
 static func keep(finished: Bill) -> void:
 	if finished != _kept:
 		_kept = finished
-		_write()
+		save()
 
 
 ## Pays what was kept when the game was closed, and tells what it was; null if there is nothing.
@@ -200,6 +197,11 @@ static func take_kept() -> Bill:
 ## Pays and remembers it.
 static func settle(paid: Bill) -> void:
 	_kept = null
+	if paid.order.side:
+		if SideJobs.replace(paid.order, true):  # else it has been paid before
+			_earn(paid.total())
+		save()
+		return
 	var bonuses: Array = _done.get(paid.order.id, [])
 	for i in paid.met.size():
 		if paid.met[i] and i not in bonuses:
@@ -207,16 +209,18 @@ static func settle(paid: Bill) -> void:
 	_done[paid.order.id] = bonuses
 	_chain = maxi(_chain, paid.chain)
 	_earn(paid.total())
-	_write()
+	save()
 
 
 static func forget() -> void:
 	_money = 0
-	_tools = [FIRST_TOOL]
+	_owned = [FIRST_TOOL]
+	Mods.take_saved({})
+	SideJobs.take_saved({})
 	_done.clear()
 	_kept = null
 	_chain = 0
-	_write()
+	save()
 
 
 static func _earn(sum: int) -> void:
@@ -226,7 +230,9 @@ static func _earn(sum: int) -> void:
 ## Reads the file, or the copy before it if that one is broken. What makes no sense is left out.
 static func read() -> void:
 	_money = 0
-	_tools = [FIRST_TOOL]
+	_owned = [FIRST_TOOL]
+	Mods.take_saved({})
+	SideJobs.take_saved({})
 	_done.clear()
 	_kept = null
 	_chain = 0
@@ -254,8 +260,10 @@ static func _take(saved: ConfigFile) -> void:
 	var owned: Variant = saved.get_value(SECTION, "tools", [])
 	if owned is Array:
 		for id: Variant in owned:
-			if id is String and PRICES.has(StringName(id)) and not owns(id):
-				_tools.append(StringName(id))
+			if id is String and price(id) >= 0 and not owns(id):
+				_owned.append(StringName(id))
+	Mods.take_saved(saved.get_value(SECTION, "fitted", {}))
+	SideJobs.take_saved(saved.get_value(SECTION, "side", {}))
 	var done: Variant = saved.get_value(SECTION, DONE, {})
 	if done is Dictionary:
 		for id: Variant in done:
@@ -281,12 +289,15 @@ static func _take_kept(saved: ConfigFile) -> void:
 		_kept.chain = clampi(chain, 0, MOST_PARTS)
 
 
-static func _write() -> void:
+## Everything, right now.
+static func save() -> void:
 	var saved := ConfigFile.new()
 	saved.set_value(SECTION, "version", 1)
 	saved.set_value(SECTION, "money", _money)
 	saved.set_value(SECTION, "chain", _chain)
-	saved.set_value(SECTION, "tools", _tools.map(func(id: StringName) -> String: return String(id)))
+	saved.set_value(SECTION, "tools", _owned.map(func(id: StringName) -> String: return String(id)))
+	saved.set_value(SECTION, "fitted", Mods.to_save())
+	saved.set_value(SECTION, "side", SideJobs.to_save())
 	var done := {}
 	for id in _done:
 		done[String(id)] = _done[id]

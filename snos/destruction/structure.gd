@@ -29,6 +29,8 @@ const TOGETHER := 1.0
 ## A building bridges the hole of one explosion up to so many joules, a rocket or a charge. What a
 ## bomb has above that shakes it loose.
 const BRIDGED := 50000.0
+## Holes of blasts that are weaker than this only add up by themselves: a salvo is no bomb.
+const NO_BOMB := 20000.0
 ## Points kept of them all, and metres between two of them.
 const MOST_WOUNDS := 160
 const WOUND_SPOT := 0.7
@@ -150,6 +152,8 @@ func stand_down(shard: int) -> void:
 
 ## An explosion hurt it. A small one that comes alone does not shake it loose.
 func shake(energy: float, clock: float) -> void:
+	if energy < NO_BOMB:
+		return
 	var before := _bridged if clock - _blasted_at <= TOGETHER else 0.0
 	_bridged = maxf(before, minf(energy, BRIDGED))
 	shaken += energy + before - _bridged

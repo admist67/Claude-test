@@ -7,17 +7,24 @@
 [ext_resource type="AudioStream" path="res://audio/winch_run_0.wav" id="5"]
 [ext_resource type="PackedScene" path="res://tools_player/winch/cable.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://tools_player/winch/hook.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://tools_player/winch/mods.glb" id="8"]
+[ext_resource type="PackedScene" path="res://tools_player/winch/tied_pair.tscn" id="9"]
 
 [node name="Winch" type="Node3D"]
 script = ExtResource("1")
 title = "Лебёдка"
 hint = "Наведите и держите кнопку: крюк вырвет и притянет"
 icon = ExtResource("3")
-throws = Array[PackedScene]([ExtResource("6"), ExtResource("7")])
+throws = Array[PackedScene]([ExtResource("6"), ExtResource("7"), ExtResource("9")])
 
 [node name="Model" parent="." instance=ExtResource("2")]
 
+[node name="Mods" parent="Model" instance=ExtResource("8")]
+
 [node name="Cable" parent="." instance=ExtResource("6")]
+top_level = true
+
+[node name="FirstCable" parent="." instance=ExtResource("6")]
 top_level = true
 
 [node name="Engine" type="AudioStreamPlayer" parent="."]

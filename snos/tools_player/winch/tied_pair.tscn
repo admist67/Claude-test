@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/winch/tied_pair.gd" id="1"]
+[ext_resource type="PackedScene" path="res://tools_player/winch/cable.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://tools_player/winch/tackle.glb" id="3"]
+[ext_resource type="Script" path="res://tools_player/motor.gd" id="4"]
+[ext_resource type="AudioStream" path="res://audio/winch_run_0.wav" id="5"]
+
+[node name="TiedPair" type="Node3D"]
+physics_interpolation_mode = 2
+script = ExtResource("1")
+
+[node name="Cable" parent="." instance=ExtResource("2")]
+
+[node name="Tackle" parent="." instance=ExtResource("3")]
+
+[node name="Engine" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("5")
+script = ExtResource("4")

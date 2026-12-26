@@ -19,15 +19,25 @@ const ORDER_WAYS := [
 	[&"menu", "В меню", "exit"],
 ]
 
+## In the yard of the brigade.
+const BASE_WAYS := [
+	[&"restart", "Починить всё", "reset"],
+	[&"shop", "Магазин", "shop"],
+	[&"settings", "Настройки", "settings"],
+	[&"menu", "В меню", "exit"],
+]
+
 var _title: String
 var _share := 0.0
 var _foreman: Foreman
+var _at_base := false
 var _continue: Button
 
 
 ## `foreman` watches over the order that is being worked on, if there is one.
-func _init(title := "", share := 0.0, foreman: Foreman = null) -> void:
+func _init(title := "", share := 0.0, foreman: Foreman = null, at_base := false) -> void:
 	super()
+	_at_base = at_base
 	_title = title
 	_share = share
 	_foreman = foreman
@@ -51,7 +61,7 @@ func _build() -> void:
 	var words := column(-10.0)
 	var note := "%s · РАЗРУШЕНО %d%%" % [_title.to_upper(), roundi(_share * 100)]
 	if _foreman:
-		note = "НАРЯД № %d · %s" % [_foreman.order.number, _title.to_upper()]
+		note = "%s · %s" % [_foreman.order.heading(), _foreman.order.title.to_upper()]
 	words.add_child(Look.label(note, &"Note"))
 	words.add_child(Look.label("ПАУЗА", &"Title"))
 	rows.add_child(words)
@@ -78,13 +88,16 @@ func _build() -> void:
 	pairs.add_theme_constant_override("h_separation", 12)
 	pairs.add_theme_constant_override("v_separation", 10)
 	rows.add_child(pairs)
-	for way: Array in ORDER_WAYS if _foreman else WAYS:
+	var ways := ORDER_WAYS if _foreman else BASE_WAYS if _at_base else WAYS
+	for way: Array in ways:
 		pairs.add_child(_way(way[0], way[1], way[2]))
 	for i in range(1, pairs.get_child_count(), 2):
 		side_by_side(pairs.get_child(i - 1), pairs.get_child(i))
 	# Over to the other way of playing.
 	if _foreman:
 		rows.add_child(_way(&"open", "Открытая игра", "open"))
+	elif _at_base:
+		rows.add_child(_way(&"base", "Закончить прогулку", "back"))
 	else:
 		var next := Career.next()
 		var title := "Бригада: наряд %d" % next.number if next else "Бригада"

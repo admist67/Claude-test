@@ -1,8 +1,10 @@
 extends SceneTree
 ## Draws the pictures of the menu from the models of the game and writes them to ui/cards/:
 ##   render_cards.gd -- FOLDER tools [id …]      the tools on a transparent ground, tool_<id>.webp
+##   render_cards.gd -- FOLDER mods [id …]       the tools with a modification, mods/<id>.webp
 ##   render_cards.gd -- FOLDER maps [id …]       the maps as the player sees them, map_<id>.webp
 ##   render_cards.gd -- FOLDER backdrop          the first picture of the main menu, backdrop.webp
+##   render_cards.gd -- FOLDER base              the first picture of the base, base.webp
 ## FOLDER gets the same pictures as PNG. A new map only needs a line in VIEWS.
 
 const CARDS := "res://ui/cards/"
@@ -10,6 +12,8 @@ const TOOL_SIZE := Vector2i(768, 512)
 const MAP_SIZE := Vector2i(1920, 864)
 ## Wider than any phone, as high as the interface: the menu cuts off the sides.
 const BACKDROP_SIZE := Vector2i(1800, 720)
+## The view of the base keeps its width: on a wider screen the menu cuts off sky and ground.
+const BASE_SIZE := Vector2i(1800, 1350)
 ## Drawn so many times bigger and then reduced: smoother edges than any other way.
 const FINER := 2
 const QUALITY := 0.86
@@ -74,11 +78,123 @@ const TOOLS := {
 		Vector3(0, 14, 0)
 	],
 }
+## Where a modification needs another picture than its tool with the new parts on it, written like
+## TOOLS. A model may be followed by its nodes, "mods.glb:heavy": then the others are left out.
+const MODS := {
+	&"maul": [[["hammer/mods:maul", Vector3.ZERO, Vector3.ZERO]], Vector3(-48, 38, 112)],
+	&"sticky":
+	[
+		[
+			["charge/sticky", Vector3.ZERO, Vector3.ZERO],
+			["charge/remote", Vector3(0.21, 0.05, 0.02), Vector3(-34, -30, -14)],
+		],
+		Vector3(4, 24, 28)
+	],
+	&"shaped":
+	[
+		[
+			["charge/shaped", Vector3(0, 0.15, 0.02), Vector3(62, 0, 0)],
+			["charge/shaped", Vector3(0.29, 0.02, -0.12), Vector3(0, 60, 0)],
+		],
+		Vector3(0, 20, 158)
+	],
+	&"salvo":
+	[
+		[
+			["rocket/mods:salvo", Vector3.ZERO, Vector3.ZERO],
+			["rocket/small", Vector3(0.05, -0.24, -0.22), Vector3.ZERO],
+			["rocket/small", Vector3(0.05, -0.30, -0.40), Vector3.ZERO],
+		],
+		Vector3(18, 14, -122)
+	],
+	&"tandem":
+	[
+		[
+			["rocket/launcher", Vector3.ZERO, Vector3.ZERO],
+			["rocket/mods:tandem", Vector3.ZERO, Vector3.ZERO],
+			["rocket/tandem", Vector3(0.05, -0.27, -0.30), Vector3.ZERO],
+		],
+		Vector3(18, 14, -58)
+	],
+	&"row":
+	[
+		[
+			["beacon/bomb_small", Vector3.ZERO, Vector3.ZERO],
+			["beacon/bomb_small", Vector3(0.0, 0.36, -0.26), Vector3.ZERO],
+			["beacon/bomb_small", Vector3(0.0, 0.72, -0.52), Vector3.ZERO],
+			["beacon/flare_row", Vector3(0.30, -0.14, 0.62), Vector3(80, 0, 24), 2.4],
+		],
+		Vector3(-24, 14, -62)
+	],
+	&"iron":
+	[
+		[
+			["beacon/iron", Vector3.ZERO, Vector3.ZERO],
+			["beacon/flare_iron", Vector3(0.95, -0.25, 0.30), Vector3(0, 0, -12), 3.2],
+		],
+		Vector3(4, 12, -20)
+	],
+	&"rolling":
+	[
+		[
+			["barrel/rolling", Vector3.ZERO, Vector3(90, 0, 0)],
+			["barrel/rolling", Vector3(0.62, 0.0, 0.55), Vector3(90, 0, 40)],
+		],
+		Vector3(-6, 16, -52)
+	],
+	&"gravel":
+	[
+		[
+			["barrel/gravel", Vector3.ZERO, Vector3(0, 186, 0)],
+			["barrel/gravel", Vector3(-0.50, 0, -0.34), Vector3(0, 214, 0)],
+			["barrel/powder", Vector3(0.40, 0.09, 0.12), Vector3(0, 128, 0), 1.25],
+		],
+		Vector3(0, 20, 0)
+	],
+	&"grape":
+	[
+		[
+			["cannon/cannon", Vector3.ZERO, Vector3(0, 0, -26)],
+			["cannon/mods:grape", Vector3.ZERO, Vector3(0, 0, -26)],
+			["cannon/ball", Vector3(-0.02, -0.30, -0.66), Vector3.ZERO, 0.42],
+			["cannon/ball", Vector3(0.08, -0.30, -0.56), Vector3(40, 0, 0), 0.42],
+			["cannon/ball", Vector3(0.09, -0.30, -0.70), Vector3(0, 0, 70), 0.42],
+			["cannon/ball", Vector3(0.05, -0.23, -0.64), Vector3(0, 50, 0), 0.42],
+		],
+		Vector3(12, 20, -50)
+	],
+	&"chainshot":
+	[
+		[
+			["cannon/cannon", Vector3.ZERO, Vector3(0, 0, -26)],
+			["cannon/mods:chainshot", Vector3.ZERO, Vector3(0, 0, -26)],
+			["cannon/chainshot", Vector3(0.24, -0.26, -0.24), Vector3(0, 76, 8), 0.72],
+		],
+		Vector3(12, 20, -50)
+	],
+	&"twin":
+	[
+		[
+			["winch/winch", Vector3.ZERO, Vector3.ZERO],
+			["winch/mods:twin", Vector3.ZERO, Vector3.ZERO],
+		],
+		Vector3(-14, 22, 58)
+	],
+	&"climb":
+	[
+		[
+			["winch/winch", Vector3.ZERO, Vector3.ZERO],
+			["winch/mods:climb", Vector3.ZERO, Vector3.ZERO],
+		],
+		Vector3(18, 18, -124)
+	],
+}
 ## Eyes and target; without a line here a map is seen from the place where the player starts.
 const VIEWS := {
 	&"village": [Vector3(0.0, 2.5, -7.0), Vector3(5.6, 5.0, -40)],
 	&"factory": [Vector3(24.6, 3.0, 29.0), Vector3(16.6, 8.4, -6.0)],
 	&"site": [Vector3(21.2, 3.4, 24.6), Vector3(1.4, 13.0, -24.0)],
+	&"base": [Vector3(0.6, 2.7, 16.4), Vector3(0.8, 3.0, -2.0)],
 	&"test_ground": [Vector3(3.4, 1.9, 1.5), Vector3(-0.6, 2.2, -12)],
 }
 
@@ -97,15 +213,53 @@ func _run() -> void:
 	match what:
 		"tools":
 			await _draw_tools(args)
+		"mods":
+			await _draw_mods(args)
 		"maps":
 			await _draw_maps(args)
 		"backdrop":
 			await _draw_backdrop()
+		"base":
+			await _draw_base()
 	# Leaving in the usual way sometimes hangs in the software renderer.
 	OS.kill(OS.get_process_id())
 
 
 func _draw_tools(names: Array) -> void:
+	var stages := {}
+	for id: StringName in TOOLS:
+		if names.is_empty() or String(id) in names:
+			stages["tool_" + id] = _put_on_shelf(TOOLS[id])
+	await _draw_stages(stages)
+
+
+func _draw_mods(names: Array) -> void:
+	DirAccess.make_dir_recursive_absolute(_folder + "/mods")
+	var stages := {}
+	for mod in Mods.ALL:
+		if not names.is_empty() and String(mod.id) not in names:
+			continue
+		var stage := _put_on_shelf(MODS.get(mod.id, TOOLS[mod.tool]))
+		stages["mods/" + mod.id] = stage
+		if MODS.has(mod.id):
+			continue
+		# The tool as it is in the hand with this modification, only without the hands.
+		var tool: PlayerTool = load(ToolCards.SCENE % ToolCards.of(mod.tool).scene).instantiate()
+		var model: Node3D = stage.get_child(0)
+		for part: String in tool.hides.get(mod.id, PackedStringArray()):
+			if model.has_node(part):
+				(model.get_node(part) as Node3D).visible = false
+		var own := tool.get_node_or_null("Model/Mods/" + mod.id)
+		if own:
+			own.reparent(model, false)
+			own.visible = true
+			_take_hands_off(own)
+		tool.free()
+	await _draw_stages(stages)
+
+
+## Name of the picture -> what is on it.
+func _draw_stages(stages: Dictionary) -> void:
 	var view := SubViewport.new()
 	view.size = TOOL_SIZE * FINER
 	view.transparent_bg = true
@@ -117,10 +271,8 @@ func _draw_tools(names: Array) -> void:
 	var camera := Camera3D.new()
 	camera.fov = FOV
 	view.add_child(camera)
-	for id: StringName in TOOLS:
-		if not names.is_empty() and String(id) not in names:
-			continue
-		var stage := _put_on_shelf(TOOLS[id])
+	for title: String in stages:
+		var stage: Node3D = stages[title]
 		view.add_child(stage)
 		SurfaceLibrary.dress(stage)
 		_frame(camera, stage)
@@ -128,7 +280,7 @@ func _draw_tools(names: Array) -> void:
 		var picture := view.get_texture().get_image()
 		picture.fix_alpha_edges()
 		picture.resize(TOOL_SIZE.x, TOOL_SIZE.y, Image.INTERPOLATE_LANCZOS)
-		_save(picture, "tool_" + id)
+		_save(picture, title)
 		stage.free()
 
 
@@ -140,22 +292,33 @@ func _put_on_shelf(spec: Array) -> Node3D:
 		SHELF
 	)
 	for part: Array in spec[0]:
-		var model: Node3D = load("res://tools_player/%s.glb" % part[0]).instantiate()
+		var file: PackedStringArray = (part[0] as String).split(":")
+		var model: Node3D = load("res://tools_player/%s.glb" % file[0]).instantiate()
+		if file.size() > 1:
+			for node in model.get_children():
+				if node.name not in file.slice(1):
+					node.free()
 		model.position = part[1]
 		model.rotation_degrees = part[2]
 		if part.size() > 3:
 			model.scale = Vector3.ONE * float(part[3])
-		for hand in HANDS:
-			if model.has_node(hand):
-				model.get_node(hand).free()
+		_take_hands_off(model)
 		stage.add_child(model)
 	return stage
+
+
+func _take_hands_off(model: Node3D) -> void:
+	for hand in HANDS:
+		if model.has_node(hand):
+			model.get_node(hand).free()
 
 
 ## Puts the camera so that everything on the stage just fits in.
 func _frame(camera: Camera3D, stage: Node3D) -> void:
 	var box := AABB()
 	for node: MeshInstance3D in stage.find_children("*", "MeshInstance3D", true, false):
+		if not node.is_visible_in_tree():
+			continue
 		for i in node.mesh.get_surface_count():
 			for point: Vector3 in node.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
 				var at := node.global_transform * point
@@ -198,7 +361,9 @@ func _light(view: SubViewport) -> void:
 
 
 func _draw_maps(names: Array) -> void:
-	for card in Atlas.cards():
+	Career.file = "user://render_cards.cfg"
+	Career.forget()
+	for card: MapCard in Atlas.cards() + [Atlas.base()]:
 		if not names.is_empty() and String(card.id) not in names:
 			continue
 		root.size = MAP_SIZE
@@ -241,6 +406,22 @@ func _draw_backdrop() -> void:
 	RenderingServer.render_loop_enabled = true
 	await _drawn(4)
 	_save(root.get_texture().get_image(), "backdrop")
+
+
+## With nothing earned yet: that is how most will see it for the first time.
+func _draw_base() -> void:
+	Career.file = "user://render_cards.cfg"
+	Career.forget()
+	root.size = BASE_SIZE
+	RenderingServer.render_loop_enabled = false
+	var view: BaseView = load("res://ui/base/base_view.tscn").instantiate()
+	root.add_child(view)
+	await view.ready_to_show
+	view.process_mode = Node.PROCESS_MODE_DISABLED
+	root.msaa_3d = Viewport.MSAA_4X
+	RenderingServer.render_loop_enabled = true
+	await _drawn(4)
+	_save(root.get_texture().get_image(), "base")
 
 
 func _drawn(frames: int) -> void:

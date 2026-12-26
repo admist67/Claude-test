@@ -11,6 +11,8 @@ const FIT := Vector2(128, 68)
 ## z and x of the middle, and how much of the world the picture shows.
 const MIDDLE := Vector2(-32, 0)
 const SHOT := Vector2(150, 125)
+## Least distance between two numbers.
+const APART := 84.0
 
 var chosen: Order
 var _pins: Array[PlanPin] = []
@@ -20,7 +22,18 @@ var _picture: Texture2D = preload("res://career/pictures/plan_village.webp")
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	clip_contents = true
-	for order in Career.orders():
+	resized.connect(_lay_out)
+	_lay_out()
+
+
+## Whose numbers it shows.
+func show_orders(list: Array[Order]) -> void:
+	for pin in _pins:
+		remove_child(pin)
+		pin.queue_free()
+	_pins.clear()
+	chosen = null
+	for order in list:
 		var pin := PlanPin.new(order)
 		pin.pressed.connect(
 			func() -> void:
@@ -36,7 +49,6 @@ func _ready() -> void:
 		Feel.wire(pin, &"tick")
 		_pins.append(pin)
 		add_child(pin)
-	resized.connect(_lay_out)
 	_lay_out()
 
 
@@ -84,6 +96,13 @@ func _lay_out() -> void:
 	for pin in _pins:
 		var at := (_spot(pin.order) + pin.order.pin).clamp(pin.size * 0.5, size - pin.size * 0.5)
 		pin.position = at - pin.size * 0.5
+	# Requests of the day may be about neighbours: their numbers make room for each other.
+	for i in _pins.size():
+		for other: PlanPin in _pins.slice(0, i):
+			var away: Vector2 = _pins[i].position - other.position
+			if away.length() < APART and _pins[i].order.side:
+				var way := 1.0 if other.position.x + APART < size.x - PlanPin.TOUCH else -1.0
+				_pins[i].position.x = other.position.x + way * APART
 	queue_redraw()
 
 

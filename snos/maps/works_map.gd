@@ -104,9 +104,16 @@ func _put(thing: Array) -> Structure:
 	var turn := Basis(Vector3.UP, deg_to_rad(thing[3]))
 	var at := Transform3D(turn, Vector3(thing[1], 0, thing[2]))
 	var structure := _site.add_building(thing[0], at, paints[thing[4]])
-	var box := at * outline(structure.blueprint)
+	_settle(thing[0], at * outline(structure.blueprint))
+	if mirrored.has(thing[0]) and _mirrors.size() < MIRRORS:
+		_mirrors.append(structure)
+	await _breathe()
+	return structure
+
+
+## The ground and the weeds round something that has been put there.
+func _settle(kind: String, box: AABB) -> void:
 	var foot := Rect2(box.position.x, box.position.z, box.size.x, box.size.z)
-	var kind: String = thing[0]
 	if kind in roofed:
 		_plan.paint(GroundPlan.TURF, foot.grow(0.3), 0.8, 0.62)
 		_plan.paint(GroundPlan.TURF, foot.grow(-0.4), 0.5, 0.0)
@@ -115,10 +122,6 @@ func _put(thing: Array) -> Structure:
 		_plan.take(foot)
 	if kind in roofed or kind in weedy:
 		_grow_along(foot)
-	if mirrored.has(kind) and _mirrors.size() < MIRRORS:
-		_mirrors.append(structure)
-	await _breathe()
-	return structure
 
 
 func _on(structure: Structure, spot: Vector3) -> Dictionary:
@@ -215,16 +218,25 @@ func _process(delta: float) -> void:
 
 
 func _show_mirrored() -> void:
+	var kinds: Array[String] = []
+	var boxes: Array[AABB] = []
+	for structure in _mirrors:
+		kinds.append(structure.blueprint.name)
+		boxes.append(structure.place * outline(structure.blueprint))
+	_mirror(kinds, boxes)
+
+
+func _mirror(kinds: Array[String], boxes: Array[AABB]) -> void:
 	var low := PackedVector3Array()
 	var colors := PackedColorArray()
-	for structure in _mirrors:
-		var box := structure.place * outline(structure.blueprint)
-		if structure.blueprint.name in slim:
+	for i in kinds.size():
+		var box := boxes[i]
+		if kinds[i] in slim:
 			var side := Vector3(1, 0, 1) * box.size * 0.16
 			box = AABB(box.position + side, box.size - side * 2.0)
 		low.append(Vector3(box.position.x, -1.0, box.position.z))
 		_mirror_top.append(box.end)
-		colors.append(mirrored[structure.blueprint.name])
+		colors.append(mirrored[kinds[i]])
 	_look.set_shader_parameter("solid_low", low)
 	_look.set_shader_parameter("solid_high", _mirror_top)
 	_look.set_shader_parameter("solid_color", colors)

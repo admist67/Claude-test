@@ -3,10 +3,19 @@
 [ext_resource type="Script" path="res://tools_player/hammer/hammer.gd" id="1"]
 [ext_resource type="PackedScene" path="res://tools_player/hammer/hammer.glb" id="2"]
 [ext_resource type="Texture2D" path="res://ui/icons/hammer.svg" id="3"]
+[ext_resource type="PackedScene" path="res://tools_player/hammer/mods.glb" id="9"]
+[ext_resource type="PackedScene" path="res://tools_player/hammer/notches.tscn" id="20"]
 
 [node name="Hammer" type="Node3D"]
 script = ExtResource("1")
 title = "Кувалда"
 icon = ExtResource("3")
+throws = Array[PackedScene]([ExtResource("20")])
+hides = {
+&"heavy": PackedStringArray("sledgehammer"),
+&"maul": PackedStringArray("sledgehammer")
+}
 
 [node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Mods" parent="Model" instance=ExtResource("9")]

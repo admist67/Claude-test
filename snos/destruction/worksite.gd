@@ -42,6 +42,16 @@ const TURNS := 3.4
 ## Tearing a board off its nails takes a blade this share of the joules that pulling it off does.
 const TEARS := 0.25
 const LIGHT := 4.0
+## A bore comes so deep into a wall at once. A piece that it knocks out costs what holds it and so
+## much more, which shakes the joints round the hole; one that lies already gets so many joules.
+const DEEP := 0.5
+const COSTS := 1.3
+const NUDGES := 2500.0
+const MEETS := 24
+
+## What the modified hammer and breaker do.
+var wrecking := Wrecking.new(self)
+var tremor := Tremor.new(self)
 
 ## Joules spent on sawing pieces that have no joints left.
 var _worn: Dictionary[int, float] = {}
@@ -59,6 +69,8 @@ func restore() -> void:
 	_falling.clear()
 	_fuel.restore()
 	_boards.clear()
+	wrecking.clear()
+	tremor.clear()
 
 
 func _physics_process(delta: float) -> void:
@@ -160,8 +172,8 @@ func _grain(plan: Blueprint, element: int) -> Vector3:
 
 ## The chain of a saw works in the plane that `across` is square to. Joints between the two sides
 ## of the cut go first, so a trunk falls whole and leaves a stump.
-func saw(hit: Dictionary, across: Vector3, energy: float) -> void:
-	_part(hit, across, energy * (1.0 - SHAKEN), energy * SHAKEN)
+func saw(hit: Dictionary, across: Vector3, energy: float, shaken := SHAKEN) -> void:
+	_part(hit, across, energy * (1.0 - shaken), energy * shaken)
 
 
 ## A blade flies through. A board is two afterwards, of anything thicker what stands on both sides of
@@ -283,6 +295,66 @@ func _slice_board(hit: Dictionary, spot: Dictionary, energy: float) -> float:
 		PhysicsServer3D.body_set_state(
 			bodies[1].body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, turning
 		)
+	return energy - need
+
+
+## Something narrow and strong goes through: what the ray met comes out, and so does whatever has its
+## middle no farther than `wide` from the way. The wall round the hole stays. What flies out gets what
+## `mass` kilograms at this velocity can give it. Returns the joules left, or less than nothing if
+## the wall has held; `hit.weighs` tells how much came out.
+func bore(hit: Dictionary, velocity: Vector3, mass: float, wide: float, energy: float) -> float:
+	var way := velocity.normalized()
+	var tube := CylinderShape3D.new()
+	tube.radius = wide
+	tube.height = DEEP
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = tube
+	query.collision_mask = Structure.LAYER | BIG_LAYER
+	var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	query.transform = Transform3D(
+		Basis(side, way, side.cross(way)), hit.position + way * DEEP * 0.5
+	)
+	var parts := get_world_3d().direct_space_state.intersect_shape(query, MEETS)
+	hit.weighs = 0.0
+	var left := _knock(hit, hit.position, velocity, mass, energy)
+	if left < 0.0:
+		return left
+	for part in parts:
+		if part.rid == hit.rid:
+			continue
+		part.position = hit.position
+		var spot := ride(part)
+		if spot.is_empty():
+			continue
+		var from: Vector3 = _middle_of(spot) - hit.position
+		if from.cross(way).length() > wide:
+			continue
+		part.normal = hit.normal
+		var rest := _knock(part, hit.position + way * from.dot(way), velocity, mass, left)
+		hit.weighs += part.get("weighs", 0.0)
+		left = maxf(rest, left * 0.5) if rest < 0.0 else rest
+	return left
+
+
+func _middle_of(spot: Dictionary) -> Vector3:
+	var frame: Variant = ride_transform(spot)
+	var home: Vector3 = spot.structure.center[spot.shard]
+	return (frame as Transform3D) * home if frame != null else home
+
+
+## Knocks one piece out. Less than nothing is left if it stays where it is.
+func _knock(part: Dictionary, at: Vector3, velocity: Vector3, mass: float, energy: float) -> float:
+	var spot := ride(part)
+	if spot.is_empty():
+		return -1.0
+	var structure: Structure = spot.structure
+	part.position = at
+	if structure.group[spot.shard] != 0:
+		pierce(part, velocity, mass, minf(energy, NUDGES))
+		return maxf(energy - NUDGES, 0.0)
+	var need := structure.grip_of(spot.shard) * Tuning.value("strength") * COSTS + 1.0
+	part.weighs = structure.graph.mass[spot.shard]
+	pierce(part, velocity, mass, minf(energy, need))
 	return energy - need
 
 
@@ -611,7 +683,15 @@ func _round_hook(structure: Structure, rider: Dictionary) -> PackedInt32Array:
 				all = part
 		if _held_by(structure, all).need < ROOTED:
 			return all
+	return _piece_round(structure, start, point, PIECE)
+
+
+## What holds together with a shard no farther than `reach` from a point.
+func _piece_round(
+	structure: Structure, start: int, point: Vector3, reach: float
+) -> PackedInt32Array:
 	var graph := structure.graph
+	var owner := structure.group[start]
 	var piece := PackedInt32Array([start])
 	var seen: Dictionary[int, bool] = {start: true}
 	var at := 0
@@ -624,7 +704,7 @@ func _round_hook(structure: Structure, rider: Dictionary) -> PackedInt32Array:
 			if (
 				structure.group[other] == owner
 				and (owner > 0 or graph.standing[other])
-				and structure.center[other].distance_to(point) < PIECE
+				and structure.center[other].distance_to(point) < reach
 			):
 				piece.append(other)
 		at += 1

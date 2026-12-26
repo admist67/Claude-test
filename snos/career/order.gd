@@ -9,6 +9,9 @@ var id := &""
 var number := 1
 ## MapCard.id of the place.
 var map := &""
+## The village it comes from, for work beside the orders, see SideJobs; and the weather there.
+var side := ""
+var look := ""
 var title := ""
 ## What to do, one or two short sentences.
 var task := ""
@@ -76,6 +79,11 @@ func picture() -> Texture2D:
 	return load(path) if ResourceLoader.exists(path) else null
 
 
+## What is written over its title.
+func heading() -> String:
+	return "ПОДРАБОТКА · %s" % side.to_upper() if side else "НАРЯД № %d" % number
+
+
 ## Every building that the goal or a bonus is about.
 func names() -> Array:
 	var list := targets.duplicate()
@@ -90,8 +98,8 @@ func card() -> MapCard:
 	for one in Atlas.cards():
 		if one.id == map:
 			var made: MapCard = one.duplicate()
-			made.title = title
-			made.picture = picture()
+			made.title = "%s. %s" % [side, title] if side else title
+			made.picture = picture() if picture() else one.picture
 			return made
 	return null
 

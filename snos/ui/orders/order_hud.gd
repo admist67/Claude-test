@@ -19,6 +19,7 @@ func _ready() -> void:
 
 func start(foreman: Foreman) -> void:
 	visible = true
+	_markers.clear()
 	_plate.start(foreman)
 	tell(foreman)
 

@@ -17,6 +17,7 @@ func _run() -> void:
 	shape.shape = WorldBoundaryShape3D.new()
 	_ground.add_child(shape)
 	root.add_child(_ground)
+	await _test_as_made()
 	await _test_saw_fells_a_tree()
 	await _test_every_tree_falls()
 	await _test_saw_and_stone()
@@ -72,6 +73,27 @@ func _saw(from: Vector3, to: Vector3, across: Vector3, longest: float) -> float:
 		if _site.debris_count() > 0:
 			return i * 0.05
 	return -1.0
+
+
+## Out of the box a tool shows nothing of its modifications.
+func _test_as_made() -> void:
+	await _open("stump")
+	var player: Player = load("res://player/player.tscn").instantiate()
+	root.add_child(player)
+	var scenes: Array[PackedScene] = []
+	for path in ToolCards.scenes(ToolCards.ids()):
+		scenes.append(load(path))
+	player.equip(_site, scenes)
+	for tool in player.tools:
+		var extras := tool.get_node(^"Model/Mods").get_children()
+		_check(extras.size() == 2, "%s has parts for two modifications" % tool.title)
+		for part: Node3D in extras:
+			_check(not part.visible, "%s does not wear its %s" % [tool.title, part.name])
+		for whose in tool.hides:
+			for part in tool.hides[whose]:
+				var own: Node3D = tool.get_node(^"Model").get_node(part)
+				_check(own.visible, "%s has its own %s" % [tool.title, part])
+	player.queue_free()
 
 
 func _test_saw_fells_a_tree() -> void:

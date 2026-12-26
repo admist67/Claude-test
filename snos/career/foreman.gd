@@ -50,10 +50,10 @@ func is_done() -> bool:
 	return goal != null and goal.state == Check.State.MET
 
 
-## A new blow of the player begins.
-func struck() -> void:
+## A new blow of the player begins, with this tool.
+func struck(by: PlayerTool) -> void:
 	for check in _all():
-		check.struck()
+		check.struck(by)
 
 
 func tonnes() -> float:
@@ -94,9 +94,11 @@ func _physics_process(delta: float) -> void:
 		check.look()
 		if check.state == Check.State.MET:
 			bonus_met.emit(i)
+	# Once it is met it goes on counting whatever else comes down, but nothing takes it back.
 	var was := goal.state
-	if was != Check.State.MET or order.each or goal is CheckBlow:
-		goal.look()
+	goal.look()
+	if was == Check.State.MET:
+		goal.state = was
 	if goal.state != was:
 		if goal.state == Check.State.MET:
 			goal_met.emit()

@@ -43,7 +43,7 @@ func begin(order: Order) -> void:
 		_coach.queue_free()
 		_coach = null
 		_hud.say("")
-	if order.number == 1 and Career.done_count() == 0:
+	if order.number == 1 and order.side == "" and Career.done_count() == 0:
 		_coach = Coach.new(_player, foreman, _hud)
 		add_child(_coach)
 
@@ -73,7 +73,8 @@ func drop() -> void:
 ## is there again when it is done once more. Of the last houses each one goes for good.
 func _clear_lots(order: Order) -> void:
 	var gone := order.away.duplicate()
-	for other in Career.orders():
+	# Another village, where the brigade has never been.
+	for other in [] if order.side else Career.orders():
 		if other.map != order.map or (other == order and Career.is_done(order)):
 			continue
 		if Career.is_done(other):

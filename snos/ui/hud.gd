@@ -7,6 +7,12 @@ signal acted(action: StringName)
 signal stopped(action: StringName)
 
 const TAKE := "take_"
+## Beside the button of the tool: as it was made, and its modifications.
+const MODE := "mode_"
+const MODES := 3
+const MODE_AT := Vector2(90, 372)
+const MODE_STEP := 90.0
+const MODE_RADIUS := 40.0
 const HINT_TIME := 3.5
 ## The wide button under the small plates: its corner from the right top, and its size.
 const WIDE_AT := Vector2(20, 120)
@@ -60,8 +66,13 @@ func _make_buttons() -> void:
 	touch.add_button(&"reset", _icon("reset"), Vector2(362, 62), 42.0, false)
 	touch.add_button(&"slow_motion", _icon("slow"), Vector2(162, 62), 42.0, false)
 	touch.add_button(&"tune", _icon("tune"), Vector2(262, 62), 42.0, false)
+	for i in MODES:
+		var at := MODE_AT + Vector2((MODES - 1 - i) * MODE_STEP, 0)
+		touch.add_button(MODE + str(i), _icon("hammer"), at, MODE_RADIUS)
+		touch.change_button(MODE + str(i), {"square": true, "shown": false})
 	touch.add_plate(&"hand_in", "СДАТЬ РАБОТУ", _icon("check"), WIDE_AT, WIDE)
 	touch.add_plate(&"again", "ЗАНОВО", _icon("reset"), WIDE_AT, WIDE)
+	touch.add_plate(&"buy", "КУПИТЬ", _icon("shop"), WIDE_AT, WIDE)
 	show_charges(0)
 	touch.covered.append(panel)
 	touch.pressed.connect(acted.emit)
@@ -83,9 +94,24 @@ func show_tools(tools: Array[PlayerTool]) -> void:
 
 
 func show_tool(tool: PlayerTool, index: int) -> void:
-	touch.change_button(&"use", {"icon": tool.icon})
-	_show_hint(tool.hint, HINT_TIME)
+	show_modes(tool)
 	touch.light_strip(index)
+
+
+## What can be fitted to the tool in the hand, and what is. Without modifications there is nothing
+## to choose.
+func show_modes(tool: PlayerTool) -> void:
+	var mods := Mods.along(tool.id)
+	for i in MODES:
+		var change := {"shown": not mods.is_empty() and i <= mods.size()}
+		if change.shown:
+			var one: StringName = mods[i - 1] if i else &""
+			change.icon = Mods.icon(one) if one else tool.icon
+			change.lit = one == tool.mod
+		touch.change_button(MODE + str(i), change)
+	touch.change_button(&"use", {"icon": Mods.icon(tool.mod) if tool.mod else tool.icon})
+	var mod := Mods.of(tool.mod)
+	_show_hint("%s. %s" % [mod.title, mod.hint] if mod else tool.hint, HINT_TIME)
 
 
 ## A lesson stands where the hints do, until another one or none; hints go before it.
@@ -126,8 +152,22 @@ func show_order(foreman: Foreman) -> void:
 
 ## The one wide button that is wanted now: to hand the work in, to begin again, or none.
 func offer(action: StringName) -> void:
-	for one: StringName in [&"hand_in", &"again"]:
+	for one: StringName in [&"hand_in", &"again", &"buy"]:
 		touch.change_button(one, {"shown": one == action})
+
+
+## A tool or a modification is being tried: here is what it costs, or how much is missing.
+func offer_to_buy(id: StringName) -> void:
+	var price := Career.price(id)
+	if Career.can_buy(id):
+		touch.change_button(&"buy", {"words": "КУПИТЬ " + Money.text(price)})
+		offer(&"buy")
+		say("")
+		return
+	offer(&"")
+	var mod := Mods.of(id)
+	var title: String = mod.title if mod else ToolCards.of(id).title
+	say("Проба: %s. Не хватает %s" % [title, Money.text(price - Career.money())])
 
 
 func show_charges(count: int) -> void:

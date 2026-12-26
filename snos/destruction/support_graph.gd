@@ -210,6 +210,7 @@ func lie_loose(where: PackedVector3Array, kilograms: PackedFloat32Array) -> void
 	mass = kilograms
 	first.resize(mass.size() + 1)
 	standing.resize(mass.size())
+	root_health.resize(mass.size())
 
 
 ## A copy that another thread may solve while the game goes on breaking this one.

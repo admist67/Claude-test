@@ -47,6 +47,10 @@ static func make(from: Dictionary, foreman: Foreman) -> Check:
 			made = CheckMeets.new()
 		&"outside":
 			made = CheckOutside.new()
+		&"only":
+			made = CheckOnly.new()
+		&"scrap":
+			made = CheckScrap.new()
 	made.line = from
 	made._foreman = foreman
 	made._site = foreman.site
@@ -60,10 +64,10 @@ func text() -> String:
 	return line.text
 
 
-## Where to go for it now: points in the world for the markers.
+## Points in the world for the markers: every target that still stands, also when enough are down.
 func marks() -> PackedVector3Array:
 	var list := PackedVector3Array()
-	if state != State.OPEN:
+	if state == State.LOST:
 		return list
 	for one in _targets:
 		if not _is_down(one):
@@ -86,7 +90,7 @@ func look() -> void:
 
 
 ## The player strikes anew: whatever falls from now on is the doing of this blow.
-func struck() -> void:
+func struck(_by: PlayerTool) -> void:
 	pass
 
 
@@ -106,7 +110,8 @@ func _lost_share() -> float:
 ## A little over the roof, or in the middle of what is as high as a tower.
 static func above(box: AABB) -> Vector3:
 	var middle := box.get_center()
-	return Vector3(middle.x, minf(box.end.y + 0.6, HIGHEST), middle.z)
+	var over := clampf(box.size.y * 0.15, 0.15, 0.6)
+	return Vector3(middle.x, minf(box.end.y + over, HIGHEST), middle.z)
 
 
 static func percent(share: float) -> String:

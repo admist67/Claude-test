@@ -26,7 +26,7 @@ const FACING := 0.94
 ## Things it can go through in one tick; what is left waits for the next one.
 const MEETINGS := 6
 const JUMPS := 6
-## Slower than this it only falls.
+## Metres a second at which a blade that nobody leads has too little to go on.
 const SPENT := 13.0
 ## Cosine to the surface: flatter than this it jumps off stone too.
 const FLAT := 0.32
@@ -42,6 +42,8 @@ const STUCK := &"stuck_discs"
 ## What the blade is square to.
 var up := Vector3.UP
 
+## Slower than this it falls.
+var _slowest := SPENT
 var _edge := EDGE
 ## Has a notch at the side; only the middle of the blade can still meet it.
 var _notched: Array[RID] = []
@@ -204,7 +206,7 @@ func _go_on(hit: Dictionary, keep: float, among := _passed) -> bool:
 	among.append(hit.rid)
 	velocity *= keep
 	global_position = hit.at
-	if velocity.length() < SPENT:
+	if velocity.length() < _slowest:
 		_drop()
 		return false
 	return true
@@ -216,15 +218,16 @@ func _jump(hit: Dictionary, material: DestructMaterial, keep: float) -> bool:
 	_passed.clear()
 	_notched.clear()
 	var fx := demolition.fx
+	var normal := (hit.normal as Vector3).normalized()  # that of a corner is a little too short
 	if material == null or material.chip == &"spark":
-		fx.ricochet(hit.position, hit.way.bounce(hit.normal))
+		fx.ricochet(hit.position, hit.way.bounce(normal))
 		fx.sounds.play("disc_bounce", hit.position, 1.3)
-	velocity = velocity.bounce(hit.normal) * keep
+	velocity = velocity.bounce(normal) * keep
 	velocity += Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * velocity.length() * 0.07
 	up = (up + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * 0.22).normalized()
-	global_position = hit.at + hit.normal * 0.04
+	global_position = hit.at + normal * 0.04
 	_face()
-	if _jumps > JUMPS or velocity.length() < SPENT:
+	if _jumps > JUMPS or velocity.length() < _slowest:
 		_drop()
 		return false
 	return true
@@ -277,7 +280,7 @@ func _process(delta: float) -> void:
 
 
 ## Out of breath: a piece of steel that falls and lies.
-func _drop() -> void:
+func _drop() -> RigidBody3D:
 	set_physics_process(false)
 	set_process(false)
 	remove_from_group(STUCK)
@@ -303,3 +306,4 @@ func _drop() -> void:
 	_blade.reparent(body, false)
 	get_tree().create_timer(LIES, false, true).timeout.connect(body.queue_free)
 	queue_free()
+	return body

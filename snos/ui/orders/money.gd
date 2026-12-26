@@ -4,6 +4,12 @@ extends RefCounted
 
 ## A thin gap that never breaks the line.
 const GAP := "\u00a0"
+## Roubles for a tonne of whatever came down.
+const SCRAP := 10
+
+
+static func for_scrap(tonnes_down: float) -> int:
+	return floori(maxf(tonnes_down, 0.0)) * SCRAP
 
 
 static func text(sum: int) -> String:

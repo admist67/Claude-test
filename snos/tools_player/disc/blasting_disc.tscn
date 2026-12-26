@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://tools_player/disc/flying_disc.tscn" id="1"]
+[ext_resource type="Script" path="res://tools_player/disc/blasting_disc.gd" id="2"]
+[ext_resource type="Script" path="res://tools_player/disc/fuse.gd" id="3"]
+[ext_resource type="PackedScene" path="res://tools_player/disc/puck.glb" id="4"]
+[ext_resource type="Shader" path="res://tools_player/disc/halo.gdshader" id="5"]
+
+[sub_resource type="StandardMaterial3D" id="red"]
+shading_mode = 0
+albedo_color = Color(3, 0.35, 0.2, 1)
+
+[sub_resource type="SphereMesh" id="lamp"]
+material = SubResource("red")
+radius = 0.024
+height = 0.04
+radial_segments = 12
+rings = 6
+
+[sub_resource type="ShaderMaterial" id="halo"]
+shader = ExtResource("5")
+
+[sub_resource type="QuadMesh" id="shine"]
+material = SubResource("halo")
+size = Vector2(0.5, 0.5)
+
+[node name="Disc" instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="Fuse" type="Node3D" parent="."]
+script = ExtResource("3")
+
+[node name="Model" parent="Fuse" instance=ExtResource("4")]
+
+[node name="Light" type="MeshInstance3D" parent="Fuse"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.026, 0)
+cast_shadow = 0
+mesh = SubResource("lamp")
+
+[node name="Halo" type="MeshInstance3D" parent="Fuse/Light"]
+cast_shadow = 0
+mesh = SubResource("shine")

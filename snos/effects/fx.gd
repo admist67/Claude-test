@@ -49,6 +49,11 @@ func _ready() -> void:
 	var streak := BoxMesh.new()
 	streak.size = Vector3(0.12, 0.12, 2.4)
 	_chips[&"spark"] = _pool(200, streak, spark, {"bounce": 0.5, "tumble": 0.0, "drag": 0.8})
+	var wet := ShaderMaterial.new()
+	wet.shader = load("res://effects/drop.gdshader")
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.2, 0.2, 1.6)
+	_chips[&"drop"] = _pool(140, drop, wet, {"bounce": 0.1, "tumble": 0.0})
 	_make_scorches()
 
 
@@ -73,12 +78,29 @@ func hit(material: DestructMaterial, at: Vector3, normal: Vector3, energy: float
 	sounds.play(material.hit_sound, at, 1.1, 1.0)
 
 
-## A machine works on a surface, many times a second: little of everything and no sound.
-func grind(material: DestructMaterial, at: Vector3, push: Vector3, count: int) -> void:
-	_crumbs(material, at, push, count, 0.7)
-	if _ground_at < Engine.get_physics_frames():
-		_ground_at = Engine.get_physics_frames() + 7
+## A machine works on a surface, many times a second: little of everything and no sound. `wet` is
+## for one that is cooled with water.
+func grind(
+	material: DestructMaterial, at: Vector3, push: Vector3, count: int, wet := false
+) -> void:
+	if wet:
+		for i in _affordable(count):
+			var fly := push * randf_range(0.5, 1.6) + _around() * 0.8
+			var life := randf_range(0.25, 0.6)
+			_chips[&"drop"].throw_along(at, fly, Color.WHITE, life, randf_range(0.012, 0.03))
+	else:
+		_crumbs(material, at, push, count, 0.7)
+	if _ground_at >= Engine.get_physics_frames():
+		return
+	_ground_at = Engine.get_physics_frames() + 7
+	if not wet:
 		dust(material, at, push * 0.3, 0.42, 1)
+	elif _budget > 0:
+		_budget -= 1
+		var mist := material.dust.lerp(Color(0.42, 0.42, 0.43), 0.65)
+		mist.a = 0.30
+		_puffs.throw(at, push * 0.4 + _around() * 0.2, mist, randf_range(0.6, 1.0), 0.30)
+		_crumbs(material, at, push * 0.6, 2, 0.4)
 
 
 ## A piece landed on something.

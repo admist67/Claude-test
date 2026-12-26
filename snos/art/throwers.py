@@ -175,9 +175,9 @@ def bend(m, part, mat, bm, r, up, lift, turn, step=0.018):
     m._keep(part, bm, mat, None)
 
 
-def words(m, part, mat, text, size, r, up, turn, lift=0.0015):
+def words(m, part, mat, text, size, r, up, turn, lift=0.0015, font=FONT):
     curve = bpy.data.curves.new("words", "FONT"); curve.body = text; curve.size = size; curve.align_x = "CENTER"; curve.resolution_u = 2
-    curve.font = bpy.data.fonts.load(FONT); curve.space_character = 1.06
+    curve.font = bpy.data.fonts.load(font); curve.space_character = 1.06
     ob = bpy.data.objects.new("words", curve); bpy.context.collection.objects.link(ob); bpy.context.view_layer.update()
     me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); bpy.data.objects.remove(ob)
     bm = bmesh.new(); bm.from_mesh(me)

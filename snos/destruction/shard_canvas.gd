@@ -16,6 +16,7 @@ const POSE := 12
 ## The widest a shard bends, metres; stored as a root so that hair cracks do not vanish.
 const MOST_BENT := 0.15
 const PART := &"slot_part"
+const TREMOR := &"tremor"
 ## Slot 0 never moves: everything that still stands uses it.
 const STILL := 0
 ## How far from its place debris may lie and still be drawn whenever that place is in view: towers
@@ -59,7 +60,6 @@ var _shard_meshes: Array[Dictionary] = []
 var _whole_meshes: Array[Array] = []
 # Of every building: its first number, then how many shards, elements and pieces it has.
 var _ranges: Array[Vector4i] = []
-var _put_away: Array[MeshInstance3D] = []
 
 
 func _init() -> void:
@@ -205,6 +205,19 @@ func crack_open(structure: Structure, element: int) -> void:
 ## Gets ready to draw the pieces of a broken shard instead of it, as sooty as it was.
 func break_up(structure: Structure, shard: int, from: int, to: int) -> void:
 	hide_shard(structure, shard)
+	_show_pieces(structure, shard, from, to)
+
+
+## The same for the halves of split wood, that have put away the shards themselves.
+func split_up(structure: Structure, run: PackedInt32Array) -> void:
+	var parts := structure.blueprint.parts_first
+	for shard in run:
+		_show_pieces(structure, shard, parts[shard], parts[shard + 1])
+
+
+func _show_pieces(structure: Structure, shard: int, from: int, to: int) -> void:
+	if from == to:
+		return
 	var plan := structure.blueprint
 	var pieces := structure.pieces()
 	for piece in range(from, to):
@@ -254,20 +267,6 @@ func soot(structure: Structure, shard: int, amount: float) -> void:
 	var at := _ident(structure, shard) * 4 + 3
 	_state[at] = mini(_state[at] + roundi(amount * 255.0), 255)
 	_state_dirty = true
-
-
-## For the speed test: hides all that has been broken open, and brings it back.
-func show_broken(on: bool) -> void:
-	for meshes in _shard_meshes:
-		for cluster: int in meshes:
-			var node: MeshInstance3D = meshes[cluster]
-			if node.visible and not on:
-				node.visible = false
-				_put_away.append(node)
-	if on:
-		for node in _put_away:
-			node.visible = true
-		_put_away.clear()
 
 
 func take_slot() -> int:
@@ -324,6 +323,11 @@ func flush() -> void:
 ## Call every frame: how far the time is between the last two ticks.
 func show_part(part: float) -> void:
 	RenderingServer.global_shader_parameter_set(PART, part)
+
+
+## Everything round a point trembles by so many metres until this is called with none.
+func tremble(at: Vector3, metres: float) -> void:
+	RenderingServer.global_shader_parameter_set(TREMOR, Vector4(at.x, at.y, at.z, metres))
 
 
 func _ident(structure: Structure, shard: int) -> int:

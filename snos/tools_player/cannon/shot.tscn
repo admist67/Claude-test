@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tools_player/cannon/shot.gd" id="1"]
+
+[sub_resource type="StandardMaterial3D" id="glow"]
+shading_mode = 0
+albedo_color = Color(2.6, 1.05, 0.3, 1)
+disable_receive_shadows = true
+
+[sub_resource type="BoxMesh" id="streak"]
+material = SubResource("glow")
+size = Vector3(1, 1, 1)
+
+[node name="Shot" type="MultiMeshInstance3D"]
+physics_interpolation_mode = 2
+top_level = true
+cast_shadow = 0
+script = ExtResource("1")
+streak = SubResource("streak")

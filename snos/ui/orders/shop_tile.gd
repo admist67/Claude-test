@@ -6,6 +6,7 @@ const BAND := 52.0
 const TOP := 34.0
 const AIR := 1.14
 const FLAG := Vector2(62, 44)
+const PIP := Vector2(30, 10)
 
 var card: Dictionary
 ## The one that is being told about beside the tiles.
@@ -54,6 +55,7 @@ func _draw() -> void:
 	_write_name(Look.BONE if near else Look.DUST)
 	if own:
 		draw_texture_rect(_tick, Rect2(size.x - 44, 10, 32, 32), false, Look.BONE)
+		_draw_mods()
 	else:
 		_write_price(near)
 	if told:
@@ -73,6 +75,14 @@ func _write_name(color: Color) -> void:
 		high = floori(high * room / wide)
 	var at := Vector2(16, size.y - 17)
 	draw_string(Look.HEAD, at, text_of, HORIZONTAL_ALIGNMENT_LEFT, -1, high, color)
+
+
+## A notch for each modification, bright when it is there.
+func _draw_mods() -> void:
+	var mods := Mods.of_tool(card.id)
+	for i in mods.size():
+		var color := Look.ORANGE if Career.owns(mods[i].id) else Color(Look.BONE, 0.2)
+		draw_rect(Rect2(16.0 + i * (PIP.x + 6.0), 20.0, PIP.x, PIP.y), color)
 
 
 ## The price at the right, and the number of the order it is needed for at the left.

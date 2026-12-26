@@ -18,6 +18,8 @@ var _notch := 1.0
 var _state := Check.State.OPEN
 var _chips: Array[Dictionary] = []
 var _missed := ""
+## Roubles for the scrap so far: what one goes on for once the goal is reached.
+var _scrap := 0
 ## Seconds for which it still shouts that the goal is reached.
 var _flash := 0.0
 var _tick: Texture2D = preload("res://ui/icons/check.svg")
@@ -45,7 +47,10 @@ func start(foreman: Foreman) -> void:
 ## A few times a second; draws only what is new.
 func tell(foreman: Foreman) -> void:
 	var goal := foreman.goal
+	var scrap := Money.for_scrap(foreman.tonnes())
 	var same := goal.count == _count and goal.part == _part and goal.state == _state
+	same = same and (scrap == _scrap or goal.state != Check.State.MET)
+	_scrap = scrap
 	_count = goal.count
 	_part = goal.part
 	_notch = goal.notch
@@ -102,7 +107,9 @@ func _write_task(ink: Color) -> void:
 	if _state == Check.State.MET:
 		draw_texture_rect(_tick, Rect2(x, 18, 32, 32), false, Look.ORANGE)
 		x += 42.0
-		words = "Можно сдавать или ломать дальше"
+		words = "Сдавайте или ломайте дальше"
+		if _scrap:
+			words += ", лом " + Money.plus(_scrap)
 	_write(words, x, WIDE - number - 36.0 - x, Look.TEXT, 28, ink)
 
 

@@ -9,6 +9,11 @@ const TEARS := 1.1
 const FIRM := 6
 const DAMP := 0.985
 const RESTS_AFTER := 1.2
+const GROUP := &"wires"
+## Metres beside a wire that still count as looking at it, for each metre it is away.
+const SEEN := 0.045
+## Farther than this from the straight line between its ends no wire hangs.
+const HANGS := 2.5
 
 
 class Rope:
@@ -30,6 +35,7 @@ var _drawn := false
 func _init(site: Demolition) -> void:
 	_site = site
 	top_level = true
+	add_to_group(GROUP)
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	mesh = ArrayMesh.new()
@@ -40,7 +46,36 @@ func _init(site: Demolition) -> void:
 		(site as Worksite).cleared.connect(_take_down)
 
 
+## The nearest wire that a look from a point meets no farther than `reach`: {position, wire, end},
+## where `end` is the one it would come down from. Empty if there is none.
+func look_at_wire(from: Vector3, way: Vector3, reach: float) -> Dictionary:
+	var found := {}
+	for rope in _ropes:
+		if rope.gone or not (rope.ends[0].held and rope.ends[1].held):
+			continue
+		for i in POINTS - 1:
+			var near := Geometry3D.get_closest_points_between_segments(
+				from, from + way * reach, rope.now[i], rope.now[i + 1]
+			)
+			var far := from.distance_to(near[0])
+			if near[0].distance_to(near[1]) < far * SEEN:
+				reach = far
+				found = {"position": near[1], "wire": rope, "end": int(i >= POINTS / 2)}
+	return found
+
+
+## Cuts what look_at_wire() has found.
+func cut(found: Dictionary) -> void:
+	(found.wire as Rope).ends[found.end].held = false
+	(found.wire as Rope).calm = 0.0
+
+
 ## Both ends are riders, see Demolition.ride().
+## Without a site they are only a view: nothing pulls at them.
+func _ready() -> void:
+	set_physics_process(_site != null)
+
+
 func hang(from: Dictionary, to: Dictionary, sag: float) -> void:
 	var rope := Rope.new()
 	rope.ends = [from, to]
@@ -55,6 +90,27 @@ func hang(from: Dictionary, to: Dictionary, sag: float) -> void:
 	_ropes.append(rope)
 	_drawn = false
 	_reset(rope)
+	if _site == null:
+		_draw()
+
+
+## Something so wide flies from here to there and takes the wires in its way off their nearer end.
+func mow(from: Vector3, to: Vector3, wide: float) -> void:
+	for rope in _ropes:
+		if rope.gone or not (rope.ends[0].held and rope.ends[1].held):
+			continue
+		if _apart(from, to, rope.now[0], rope.now[POINTS - 1]) > wide + HANGS:
+			continue
+		for i in POINTS - 1:
+			if _apart(from, to, rope.now[i], rope.now[i + 1]) < wide:
+				_tear(rope, int(i * 2 >= POINTS - 1))
+				rope.calm = 0.0
+				break
+
+
+func _apart(from: Vector3, to: Vector3, a: Vector3, b: Vector3) -> float:
+	var near := Geometry3D.get_closest_points_between_segments(from, to, a, b)
+	return near[0].distance_to(near[1])
 
 
 func restore() -> void:
@@ -134,7 +190,7 @@ func _swing(rope: Rope, delta: float) -> void:
 	if rope.ends[0].held and rope.ends[1].held:
 		var reach := (rope.ends[0].at as Vector3).distance_to(rope.ends[1].at)
 		if reach > rope.link * (POINTS - 1) * TEARS:
-			_tear(rope)
+			_tear(rope, randi() % 2)
 
 
 func _pin(rope: Rope) -> void:
@@ -144,8 +200,7 @@ func _pin(rope: Rope) -> void:
 		rope.now[POINTS - 1] = rope.ends[1].at
 
 
-func _tear(rope: Rope) -> void:
-	var torn := randi() % 2
+func _tear(rope: Rope, torn: int) -> void:
 	rope.ends[torn].held = false
 	var at: Vector3 = rope.ends[torn].at
 	_site.fx.sounds.play("metal_hit", at, 0.7, 1.7)

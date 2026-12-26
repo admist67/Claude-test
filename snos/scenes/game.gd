@@ -10,6 +10,11 @@ const MENU := "res://scenes/menu.tscn"
 static var chosen: MapCard
 ## The order of the brigade that is to be done on its map, or none in the open game.
 static var order: Order
+## Set together with the yard of the brigade as the chosen map: a tool or a modification that is
+## tried there before it is bought.
+static var to_try := &""
+## Begin at the walls there that stand for trying things.
+static var at_range := false
 
 @export var map_scene: PackedScene
 
@@ -20,6 +25,8 @@ var ready_to_play := false
 var _slow := false
 var _loading: LoadingScreen
 var _taken: Array[String] = []
+## Something else is fitted than the file of the brigade says.
+var _refitted := false
 var _card: MapCard
 ## What the order needs beside the game; none in the open game.
 var _job: Job
@@ -31,15 +38,17 @@ var _job: Job
 
 
 func _ready() -> void:
+	Mods.trial = to_try
+	to_try = &""
 	_card = _find_card()
 	_loading = LoadingScreen.over(get_tree(), _card)
 	map = (map_scene if map_scene else load(_card.scene) as PackedScene).instantiate()
 	add_child(map)
 	# The ground is shared by all maps, and the paths of the last one would still be on it.
 	map.ground().set_shader_parameter("yard_map", null)
-	($Daylight as Daylight).apply(StyleVariants.named(map.look), map.ground())
+	_set_weather()
 	($Ground as MeshInstance3D).material_override = map.ground()
-	player.settle(order.start if order else map.start, map.borders)
+	player.settle(_start(), map.borders)
 	_equip()
 	_keeper.demolition = demolition
 	_keeper.sun = $Daylight/Sun
@@ -54,7 +63,27 @@ func _ready() -> void:
 	await _build()
 
 
+## In the villages around it is not always the evening of Lipovka.
+func _set_weather() -> void:
+	var look := order.look if order and order.look else map.look
+	($Daylight as Daylight).apply(StyleVariants.named(look), map.ground())
+
+
+func _start() -> Transform3D:
+	if order:
+		return order.start
+	if (Mods.trial or at_range) and is_at_base():
+		return map.call(&"trial_start")
+	return map.start
+
+
+## In the yard of the brigade: nothing is earned, and one has what the brigade has.
+static func is_at_base() -> bool:
+	return order == null and chosen != null and chosen.id == Atlas.BASE
+
+
 func _exit_tree() -> void:
+	Mods.trial = &""
 	get_viewport().disable_3d = false
 	get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -85,6 +114,7 @@ func _build() -> void:
 	await _rehearse()
 	if order:
 		_begin_job()
+	_offer_trial()
 	demolition.process_mode = Node.PROCESS_MODE_INHERIT
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	_hud.show_controls(true)
@@ -95,7 +125,13 @@ func _build() -> void:
 
 ## The tools the menu has chosen, or all that the brigade has earned.
 static func tools_along() -> Array[StringName]:
-	return Career.tools() if order else Settings.tools()
+	if order:
+		return Career.tools()
+	if not is_at_base():
+		return Settings.tools()
+	return ToolCards.ids().filter(
+		func(id: StringName) -> bool: return Career.owns(id) or id == Mods.trial
+	)
 
 
 ## Gives the player the tools. In a running game what stays keeps its state.
@@ -103,6 +139,7 @@ func _equip() -> void:
 	var all := map_scene != null and order == null
 	var wanted := ToolCards.scenes(ToolCards.ids() if all else tools_along())
 	if wanted == _taken:
+		_fit_all()
 		return
 	_taken = wanted
 	var scenes: Array[PackedScene] = []
@@ -110,21 +147,31 @@ func _equip() -> void:
 		scenes.append(load(path))
 	player.equip(demolition, scenes)
 	for item in player.tools:
+		item.id = ToolCards.id_of(item.scene_file_path)
 		if not item.struck.is_connected(_on_struck):
-			item.struck.connect(_on_struck)
+			item.struck.connect(_on_struck.bind(item))
 		if (
 			item.has_signal(&"count_changed")
 			and not item.is_connected(&"count_changed", _count_red)
 		):
 			item.connect(&"count_changed", _count_red)
 	_hud.show_tools(player.tools)
+	_fit_all()
 	_hud.show_tool(player.tool(), player.tool_index)
 	_count_red()
 
 
-func _on_struck() -> void:
+## Something may have been bought or fitted on a page.
+func _fit_all() -> void:
+	for item in player.tools:
+		if item.mod != Mods.fitted(item.id):
+			item.fit(Mods.fitted(item.id))
+	_hud.show_modes(player.tool())
+
+
+func _on_struck(by: PlayerTool) -> void:
 	if _job:
-		_job.foreman.struck()
+		_job.foreman.struck(by)
 
 
 ## The tools that wait for the red button: the one in hand if it does, or else all of them.
@@ -166,6 +213,30 @@ func _rehearse() -> void:
 		item.position = Vector3.ZERO
 
 
+## What is on trial is in the hand, and there is a button to buy it.
+func _offer_trial() -> void:
+	if Mods.trial == &"":
+		return
+	var mod := Mods.of(Mods.trial)
+	var tool: StringName = mod.tool if mod else Mods.trial
+	for i in player.tools.size():
+		if player.tools[i].id == tool:
+			_take(i)
+			if mod:
+				_fit(Mods.along(tool).find(mod.id) + 1)
+	_hud.offer_to_buy(Mods.trial)
+
+
+func _buy() -> void:
+	if not Career.buy(Mods.trial):
+		return
+	Feel.play(self, &"bought")
+	Settings.buzz(90, 0.9)
+	Mods.trial = &""
+	_hud.offer(&"")
+	_hud.show_modes(player.tool())
+
+
 func restore() -> void:
 	for item in player.tools:
 		item.clear()
@@ -204,6 +275,9 @@ func _act(action: StringName) -> void:
 	if action.begins_with(Hud.TAKE):
 		_take(action.trim_prefix(Hud.TAKE).to_int())
 		return
+	if action.begins_with(Hud.MODE):
+		_fit(action.trim_prefix(Hud.MODE).to_int())
+		return
 	match action:
 		&"use":
 			player.tool().press()
@@ -211,6 +285,9 @@ func _act(action: StringName) -> void:
 			player.jump()
 		&"next_tool":
 			_take(player.tool_index + 1)
+		&"next_mode":
+			var item := player.tool()
+			_fit((Mods.along(item.id).find(item.mod) + 2) % (Mods.along(item.id).size() + 1))
 		&"detonate":
 			for item in _waiting():
 				item.call(&"detonate")
@@ -229,11 +306,30 @@ func _act(action: StringName) -> void:
 			_hand_in()
 		&"again":
 			_begin_again()
+		&"buy":
+			_buy()
 
 
 func _stop_acting(action: StringName) -> void:
 	if action == &"use":
 		player.tool().release()
+
+
+## Another way for the tool in the hand to work: 0 as it was made, then its modifications.
+func _fit(which: int) -> void:
+	var item := player.tool()
+	var mods := Mods.along(item.id)
+	var wanted: StringName = mods[which - 1] if which else &""
+	if wanted == item.mod:
+		return
+	if item.trigger:
+		item.release()
+	Mods.fit(item.id, wanted)
+	_refitted = true
+	item.fit(wanted)
+	item.take_out()
+	Feel.play(self, &"tick")
+	_hud.show_modes(item)
 
 
 func _take(index: int) -> void:
@@ -246,13 +342,22 @@ func _pause() -> void:
 	if not ready_to_play or _hud.speed.busy or _hud.pages.top():
 		return
 	var title := _card.title if _card else String(map.name)
-	var page := PauseScreen.new(title, demolition.destroyed(), _job.foreman if _job else null)
+	var foreman := _job.foreman if _job else null
+	var page := PauseScreen.new(title, demolition.destroyed(), foreman, is_at_base())
 	page.name = "Pause"
 	page.asked.connect(_on_asked)
 	_stop_for(page)
 
 
+## Every way out of the game goes over a page, or the phone puts it away.
+func _write_fitted() -> void:
+	if _refitted:
+		_refitted = false
+		Career.save()
+
+
 func _stop_for(page: Screen) -> void:
+	_write_fitted()
 	get_tree().paused = true
 	if player.tool().trigger:
 		player.tool().release()
@@ -281,6 +386,11 @@ func _on_emptied() -> void:
 
 func _go_on() -> void:
 	_equip()
+	if Career.owns(Mods.trial):  # bought on a page meanwhile
+		Mods.trial = &""
+		_hud.offer(&"")
+	elif Mods.trial:
+		_hud.offer_to_buy(Mods.trial)
 	get_tree().paused = false
 	_hud.show_controls(true)
 
@@ -289,7 +399,7 @@ func _on_asked(what: StringName) -> void:
 	if not ready_to_play:
 		return
 	# Finished work is never thrown away: whatever comes next, it is paid before.
-	if _job and _job.is_due() and what in [&"restart", &"brigade", &"open", &"menu"]:
+	if _job and _job.is_due() and what in [&"restart", &"brigade", &"open", &"base", &"menu"]:
 		_hand_in(&"brigade" if what == &"restart" else what)
 		return
 	match what:
@@ -303,7 +413,7 @@ func _on_asked(what: StringName) -> void:
 		&"brigade" when Advice.is_new() and order == null:
 			_start_order(Career.next())
 		&"brigade":
-			var brigade := BrigadeScreen.new()
+			var brigade := BrigadeScreen.new(order != null and order.side != "")
 			brigade.asked.connect(_on_asked)
 			if _hud.pages.top() is BillScreen:  # that work is over, there is nothing to go back to
 				_hud.pages.clear()
@@ -312,15 +422,72 @@ func _on_asked(what: StringName) -> void:
 		&"order":
 			_start_order((_hud.pages.top() as BrigadeScreen).chosen())
 		&"shop":
-			_hud.pages.push(ShopScreen.for_order((_hud.pages.top() as BrigadeScreen).chosen()))
+			_open_shop()
+		&"mods":
+			_open_mods((_hud.pages.top() as ShopScreen).told())
+		&"try" when _hud.pages.top() is ModsScreen:
+			_try((_hud.pages.top() as ModsScreen).touched())
+		&"try":
+			_try((_hud.pages.top() as ShopScreen).told())
 		&"tools":
 			_hud.pages.push(ToolsScreen.new())
 		&"settings":
 			_hud.pages.push(SettingsScreen.new())
 		&"open":
 			_go_open()
+		&"base":
+			Menu.opens = &"base"
+			_leave()
 		&"menu":
 			_leave()
+
+
+## Nothing that is not finished yet may be lost for a look at a tool.
+func _can_try() -> bool:
+	return _job == null or _job.paid
+
+
+func _open_shop() -> void:
+	var brigade := _hud.pages.top() as BrigadeScreen
+	var shop := ShopScreen.for_order(brigade.chosen() if brigade else null)
+	shop.can_try = _can_try()
+	shop.asked.connect(_on_asked)
+	_hud.pages.push(shop)
+
+
+func _open_mods(tool: StringName) -> void:
+	var mods := ModsScreen.new(tool)
+	mods.can_try = _can_try()
+	mods.asked.connect(_on_asked)
+	_hud.pages.push(mods)
+
+
+## To the yard of the brigade with something that is not bought yet.
+func _try(what: StringName) -> void:
+	if not ready_to_play:
+		return
+	Feel.play(self, &"go")
+	if is_at_base():
+		ready_to_play = false
+		await _hud.draw_curtain()
+		Mods.trial = what
+		_hud.pages.clear()
+		_equip()
+		await _rehearse()
+		player.settle(_start(), map.borders)
+		restore()
+		_offer_trial()
+		_go_on()
+		_hud.lift_curtain()
+		ready_to_play = true
+		return
+	ready_to_play = false
+	order = null
+	chosen = Atlas.base()
+	to_try = what
+	at_range = true
+	_hud.pages.hide()
+	LoadingScreen.over(get_tree(), chosen).read_and_go([scene_file_path, chosen.scene])
 
 
 ## Another order: on the same map the site is only put up again.
@@ -339,6 +506,7 @@ func _start_order(next: Order) -> void:
 	_hud.pages.clear()  # under a page nothing of the site is drawn
 	_card = card
 	player.settle(next.start, map.borders)
+	_set_weather()
 	_equip()
 	await _rehearse()
 	restore()
@@ -362,6 +530,7 @@ func _go_open() -> void:
 			chosen = card
 	_card = _find_card()
 	player.settle(map.start, map.borders)
+	_set_weather()
 	_hud.pages.clear()
 	_equip()
 	await _rehearse()
@@ -393,13 +562,16 @@ func _notification(what: int) -> void:
 		if is_node_ready():
 			if _job and _job.is_due():
 				Career.keep(_job.foreman.bill())
+			_write_fitted()
 			_pause.call_deferred()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not ready_to_play:
 		return
-	for action: StringName in [&"use", &"detonate", &"slow_motion", &"pause", &"next_tool"]:
+	for action: StringName in [
+		&"use", &"detonate", &"slow_motion", &"pause", &"next_tool", &"next_mode"
+	]:
 		# An analog trigger sends many events on its way: only the first one counts.
 		if Input.is_action_just_pressed_by_event(action, event):
 			_act(action)

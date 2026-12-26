@@ -4,7 +4,12 @@ extends Gun
 
 const SPEED := 46.0
 const FALL := 2.4
-const DISC := preload("res://tools_player/disc/flying_disc.tscn")
+## What it throws; the blade on a lead has a pace of its own.
+const DISCS: Dictionary[StringName, PackedScene] = {
+	&"": preload("res://tools_player/disc/flying_disc.tscn"),
+	&"guided": preload("res://tools_player/disc/guided_disc.tscn"),
+	&"blasting": preload("res://tools_player/disc/blasting_disc.tscn"),
+}
 ## How far it sees what it is aimed at, and how many ticks pass between two looks.
 const SEES := 60.0
 const LOOKS := 5
@@ -12,6 +17,11 @@ const LOOKS := 5
 const EMPTY := 0.42
 const LOADED := 0.72
 const DEPTH := 0.05
+## A led blade flies at a point of the line of sight so many metres ahead of where it is.
+const AHEAD := 6.5
+## Behind something it goes across rather than on, and this far behind it still belongs there.
+const ACROSS := 1.5
+const BEHIND := 13.0
 ## Radians a second: the wheel, and the blade that waits.
 const WHIPS := 70.0
 const TURNS := 26.0
@@ -25,6 +35,12 @@ var _wanted_tilt := 0.0
 var _speed := 0.0
 var _pressure := 1.0
 var _looks := 0
+## What the blade shall be square to: the grain of the wood in the middle of the view.
+var _grain := Vector3.UP
+## The blade on the lead, as long as it can be led.
+var _led: GuidedDisc
+## The button has not been let go since the last one flew.
+var _spent := false
 
 @onready var _disc: Node3D = $Model/disc
 @onready var _wheel: Node3D = $Model/wheel
@@ -34,6 +50,33 @@ var _looks := 0
 @onready var _needle_axis := Vector3(0, cos(deg_to_rad(52)), sin(deg_to_rad(52)))
 @onready var _arms: Array[Node3D] = [$Model/left_arm, $Model/right_arm]
 @onready var _engine: Motor = $Engine
+@onready var _eye: Node3D = $Model/Mods/guided/glow
+@onready var _insert: Node3D = $Model/Mods/blasting/insert
+
+
+func fit(modification: StringName) -> void:
+	_let_go()
+	super(modification)
+
+
+func put_away() -> void:
+	_let_go()
+	super()
+
+
+func press() -> void:
+	_spent = false
+	super()
+
+
+func release() -> void:
+	_let_go()
+	super()
+
+
+## The ring round the button is the lead that is left.
+func waiting() -> float:
+	return _led.leash / GuidedDisc.LEASH if _led else super()
 
 
 func _physics_process(delta: float) -> void:
@@ -41,18 +84,67 @@ func _physics_process(delta: float) -> void:
 		_looks += 1
 		if _looks % LOOKS == 0:
 			_look()
+	if mod != &"guided":
+		super(delta)
+		return
+	if _led:
+		_lead()
+	var held := trigger
+	trigger = held and not _spent
 	super(delta)
+	trigger = held
+
+
+## Takes the blade to where the player looks: along the line of sight, and to the very point if it
+## is ahead of the blade. What it has just passed is left alone, so it goes round a corner; to
+## something much nearer it comes back, if it can be seen from here.
+func _lead() -> void:
+	if not is_instance_valid(_led) or _led.leash <= 0.0:
+		_let_go()
+		return
+	var eyes := player.eyes()
+	var way := -eyes.basis.z
+	var deep := maxf((_led.global_position - eyes.origin).dot(way), 0.0)
+	var far := deep + AHEAD
+	var hit := player.aim(SEES)
+	if hit:
+		var point := eyes.origin.distance_to(hit.position)
+		if point > deep:
+			far = minf(far, point + 0.3)  # into it, not up to it
+		elif point < deep - BEHIND and _sees(eyes.origin, _led.global_position):
+			far = point + 0.3
+		else:
+			far = deep + ACROSS
+	_led.target = eyes.origin + way * far
+	_led.grain = _grain
+
+
+func _sees(from: Vector3, to: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1 | Structure.LAYER)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _let_go() -> void:
+	if _led == null:
+		return
+	if is_instance_valid(_led):
+		_led.let_go()
+	_led = null
+	_since = pause * EMPTY  # the next one comes up only now
+	_reloaded = false
 
 
 func _look() -> void:
 	var hit := player.aim(SEES)
 	_wanted_tilt = 0.0
+	_grain = Vector3.UP
 	if hit.is_empty():
 		return
 	var material := demolition.material_at(hit)
 	if material == null or material.chip != &"splinter":
 		return
 	var along := demolition.grain_at(hit)
+	_grain = along
 	along -= hit.way * along.dot(hit.way)
 	if along.length() < 0.35:
 		return
@@ -64,15 +156,20 @@ func _look() -> void:
 
 func _shoot(from: Vector3, eyes: Transform3D, way: Vector3) -> void:
 	_look()
+	var fast := GuidedDisc.CRUISE if mod == &"guided" else SPEED
 	var target := _target(eyes, way)
-	var flight := minf(from.distance_to(target) / SPEED, 1.2)
-	var speed := (target - from).normalized() * SPEED
+	var flight := minf(from.distance_to(target) / fast, 1.2)
+	var speed := (target - from).normalized() * fast
 	speed.y += 0.5 * FALL * flight
-	var disc: FlyingDisc = DISC.instantiate()
+	var disc: FlyingDisc = DISCS[mod].instantiate()
 	disc.gravity = FALL
 	disc.up = Basis(eyes.basis.z, _wanted_tilt) * eyes.basis.y
 	disc.launch(demolition, from, speed)
 	_pressure = 0.25
+	if disc is GuidedDisc:
+		_led = disc
+		_led.target = target
+		_spent = true
 
 
 func _flash(at: Vector3, way: Vector3) -> void:
@@ -91,11 +188,14 @@ func _process(delta: float) -> void:
 	_needle.basis = (
 		Basis(_needle_axis, -(NEEDLE_LOW + NEEDLE_RANGE * _pressure + shiver)) * _needle_home
 	)
-	var part := _since / pause
+	var part := _since / pause if _led == null else 0.0
 	_disc.visible = part > EMPTY
 	_disc.position = _seat + Vector3.DOWN * DEPTH * (1.0 - smoothstep(EMPTY, LOADED, part))
 	_disc.rotate_y(-TURNS * _speed * delta * smoothstep(LOADED, 1.0, part))
 	_wheel.rotate_y(WHIPS * _speed * delta)
+	_eye.visible = _led != null
+	_insert.transform = _disc.transform
+	_insert.visible = _disc.visible
 
 
 func _pose(back: float, down: float) -> Transform3D:

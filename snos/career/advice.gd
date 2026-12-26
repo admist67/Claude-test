@@ -16,7 +16,7 @@ static func next_step() -> String:
 		return before + order.title.to_lower()
 	var extra := bonuses()
 	if extra.x >= extra.y:
-		return "Липовка сдана полностью"
+		return "Есть заявки из соседних сёл"
 	return "Липовка сдана, премий %d из %d" % [extra.x, extra.y]
 
 
@@ -51,3 +51,31 @@ static func wanted() -> StringName:
 		if not Career.owns(tool) and (best == &"" or Career.PRICES[tool] < Career.PRICES[best]):
 			best = tool
 	return best
+
+
+## So many orders have to be done before this one opens.
+static func orders_before(order: Order) -> int:
+	if order.after:
+		return 0 if Career.is_done(Career.find(order.after)) else 1
+	var before := 0
+	for other in Career.orders():
+		if other == order:
+			break
+		before += int(not Career.is_done(other))
+	if Career.done_count() == 0:
+		return maxi(before - Career.OPEN + 1, mini(before, 1))
+	return maxi(before - Career.OPEN + 1, 0)
+
+
+## The modification to get next: the dearest that there is money for, or else the cheapest one for
+## a tool that is there. Empty when there is none left.
+static func wanted_mod() -> StringName:
+	var best := {}
+	for mod in Mods.ALL:
+		if Career.owns(mod.id) or not Career.owns(mod.tool):
+			continue
+		var can := Career.can_buy(mod.id)
+		var could: bool = not best.is_empty() and Career.can_buy(best.id)
+		if best.is_empty() or can and not could or can == could and (mod.price > best.price) == can:
+			best = mod
+	return best.id if best else &""

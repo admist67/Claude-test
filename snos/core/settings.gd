@@ -18,6 +18,8 @@ const SPECS := {
 	"left_handed": [false],
 	"last_map": [""],
 	"left_behind": [[]],
+	"seen_trophies": [0, 0, 99],
+	"seen_parts": [0, 0, 99],
 }
 ## Shown on the screens of settings; the rest are memories of the game.
 const SHOWN: Array[String] = [

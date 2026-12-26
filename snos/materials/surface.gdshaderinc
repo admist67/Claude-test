@@ -28,6 +28,7 @@ void vertex() {
 	height = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 #ifdef SHARDS
 	fly(VERTEX, NORMAL, TANGENT, CUSTOM0, soot);
+	VERTEX += shiver(MODEL_MATRIX, VERTEX, CUSTOM0.x, TIME);
 #endif
 #ifdef HELD
 	height = 9.0;

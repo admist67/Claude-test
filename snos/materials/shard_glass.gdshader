@@ -5,6 +5,7 @@ render_mode cull_disabled, depth_draw_never;
 void vertex() {
 	float soot;
 	fly(VERTEX, NORMAL, TANGENT, CUSTOM0, soot);
+	VERTEX += shiver(MODEL_MATRIX, VERTEX, CUSTOM0.x, TIME);
 }
 
 void fragment() {

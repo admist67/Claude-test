@@ -45,7 +45,9 @@ func _run() -> void:
 	await _test_chain()
 	await _test_tower()
 	await _test_houses()
+	await _test_side_job()
 	await _test_open_game()
+	await _test_trial()
 	await _test_first_order()
 	_game.queue_free()
 	await process_frame
@@ -107,8 +109,7 @@ func _arrive() -> void:
 func _start(id: StringName) -> void:
 	_check(Career.is_open(Career.find(id)), "%s can be started" % id)
 	_game._start_order(Career.find(id))
-	while not _game.ready_to_play:
-		await process_frame
+	await _settled()
 	_check(_foreman().order.id == id, "%s has begun" % id)
 	_check(_foreman().goal.state == Check.State.OPEN, "%s is not done at once" % id)
 	_check(not paused and _pages().top() == null, "%s: the game goes on" % id)
@@ -133,6 +134,11 @@ func _press(path: String) -> void:
 	if button:
 		button.pressed.emit()
 	await _frames(30)
+	await _settled()
+
+
+## On this map or on another one.
+func _settled() -> void:
 	while not (current_scene is Game and (current_scene as Game).ready_to_play):
 		await process_frame
 	_game = current_scene
@@ -141,7 +147,7 @@ func _press(path: String) -> void:
 
 ## One press of the red button.
 func _blow(places: Array, joules := CHARGE) -> void:
-	_game._on_struck()
+	_game._on_struck(_game.player.tool())
 	for at: Vector3 in places:
 		_site.explode(at, joules, REACH if joules == CHARGE else 3.6, PUSH)
 		await _wait(NEXT)
@@ -270,6 +276,11 @@ func _test_izba() -> void:
 	await _wait(3.0)
 	_check(_foreman().bonuses[0].state == Check.State.MET, "with one blow")
 	_check(_foreman().bonuses[1].state != Check.State.MET, "but the cart stands")
+	var had := _goal().part
+	await _blow(_round(house, 6), HUGE)
+	await _wait(1.0)
+	_check(_goal().part > had, "the share goes on: %.2f, %.2f" % [had, _goal().part])
+	_check(_goal().state == Check.State.MET, "and it stays done")
 	_game._act(&"again")
 	_check(house.lost_mass == 0.0, "all over again it stands")
 	await _wait(0.5)
@@ -341,7 +352,29 @@ func _test_fences() -> void:
 	for i in 13:
 		await _blow([spans[i].box.get_center()])
 	await _expect(true, "any twelve spans will do")
+	var said := "%d из %d" % [13, spans.size()]
+	_check(_goal().count == said, "it goes on counting: %s" % _goal().count)
+	await _look_round(spans.size() - 13)
 	_finish([&"fences"])
+
+
+## Whatever stands has its sign, from whatever side one looks at it.
+func _look_round(there: int) -> void:
+	var markers: Markers = _game._hud.order._markers
+	_check(_goal().marks().size() == there, "%d marks" % _goal().marks().size())
+	var shown := {}
+	for step in 24:
+		_game.player.turn(TAU / 24.0)
+		await _frames(3)
+		var camera := root.get_camera_3d()
+		for one in markers._kinds[0].signs:
+			var spot := camera.unproject_position(one.at)
+			var room := Rect2(Vector2.ZERO, markers.size)
+			var ahead := not camera.is_position_behind(one.at)
+			_check(one.visible or not ahead or not room.has_point(spot), "a sign is missing")
+			if one.visible:
+				shown[one] = true
+	_check(shown.size() == there, "%d of %d signs were seen" % [shown.size(), there])
 
 
 func _test_barn() -> void:
@@ -419,6 +452,7 @@ func _test_houses() -> void:
 	var there := houses.size()
 	await _blow(_round(houses[3], 6), HUGE)
 	await _expect(true, "one house is enough")
+	await _look_round(there - 1)
 	var money := Career.money()
 	_game._act(&"hand_in")
 	await _frames(20)
@@ -427,6 +461,80 @@ func _test_houses() -> void:
 	await _wait(0.5)
 	_check(houses[3].lost_mass > 0.0, "and gone for good")
 	_check(_goal().count == "0 из %d" % (there - 1), "one less to do, it says %s" % _goal().count)
+
+
+## Work from another village: everything stands there, the weather is another one, and when it is
+## paid the next request is on the board.
+func _test_side_job() -> void:
+	var order := _side_job(["Изба", "Каменный дом"], "")
+	_game._start_order(order)
+	await _settled()
+	_check(_foreman().order == order and Game.order == order, "work beside the orders begins")
+	var sun := (_game.get_node("Daylight/Sun") as DirectionalLight3D).light_color
+	_check(sun.is_equal_approx(StyleVariants.named(order.look).sun), "in its own weather")
+	_check(_game._hud._lesson.is_empty(), "nobody has to learn there")
+	_game._act(&"pause")
+	await _frames(20)
+	await _press("Brigade")
+	var board := _pages().top() as BrigadeScreen
+	board._plan.choose(order)
+	await _frames(4)
+	_check(board.chosen() == order, "the board shows what is being worked on")
+	_check(board.find_child("Another", true, false) == null, "that is not swapped for another")
+	for i in 2:
+		_pages().back()
+		await _frames(20)
+	for done in Career.orders():
+		for one in Order.find(_site, done.targets):
+			_check(one.lost_mass == 0.0, "%s stands there" % done.id)
+	await _blow(_round(Order.find(_site, order.targets)[0], 6), HUGE)
+	await _expect(true, "%s comes down" % order.title)
+	var money := Career.money()
+	_game._act(&"hand_in")
+	await _frames(20)
+	_check(Career.money() >= money + order.pay, "it is paid")
+	_check(_pages().top().find_child("Restart", true, false) == null, "and over")
+	for i in 2:  # the first one only ends the counting
+		await _press("Next")
+	var plan := _pages().top() as BrigadeScreen
+	_check(plan.chosen().side != "" and plan.chosen() != order, "more of it is offered at once")
+	await _test_wishes()
+
+
+## A request with one of these titles, and with a wish like this one if it is given.
+func _side_job(titles: Array, wish: String) -> Order:
+	while true:
+		for order in SideJobs.board():
+			var is_wished := wish == ""
+			for bonus in order.bonuses:
+				is_wished = is_wished or bonus.kind == wish
+			if order.title in titles and is_wished:
+				return order
+		for order in SideJobs.board().duplicate():
+			SideJobs.replace(order, false)
+	return null
+
+
+## Only with one tool, or without blasting: what strikes with something else spoils the wish.
+func _test_wishes() -> void:
+	var order := _side_job(["Изба", "Каменный дом", "Амбар"], "only")
+	_game._start_order(order)
+	await _settled()
+	for i in order.bonuses.size():
+		var line := order.bonuses[i]
+		if line.kind != "only":
+			continue
+		var by := PlayerTool.new()
+		by.id = line.get("tool", &"saw")
+		by.mod = line.get("mod", &"")
+		_foreman().struck(by)
+		_check(_foreman().bonuses[i].state == Check.State.HOLDS, "%s is allowed" % by.id)
+		by.id = &"charge"
+		by.mod = &"none"
+		if line.get("tool") != &"charge":
+			_foreman().struck(by)
+			_check(_foreman().bonuses[i].state == Check.State.LOST, "a charge spoils %s" % line)
+		by.free()
 
 
 func _test_open_game() -> void:
@@ -442,6 +550,78 @@ func _test_open_game() -> void:
 	await _press("Brigade")
 	await _press("Go")
 	_check(Game.order != null and _game.player.tools.size() == 2, "and back in the brigade")
+
+
+## From the shop to the walls at home with something that is not bought yet, and bought there.
+func _test_trial() -> void:
+	_check(not _game._can_try(), "an order that is not finished is not left for a trial")
+	_game._act(&"pause")
+	await _frames(20)
+	await _press("Open")
+	Career.forget()
+	Career._owned = [&"hammer", &"saw"] as Array[StringName]
+	Career._money = Career.price(&"diamond") + 100
+	_game._open_mods(&"saw")
+	await _frames(20)
+	_pages().top()._touched = &"diamond"
+	_game._on_asked(&"try")
+	await _arrive()
+	_check(Game.is_at_base() and _game._job == null, "it is tried at home")
+	_check(_ids() == [&"hammer", &"saw"], "with what the brigade has, %s" % [_ids()])
+	_check(_game.player.tool().id == &"saw", "the saw is in the hand")
+	_check(_game.player.tool().mod == &"diamond", "with what is on trial")
+	var buy: Dictionary = _game._hud.touch._buttons[&"buy"]
+	_check(buy.shown, "and a button to buy it")
+	_game._act(&"buy")
+	_check(Career.owns(&"diamond") and Career.money() == 100, "it is bought there")
+	_check(not buy.shown and _game.player.tool().mod == &"diamond", "and stays fitted")
+	_game._fit(0)
+	_game._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	await _frames(20)
+	Career.read()
+	_check(
+		Career.owns(&"diamond") and Mods.fitted(&"saw") == &"", "what was taken off is written down"
+	)
+	_pages().back()
+	await _frames(20)
+	_game._act(&"pause")
+	await _frames(20)
+	await _press("Shop")
+	await _press("Cannon")
+	await _press("Try")
+	_check(_game.ready_to_play and not paused, "the next trial begins on the same map")
+	_check(_ids() == [&"hammer", &"cannon", &"saw"], "now with a cannon, %s" % [_ids()])
+	_check(_game.player.tool().id == &"cannon" and not Career.owns(&"cannon"), "in the hand")
+	_check(not _game._hud.touch._buttons[&"buy"].shown, "there is no money for it")
+	_check(_game._hud._lesson != "", "but it is told how much is missing")
+	Career._money = 90_000
+	_game._act(&"pause")
+	await _frames(20)
+	_pages().back()
+	await _frames(20)
+	_check(_game._hud.touch._buttons[&"buy"].shown, "with the money the button comes")
+	_check(_game._hud._lesson == "", "and the words go")
+	_game._act(&"pause")
+	await _frames(20)
+	Career._owned.append(&"cannon")
+	_pages().back()
+	await _frames(20)
+	_check(
+		not _game._hud.touch._buttons[&"buy"].shown, "what was bought on a page is not sold again"
+	)
+	Career._owned.erase(&"cannon")
+	Career._money = 100
+	Mods.trial = &"cannon"
+	_check(_site.destroyed() == 0.0, "the walls stand again")
+	_game._act(&"pause")
+	await _frames(20)
+	await _press("Restart")
+	_check(_ids().has(&"cannon"), "it is still there when the walls are up again")
+	_check(Career.tools() == [&"hammer", &"saw"], "and nothing is given away")
+
+
+func _ids() -> Array:
+	return _game.player.tools.map(func(tool: PlayerTool) -> StringName: return tool.id)
 
 
 ## The very first order, as somebody new gets it.

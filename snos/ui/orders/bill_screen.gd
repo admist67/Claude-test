@@ -46,7 +46,7 @@ func _build() -> void:
 	page.add_child(rows)
 	var words := column(-10.0)
 	var title := _bill.order.title.to_upper()
-	words.add_child(Look.label("НАРЯД № %d · %s" % [_bill.order.number, title], &"Note"))
+	words.add_child(Look.label("%s · %s" % [_bill.order.heading(), title], &"Note"))
 	words.add_child(Look.label("РАСЧЁТ", &"Title"))
 	rows.add_child(words)
 	rows.add_child(_list())
@@ -140,14 +140,38 @@ func _sum() -> Control:
 func refresh() -> void:
 	var words := "В кассе %s." % Money.text(Career.money())
 	var wanted := Advice.wanted()
+	var mod := Advice.wanted_mod()
 	var extra := Advice.bonuses()
-	if Career.next() == null and extra.x >= extra.y:
+	if _bill.order.side or Career.next() == null and Career.can_buy(mod):
+		if Career.can_buy(wanted):
+			words += " Хватает на %s." % ToolCards.of(wanted).buy
+		elif Career.can_buy(mod):
+			words += " Хватает на доработку «%s»." % Mods.of(mod).title
+	elif _is_new() and _bill.order.id == Digger.PARTS[0].order:
+		words = "На базе прибавилось: %s, и первая часть экскаватора." % _trophy()
+	elif Career.done_count() == SideJobs.AFTER and SideJobs.done() == 0:
+		words += " Соседние сёла прослышали о вас: загляните в «Подработку»."
+	elif Career.next() == null and extra.x >= extra.y:
 		words = "Липовка сдана полностью. Все премии ваши."
 	elif Career.next() == null:
 		words = "Все наряды сданы. Недостающие премии можно добрать в любой день."
 	elif Career.can_buy(wanted):
 		words += " Хватает на %s." % ToolCards.of(wanted).buy
+	elif _is_new():
+		words += " На базе прибавилось: %s." % _trophy()
 	_now.text = words
+
+
+## The order is done with this bill and was not before.
+func _is_new() -> bool:
+	return _bill.pay > 0 and Career.is_done(_bill.order)
+
+
+func _trophy() -> String:
+	for trophy: Dictionary in Trophies.list():
+		if trophy.order == _bill.order.id:
+			return "«%s»" % trophy.title
+	return "новая вещь"
 
 
 func _ways() -> Control:
@@ -157,6 +181,8 @@ func _ways() -> Control:
 	_next.custom_minimum_size.y = 112
 	_next.size_flags_horizontal = SIZE_EXPAND_FILL
 	line.add_child(_next)
+	if _bill.order.side:  # that request is gone from the board
+		return line
 	var again := button("Ещё раз", asked.emit.bind(&"restart"), &"", "reset")
 	again.name = "Restart"
 	again.custom_minimum_size = Vector2(230, 112)

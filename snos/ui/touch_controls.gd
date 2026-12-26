@@ -184,6 +184,9 @@ func _begin(finger: int, at: Vector2) -> void:
 func _touches(button: Dictionary, at: Vector2) -> bool:
 	if button.has("words"):
 		return _plate_of(button).grow(10.0).has_point(at)
+	if button.has("square"):
+		var away := (at - _place(button)).abs()
+		return maxf(away.x, away.y) < _radius(button) * 1.12
 	return at.distance_to(_place(button)) < _radius(button) * 1.15
 
 
@@ -290,7 +293,7 @@ func _draw_button(button: Dictionary, held: bool) -> void:
 	var radius := _radius(button)
 	var fill := Look.ORANGE if held else Color(Look.ORANGE, 0.85) if button.lit else PLATE
 	var ink := Look.INK if held or button.lit else SIGN
-	if button.has("slot") or not button.low:
+	if button.has("slot") or button.has("square") or not button.low:
 		var box := Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
 		Plates.fill(self, box, radius * 0.4, fill)
 		Plates.line(self, box, radius * 0.4, RIM, 2.0)

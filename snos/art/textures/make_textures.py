@@ -477,6 +477,41 @@ def tex_sign_site(rng, out):
     Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8)).save(f"{out}/sign_site_a.webp", quality=90)
 
 
+BASE_BOARDS = ("ДЕРЕВО", "БРЁВНА", "КИРПИЧ", "БЕТОН", "СТЕКЛО", "ЖЕЛЕЗО", "ДОМИК", "СТОЛБЫ", "ЗАБОР", "БУДКА")
+
+
+def base_sheet(paint, plate, digits):
+    """What is written in the yard of the brigade: boards of the range (two in a row, 512 x 150), numbers of the trophies
+    (nine, 112 x 80), house numbers (seven, 146 x 96), the board of the range. art/base_yard.py knows these places too."""
+    from PIL import ImageDraw, ImageFont
+    im = Image.new("RGB", (N, N), paint); d = ImageDraw.Draw(im); dark = (38, 36, 34)
+    font = lambda size: ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
+    for i, text in enumerate(BASE_BOARDS):
+        x, y = i % 2 * 512, i // 2 * 150
+        d.rectangle((x + 10, y + 10, x + 501, y + 139), outline=(166, 52, 34), width=7); d.text((x + 256, y + 74), text, font=font(84), fill=dark, anchor="mm")
+    for i in range(9):
+        x = i * 112; d.rectangle((x, 750, x + 111, 829), fill=plate); d.rounded_rectangle((x + 5, 755, x + 106, 824), 10, outline=digits, width=4); d.text((x + 56, 789), str(i + 1), font=font(58), fill=digits, anchor="mm")
+    for i in range(7):
+        x = i * 146; d.rectangle((x, 830, x + 145, 925), fill=(28, 62, 118)); d.rounded_rectangle((x + 6, 836, x + 139, 919), 10, outline=(236, 238, 236), width=4); d.text((x + 73, 877), str(i * 2 + 2), font=font(66), fill=(240, 242, 240), anchor="mm")
+    d.rectangle((0, 926, N, N), fill=(60, 74, 58)); d.text((512, 974), "П О Л И Г О Н", font=font(74), fill=(232, 226, 206), anchor="mm")
+    return np.asarray(im).astype(float) / 255
+
+
+def tex_sign_base(rng, out):
+    col = base_sheet((214, 206, 184), (206, 208, 204), (40, 42, 46))
+    col = col * (0.80 + 0.24 * noise(rng, 6, 1.4))[..., None]
+    rust = smooth(0.74, 0.86, noise(rng, 14, 1.4))[..., None] * 0.8
+    col = col * (1 - rust) + rgb(120, 70, 40) * rust
+    Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8)).save(f"{out}/sign_base_a.webp", quality=90)
+
+
+def tex_sign_brass(rng, out):
+    """The same sheet for whoever has earned a plate of brass."""
+    col = base_sheet((214, 206, 184), (232, 172, 66), (84, 46, 14))
+    col = col * (0.84 + 0.26 * noise(rng, 5, 1.6, (1, 0.1)))[..., None]
+    Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(f"{out}/sign_brass_a.webp", quality=90)
+
+
 ALL = {k[4:]: v for k, v in globals().items() if k.startswith("tex_")}
 
 

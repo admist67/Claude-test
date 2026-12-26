@@ -6,6 +6,9 @@
 [ext_resource type="Script" path="res://tools_player/motor.gd" id="4"]
 [ext_resource type="AudioStream" path="res://audio/saw_run_0.wav" id="5"]
 [ext_resource type="AudioStream" path="res://audio/saw_bite_0.wav" id="6"]
+[ext_resource type="PackedScene" path="res://tools_player/saw/mods.glb" id="9"]
+[ext_resource type="Script" path="res://tools_player/saw/saw_pole.gd" id="10"]
+[ext_resource type="PackedScene" path="res://tools_player/saw/stone_cut.tscn" id="20"]
 
 [node name="Saw" type="Node3D"]
 script = ExtResource("1")
@@ -17,8 +20,18 @@ bites = 20.0
 hold = Vector3(0.27, -0.27, -0.50)
 hold_turn = Vector3(0.10, 0.42, 0)
 point = 1.0
+throws = Array[PackedScene]([ExtResource("20")])
+hides = {
+&"diamond": PackedStringArray("bar", "chain_a", "chain_b"),
+&"pole": PackedStringArray("bar", "chain_a", "chain_b")
+}
 
 [node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Mods" parent="Model" instance=ExtResource("9")]
+
+[node name="pole" parent="Model/Mods" index="1"]
+script = ExtResource("10")
 
 [node name="Engine" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("5")
@@ -27,3 +40,5 @@ script = ExtResource("4")
 [node name="Chips" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("6")
 script = ExtResource("4")
+
+[editable path="Model/Mods"]

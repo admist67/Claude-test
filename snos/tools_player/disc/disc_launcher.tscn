@@ -6,13 +6,16 @@
 [ext_resource type="PackedScene" path="res://tools_player/disc/flying_disc.tscn" id="4"]
 [ext_resource type="Script" path="res://tools_player/motor.gd" id="5"]
 [ext_resource type="AudioStream" path="res://audio/disc_run_0.wav" id="6"]
+[ext_resource type="PackedScene" path="res://tools_player/disc/mods.glb" id="7"]
+[ext_resource type="PackedScene" path="res://tools_player/disc/guided_disc.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://tools_player/disc/blasting_disc.tscn" id="9"]
 
 [node name="DiscLauncher" type="Node3D"]
 script = ExtResource("1")
 title = "Дискомёт"
 hint = "Диски режут дерево насквозь, от железа отскакивают"
 icon = ExtResource("3")
-throws = Array[PackedScene]([ExtResource("4")])
+throws = Array[PackedScene]([ExtResource("4"), ExtResource("8"), ExtResource("9")])
 pause = 0.72
 recoil = 0.035
 shot_sound = "disc_shot"
@@ -21,6 +24,8 @@ hold_turn = Vector3(0.0, 0.04, 0.0)
 mouth = Vector3(0, 0.058, -0.32)
 
 [node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Mods" parent="Model" instance=ExtResource("7")]
 
 [node name="Engine" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("6")

@@ -154,7 +154,7 @@ func _test_pages() -> void:
 	_check(_pages().top() is MainScreen, "the menu begins with the main page")
 	_check_focus("main page")
 	for way: Array in [
-		["Brigade", BrigadeScreen],
+		["Brigade", BaseScreen],
 		["Play", MapsScreen],
 		["Settings", SettingsScreen],
 		["Exit", AskScreen]
@@ -284,6 +284,9 @@ func _choose(id: StringName) -> void:
 ## The plan of the brigade, an order that is still closed, and a tool for money.
 func _test_the_shop() -> void:
 	await _press("Brigade")
+	_check(_pages().top() is BaseScreen, "the brigade is at home in its yard")
+	await _test_the_yard()
+	await _press("Orders")
 	var plan: BrigadeScreen = _pages().top()
 	_check(plan.chosen().number == 2, "the next order is chosen")
 	for order in Career.orders():
@@ -300,11 +303,91 @@ func _test_the_shop() -> void:
 	await _press("Saw")
 	await _press("Buy")
 	_check(Career.owns(&"saw"), "the saw is bought")
+	var rack: BaseEarned = (_menu()._view as BaseView)._map.earned
+	_check(rack._shown == BaseEarned._state(), "and is hung on the rack")
 	_check(Career.money() == money - Career.PRICES[&"saw"], "for its price")
 	_check_focus("shop after buying")
+	await _test_the_mods()
 	await _press("Back")
+	await _press("Beside")
+	_check(plan.chosen() == null, "no other work before %d orders" % SideJobs.AFTER)
+	_check_focus("no other work")
+	for order in Career.orders().slice(0, SideJobs.AFTER):
+		Career._done[order.id] = [] as Array[int]
+	await _press("Orders")
+	await _press("Beside")
+	_check(plan.chosen() == SideJobs.board()[0], "there is other work then")
+	_check_focus("other work")
+	var was := plan.chosen().id
+	await _press("Another")
+	_check(plan.chosen().id != was, "one may ask for another")
+	_check(plan.chosen() == SideJobs.board()[0], "in the same place")
 	await _press("Back")
+	_check(Career.next().must and not Career.owns(Career.next().tool), "the next one needs a tool")
+	await _press("Next")
+	_check(_pages().top() is BrigadeScreen, "that is told before one goes there")
+	_check(Game.order == null and not _menu()._leaving, "and nobody is sent there without it")
+	for i in 2:
+		await _press("Back")
 	_check(_pages().depth() == 1, "and back to the main page")
+	Career.read()
+
+
+## Every sign leads somewhere and back, and the yard is behind it all the time.
+func _test_the_yard() -> void:
+	while _menu()._view is not BaseView:
+		await process_frame
+	var base := _pages().top() as BaseScreen
+	_check(not _menu()._alive and base.camera != null, "the signs hang before the yard is built")
+	while not _menu()._alive:
+		await process_frame
+	await _wait(1.0)
+	for way: Array in [
+		["Tools", ShopScreen],
+		["Excavator", YardScreen],
+		["Trophies", YardScreen],
+		["Orders", BrigadeScreen]
+	]:
+		await _press(way[0])
+		_check(is_instance_of(_pages().top(), way[1]), "%s opens its page" % way[0])
+		_check_focus(way[0])
+		await _press("Back")
+		_check(_pages().top() is BaseScreen, "%s leads back" % way[0])
+	_check_focus("the yard")
+	_check(Settings.value("seen_trophies") == Trophies.count(), "what has come home was seen")
+	var signs: Array[Rect2] = []
+	for one: BaseSign in _pages().top().find_children("*", "BaseSign", true, false):
+		var box := one.get_global_rect()
+		_check(root.get_visible_rect().encloses(box), "%s is on the screen" % one.name)
+		for other in signs:
+			_check(not box.intersects(other), "%s lies over no other sign" % one.name)
+		signs.append(box)
+
+
+## With the saw just bought: a modification of it is bought, fitted, and taken off.
+func _test_the_mods() -> void:
+	Career._money = Career.price(&"diamond")
+	(_pages().top() as Screen).refresh()
+	await _press("Saw")
+	await _press("Mods")
+	_check(_pages().top() is ModsScreen, "the modifications of the saw open")
+	_check_focus("modifications")
+	await _press("Buy")
+	_check(Career.owns(&"diamond") and Career.money() == 0, "one is bought")
+	_check(Mods.fitted(&"saw") == &"diamond", "and fitted at once")
+	await _press("Fit")
+	_check(Mods.fitted(&"saw") == &"", "it can be taken off")
+	await _press("Fit")
+	Career.read()
+	_check(Mods.fitted(&"saw") == &"diamond", "what is fitted is remembered")
+	await _press("After")
+	await _press("Before")
+	_check_focus("modifications after a look at the next tool")
+	await _press("Back")
+
+
+func _menu() -> Menu:
+	return current_scene
 
 
 ## In the settings, last tab: nothing of the brigade is left, but only after a question.
@@ -397,9 +480,7 @@ func _test_pause(game: Game) -> void:
 ## Charges on a wall stay there, with their button, whatever else is taken along.
 func _test_charges_in_the_pause(game: Game) -> void:
 	var tool := game.player.tool()
-	tool._placed.append(Node3D.new())
-	tool._riders.append({})
-	tool._homes.append(Transform3D.IDENTITY)
+	tool._placed.append(Charge.new())
 	tool.count_changed.emit(1)
 	await _key(&"pause")
 	await _press("Tools")

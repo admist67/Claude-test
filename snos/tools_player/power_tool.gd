@@ -56,13 +56,18 @@ func _physics_process(delta: float) -> void:
 		return
 	var spent := minf(_since, 2.0 / bites)
 	_since = 0.0
-	touch = player.aim(reach)
+	touch = _feel()
 	if touch:
 		if _worked >= BLOW:
 			_worked = 0.0
 			struck.emit()
 		_worked += spent
 		_bite(touch, spent)
+
+
+## What is within reach where the player looks.
+func _feel() -> Dictionary:
+	return player.aim(reach)
 
 
 ## One small piece of work, `spent` seconds of it.

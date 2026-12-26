@@ -16,6 +16,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "hammer/hammer",
 		"title": "Кувалда",
 		"buy": "кувалду",
+		"by": "кувалдой",
 		"line": "Выбивает по куску всё, до чего дотянетесь",
 		"measures": [2, 5, 1],
 		"tip": "Кувалдой бейте по углам и столбам: на них держится остальное.",
@@ -25,6 +26,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "charge/charge",
 		"title": "Взрывчатка",
 		"buy": "взрывчатку",
+		"by": "зарядами",
 		"line": "До 12 зарядов: ставите на опоры, взрываете разом",
 		"measures": [4, 4, 1],
 		"tip": "Четыре заряда по углам дома надёжнее, чем двенадцать на одной стене.",
@@ -34,6 +36,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "cannon/cannon",
 		"title": "Пушка",
 		"buy": "пушку",
+		"by": "из пушки",
 		"line": "Чугунное ядро прошивает стены насквозь",
 		"measures": [3, 4, 5],
 		"tip": "Ядро летит насквозь: цельтесь так, чтобы за первой стеной была вторая.",
@@ -43,6 +46,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "rocket/rocket",
 		"title": "Ракетница",
 		"buy": "ракетницу",
+		"by": "ракетами",
 		"line": "Взрыв там, куда смотрите, хоть через всю улицу",
 		"measures": [4, 3, 5],
 		"tip": "Ракета взрывается обо всё, что встретит. Стойте подальше от цели.",
@@ -52,6 +56,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "saw/saw",
 		"title": "Бензопила",
 		"buy": "бензопилу",
+		"by": "бензопилой",
 		"line": "Валит деревья и режет брёвна. Кирпич не берёт",
 		"measures": [2, 5, 1],
 		"tip": "Подпиленное дерево падает от вас. Проверьте, что стоит на его пути.",
@@ -61,6 +66,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "breaker/breaker",
 		"title": "Отбойный молоток",
 		"buy": "отбойный молоток",
+		"by": "отбойником",
 		"line": "Крошит кирпич и бетон, пока держите кнопку",
 		"measures": [3, 5, 1],
 		"tip": "Бетон крепче всего на свете. Для отбойного молотка — нет.",
@@ -70,6 +76,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "winch/winch",
 		"title": "Лебёдка",
 		"buy": "лебёдку",
+		"by": "лебёдкой",
 		"line": "Крюк на тросе вырывает куски и роняет столбы",
 		"measures": [3, 4, 3],
 		"tip": "Коснитесь кнопки коротко, и лебёдка потянет сама.",
@@ -79,6 +86,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "beacon/beacon",
 		"title": "Дымовой маяк",
 		"buy": "дымовой маяк",
+		"by": "бомбами",
 		"line": "Куда упал дым, туда через миг упадёт бомба",
 		"measures": [5, 2, 3],
 		"tip": "Бросили маяк — отойдите: у бомбы радиус почти четыре метра.",
@@ -88,6 +96,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "disc/disc_launcher",
 		"title": "Дискомёт",
 		"buy": "дискомёт",
+		"by": "дисками",
 		"line": "Диск режет дерево насквозь, от железа отскакивает",
 		"measures": [2, 5, 5],
 		"tip": "Диск сам встаёт поперёк бревна. Забор быстрее валить по столбикам.",
@@ -97,6 +106,7 @@ const ALL: Array[Dictionary] = [
 		"scene": "barrel/barrel",
 		"title": "Бочки с фитилём",
 		"buy": "бочки с фитилём",
+		"by": "бочками",
 		"line": "До 10 бочек и дорожка пороха, что бежит за вами",
 		"measures": [5, 3, 2],
 		"tip": "Поставили бочку — просто идите: порох сыплется сам до самых ваших ног.",
@@ -127,6 +137,14 @@ static func scenes(ids: Array[StringName]) -> Array[String]:
 		if card.id in ids:
 			list.append(SCENE % card.scene)
 	return list
+
+
+## Which tool a scene is, nothing if none.
+static func id_of(scene: String) -> StringName:
+	for card in ALL:
+		if SCENE % card.scene == scene:
+			return card.id
+	return &""
 
 
 static func ids() -> Array[StringName]:

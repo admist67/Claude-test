@@ -21,10 +21,10 @@ static func mesh_from(path: String) -> Mesh:
 
 ## A tree of the woods around: only a view, it does not break.
 static func far_tree(building: String) -> Mesh:
-	var plan := Blueprint.read(building)
+	var plan := Blueprint.skin(building)
 	ShardCanvas.make_meshes(plan)
 	var whole := Vector2i(0, 1)
-	var mesh: ArrayMesh = plan.meshes[whole].duplicate()
+	var mesh := plan.meshes[whole]
 	for i in mesh.get_surface_count():
 		mesh.surface_set_material(i, SurfaceLibrary.solid(plan.mesh_surfaces[whole][i]))
 	return mesh

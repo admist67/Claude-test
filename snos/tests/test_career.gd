@@ -9,6 +9,8 @@ const PLAYERS := 300
 ## What fits on the page of the brigade: letters of a task, and units of the other lines.
 const TASK := 70
 const LINE := 268.0
+## So many boards of other work are looked at, of a brigade with less and with more.
+const BOARDS := 40
 
 var _failed := 0
 
@@ -28,6 +30,9 @@ func _run() -> void:
 	_test_broken_files()
 	_test_kept()
 	_test_nobody_is_stuck()
+	_test_mods()
+	_test_side_jobs()
+	_test_side_board()
 	for end: String in ["", ".new", ".old"]:
 		DirAccess.remove_absolute(FILE + end)
 	print("career: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
@@ -90,7 +95,7 @@ func _test_again() -> void:
 	Career.forget()
 	var order := Career.orders()[0]
 	var bill := Career.bill(order, [true, false], 3.7)
-	_check(bill.total() == order.pay + order.bonuses[0].pay + 3 * Career.SCRAP, "the first bill")
+	_check(bill.total() == order.pay + order.bonuses[0].pay + 3 * Money.SCRAP, "the first bill")
 	Career.settle(bill)
 	_check(Career.money() == bill.total(), "is paid")
 	bill = Career.bill(order, [true, true], 0.4)
@@ -135,7 +140,7 @@ func _test_file() -> void:
 	_check(Career.tools() == [&"hammer", &"saw"], "tools are remembered")
 	_check(Career.is_done(order) and Career.has_bonus(order, 1), "and what has been done")
 	_check(not Career.has_bonus(order, 0), "but not what has not")
-	_check(Career.best_chain() == 1234, "the best chain, too")
+	_check(Career._chain == 1234, "the best chain, too")
 
 
 ## A phone can die at any moment, and files can hold anything.
@@ -205,6 +210,111 @@ func _test_nobody_is_stuck() -> void:
 			if job.each and not met.has(true):
 				continue
 			Career.settle(Career.bill(job, met, 0.0))
+
+
+func _test_mods() -> void:
+	Career.forget()
+	var ids: Array[StringName] = []
+	for mod in Mods.ALL:
+		var who := String(mod.id)
+		_check(mod.id not in ids and not Career.PRICES.has(mod.id), "%s: one of it" % who)
+		ids.append(mod.id)
+		_check((mod.line as String).length() <= 95, "%s: the line fits" % who)
+		_check((mod.hint as String).length() <= 60, "%s: the hint fits" % who)
+		for end: String in ["res://ui/icons/mods/%s.svg", "res://ui/cards/mods/%s.webp"]:
+			_check(ResourceLoader.exists(end % who), "%s: its picture is there" % who)
+	for tool in ToolCards.ids():
+		_check(Mods.of_tool(tool).size() == 2, "%s has two modifications" % tool)
+	Career._money = 100_000
+	_check(not Career.can_buy(&"diamond"), "nothing for a saw without a saw")
+	Career.buy(&"saw")
+	var money := Career.money()
+	_check(Career.buy(&"diamond") and not Career.buy(&"diamond"), "it is bought once")
+	_check(Career.money() == money - Career.price(&"diamond"), "for its price")
+	_check(Mods.fitted(&"saw") == &"diamond", "and is fitted at once")
+	_check(Career.tools() == [&"hammer", &"saw"], "it is no tool")
+	Career.read()
+	_check(Career.owns(&"diamond") and Mods.fitted(&"saw") == &"diamond", "it is remembered")
+	Mods.fit(&"saw", &"")
+	Career.save()
+	Career.read()
+	_check(Career.owns(&"diamond") and Mods.fitted(&"saw") == &"", "taken off, too")
+	Mods.fit(&"saw", &"diamond")
+	Mods.trial = &"pole"
+	Mods.fit(&"saw", &"pole")
+	_check(Mods.fitted(&"saw") == &"pole", "what is tried is in the hand")
+	_check(Mods.to_save()["saw"] == "diamond", "but what was there before is written down")
+	Mods.trial = &""
+	_check(Mods.fitted(&"saw") == &"diamond", "and comes back")
+	Career._owned.append_array([&"heavy", &"maul", &"cannon"] as Array[StringName])
+	Career._money = Career.price(&"pole") + 100
+	_check(
+		not Career.can_buy(&"grape") and Advice.wanted_mod() == &"pole",
+		"one looks for what one can pay"
+	)
+
+
+## Whatever comes up is whole: words that fit, wishes that can come true with what one has.
+func _test_side_jobs() -> void:
+	seed(5)
+	var seen: Dictionary[String, int] = {}
+	for i in BOARDS * SideJobs.BOARD:
+		Career.forget()
+		for id: StringName in Career.PRICES:
+			if randf() < (i % 5) * 0.25:
+				Career._owned.append(id)
+		for mod in Mods.ALL:
+			if Career.owns(mod.tool) and i % 2:
+				Career._owned.append(mod.id)
+		for order in Career.orders():
+			Career._done[order.id] = [] as Array[int]
+		var order := SideJobs.board()[i % SideJobs.BOARD]
+		var who := "%s, %s" % [order.title, order.id]
+		seen[order.title] = seen.get(order.title, 0) + 1
+		_check(Career.is_open(order), "%s: is open" % who)
+		_check(Career.find(order.id) == order, "%s: is found" % who)
+		_check(order.task.length() <= TASK and "%" not in order.task, "%s: the task fits" % who)
+		_check(not order.targets.is_empty() and not order.spots.is_empty(), "%s: a goal" % who)
+		_check(order.bonuses.size() == 2, "%s: two wishes" % who)
+		_check(order.card() != null, "%s: a picture" % who)
+		for bonus in order.bonuses:
+			var wide := Look.TEXT.get_string_size(bonus.text, 0, -1, 24).x
+			_check(wide <= LINE, "%s: «%s» fits, %d" % [who, bonus.text, wide])
+			_check(bonus.pay > 0 and bonus.pay < order.pay, "%s: a wish is a wish" % who)
+			_check(bonus.get("mod", &"") not in [&"climb", &"diamond"], "%s: can come true" % who)
+		_check(order.bonuses[0].text != order.bonuses[1].text, "%s: two different ones" % who)
+	_check(seen.size() == SideJobs.WORKS.size(), "every kind of work comes up: %s" % seen)
+
+
+## What is done pays and makes room for another one; all of it is remembered.
+func _test_side_board() -> void:
+	Career.forget()
+	_check(not SideJobs.is_open(), "one begins with the orders")
+	for order in Career.orders().slice(0, SideJobs.AFTER):
+		Career._done[order.id] = [] as Array[int]
+	var board := SideJobs.board().duplicate()
+	var first: Order = board[0]
+	Career.save()
+	Career.read()
+	for i in board.size():
+		var same := SideJobs.board()[i]
+		_check(same.id == board[i].id and same.task == board[i].task, "%d is remembered" % i)
+		_check(same.pay == board[i].pay and same.look == board[i].look, "%d as it was" % i)
+	var bill := Career.bill(first, [true, true], 0.0)
+	_check(bill.total() == first.pay + first.bonuses[0].pay + first.bonuses[1].pay, "work is paid")
+	var money := Career.money()
+	Career.settle(bill)
+	_check(Career.money() == money + bill.total(), "at once")
+	_check(SideJobs.done() == 1 and SideJobs.board()[0].id != first.id, "and another one comes")
+	_check(SideJobs.board()[0].title != first.title, "of another kind")
+	_check(SideJobs.board()[1].id == board[1].id, "the others stay")
+	_check(not Career.is_done(first) and Career.find(first.id) == null, "it is no order")
+	Career.read()
+	_check(SideJobs.done() == 1, "how many were done is remembered")
+	for broken: Variant in [7, {"board": 3}, {"board": [[1]], "done": -4}, {"board": [["a", []]]}]:
+		SideJobs.take_saved(broken)
+		_check(SideJobs.board().size() == SideJobs.BOARD, "a broken board is thrown again")
+	Career.forget()
 
 
 func _can(order: Order) -> bool:

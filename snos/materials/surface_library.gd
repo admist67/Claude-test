@@ -71,6 +71,10 @@ const SURFACES := {
 	["concrete", Color(0.045, 0.28, 0.29), 0.4, {"splash": 0.0, "uv_scale": 3.0, "enamel": 1.0}],
 	"case_yellow":
 	["concrete", Color(0.60, 0.37, 0.04), 0.4, {"splash": 0.0, "uv_scale": 3.0, "enamel": 0.9}],
+	"bar_blue":
+	["concrete", Color(0.05, 0.19, 0.46), 0.3, {"splash": 0.0, "uv_scale": 4.0, "enamel": 0.8}],
+	"hose_blue":
+	["concrete", Color(0.03, 0.24, 0.50), 0.2, {"splash": 0.0, "uv_scale": 8.0, "enamel": 0.5}],
 	"case_lime":
 	["concrete", Color(0.30, 0.45, 0.02), 0.4, {"splash": 0.0, "uv_scale": 3.0, "enamel": 1.0}],
 	"signal_green": ["concrete", Color(0.20, 1.60, 0.40), 0.2, {"splash": 0.0, "enamel": 1.0}],
@@ -88,6 +92,13 @@ const SURFACES := {
 	["concrete", Color(0.42, 0.42, 0.44), 0.2, {"splash": 0.0, "uv_scale": 9.0, "cast_metal": 0.5}],
 	"barrel_red":
 	["concrete", Color(0.60, 0.05, 0.025), 0.5, {"splash": 0.0, "uv_scale": 2.5, "enamel": 0.9}],
+	"goo":
+	[
+		"paint",
+		Color(0.40, 0.58, 0.05),
+		0.3,
+		{"splash": 0.0, "uv_scale": 0.2, "bump": 0.3, "enamel": 1.0}
+	],
 	"cord":
 	["concrete", Color(0.52, 0.40, 0.24), 1.4, {"splash": 0.0, "uv_scale": 9.0, "bump": 1.8}],
 	"olive": ["paint", Color(0.30, 0.34, 0.19), 1.0, {"splash": 0.0, "uv_scale": 1.5}],
@@ -125,6 +136,20 @@ const SURFACES := {
 	"brick_silicate": ["brick_silicate", Color(1.0, 0.98, 0.95), 0.9, {}],
 	"block": ["block", Color(0.92, 0.92, 0.90), 0.9, {}],
 	"tape": ["concrete", Color(0.10, 0.10, 0.11), 1.0, {"splash": 0.0}],
+	# The yard of the brigade: what is written there, and on brass if all premiums were won.
+	"sign_base": ["sign_base", Color(1, 1, 1), 1.0, {"splash": 0.0}],
+	"sign_brass": ["sign_brass", Color(1.15, 1.10, 1.0), 1.1, {"splash": 0.0}],
+	"chalk": ["concrete", Color(1.9, 1.88, 1.78), 0.2, {"splash": 0.0, "uv_scale": 3.0}],
+	"board_dark": ["paint", Color(0.19, 0.25, 0.23), 0.8, {"splash": 0.0}],
+	"bath": ["concrete", Color(1.12, 1.10, 1.02), 0.35, {"splash": 0.15, "uv_scale": 1.5}],
+	"valve_blue": ["paint", Color(0.16, 0.30, 0.46), 0.9, {}],
+	# The brigade's excavator, before and after.
+	"digger_old": ["rust", Color(1.05, 0.74, 0.40), 0.9, {"splash": 0.2}],
+	"digger_rust": ["rust", Color(0.50, 0.42, 0.38), 0.7, {"splash": 0.3, "metal": 0.1}],
+	"digger_new":
+	["concrete", Color(0.70, 0.34, 0.02), 0.6, {"splash": 0.3, "uv_scale": 1.5, "enamel": 0.85}],
+	"digger_steel":
+	["concrete", Color(0.13, 0.13, 0.14), 0.3, {"splash": 0.0, "uv_scale": 2.0, "enamel": 0.5}],
 	"glove":
 	["concrete", Color(0.62, 0.42, 0.24), 1.6, {"splash": 0.0, "uv_scale": 4.0, "bump": 1.6}],
 	"sleeve": ["concrete", Color(0.22, 0.30, 0.36), 1.4, {"splash": 0.0, "uv_scale": 6.0}],

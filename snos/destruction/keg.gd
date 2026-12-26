@@ -23,6 +23,9 @@ const NEVER := INF
 
 static var _free_at := 0
 
+## What its blast has of that of a barrel full of fuel.
+@export var share := 1.0
+
 var _site: Worksite
 var _left := NEVER
 var _blows := 0.0
@@ -79,10 +82,14 @@ func _physics_process(delta: float) -> void:
 		return
 	_left -= delta
 	if Engine.get_physics_frames() % 3 == get_index() % 3:
-		_site.fx.burn(global_transform * Vector3(0, LID, 0))
+		_show_fire(global_transform * Vector3(0, LID, 0))
 	if _left <= 0.0 and Engine.get_physics_frames() >= _free_at:
 		_free_at = Engine.get_physics_frames() + RIPPLE
 		_burst()
+
+
+func _show_fire(at: Vector3) -> void:
+	_site.fx.burn(at)
 
 
 func _burst() -> void:
@@ -94,6 +101,6 @@ func _burst() -> void:
 	at.y = maxf(at.y, 0.3)
 	var power := Tuning.value("blast")
 	var radius := RADIUS * Tuning.value("blast_radius")
-	_site.explode(at, ENERGY * power, radius, PUSH * sqrt(power))
+	_site.explode(at, ENERGY * power * share, radius, PUSH * sqrt(power))
 	_site.fx.fireball(at, radius)
 	queue_free()

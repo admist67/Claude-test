@@ -1,6 +1,7 @@
 extends PlayerTool
 ## Barrels with a fuse: put them down one after another, powder falls behind the player from the
-## first of them on; the red button lights the end at the feet, and the fire runs back.
+## first of them on; the red button lights the end at the feet, and the fire runs back. Those on
+## tyres are pushed off with the fuse alight and need neither powder nor match.
 
 signal count_changed(count: int)
 
@@ -10,11 +11,18 @@ const MOST := 10
 const REACH := 3.0
 const PAUSE := 0.55
 const KEG := preload("res://tools_player/barrel/keg.tscn")
+const GRAVEL := preload("res://tools_player/barrel/gravel_keg.tscn")
+const ROLLING := preload("res://tools_player/barrel/rolling_keg.tscn")
 const TRAIL := preload("res://tools_player/barrel/powder_trail.tscn")
 ## The body of a barrel, and how high above the ground it may be let go.
 const WIDE := 0.225
 const TALL := 0.6
 const LIFTS: Array[float] = [0.02, 0.12, 0.25]
+## Seconds between two that roll, and where one leaves the hands: metres ahead of the player, as
+## far as there is room, and above the feet.
+const PUSHES := 1.0
+const AHEAD: Array[float] = [1.05, 0.8, 0.6]
+const HIGH := 0.42
 ## Powder this near leads to a new barrel; so near to its foot the fire takes it.
 const JOINS := 3.4
 const CATCHES := 0.8
@@ -62,12 +70,21 @@ func _ready() -> void:
 		SurfaceLibrary.dress(thing, true)
 
 
+func fit(modification: StringName) -> void:
+	super(modification)
+	_wanted = false
+
+
 func press() -> void:
-	_wanted = _kegs.size() < MOST and _since >= PAUSE
+	_wanted = _kegs.size() < MOST and _since >= _pause()
 
 
 func waiting() -> float:
-	return clampf(1.0 - _since / PAUSE, 0.0, 1.0)
+	return clampf(1.0 - _since / _pause(), 0.0, 1.0)
+
+
+func _pause() -> float:
+	return PUSHES if mod == &"rolling" else PAUSE
 
 
 func put_away() -> void:
@@ -127,11 +144,14 @@ func _tell() -> void:
 func _physics_process(_delta: float) -> void:
 	if _wanted:
 		_wanted = false
-		_place()
+		if mod == &"rolling":
+			_push_off()
+		else:
+			_place()
 	if _lights and _match >= STRIKES:
 		_lights = false
 		_light()
-	elif visible and not _lights:
+	elif visible and not _lights and mod != &"rolling":
 		_pour_behind()
 	_tell()
 
@@ -139,20 +159,57 @@ func _physics_process(_delta: float) -> void:
 func _place() -> void:
 	var spot := _spot()
 	if spot == Vector3.INF:
-		_since = PAUSE * 0.5
-		demolition.fx.sounds.play("barrel_set", player.eyes().origin, 0.25, 1.5)
+		_refuse()
 		return
 	_since = 0.0
 	var eyes := player.eyes()
 	var turn := atan2(eyes.origin.x - spot.x, eyes.origin.z - spot.z) + randf_range(-0.35, 0.35)
-	var keg: Keg = KEG.instantiate()
+	var keg: Keg = (GRAVEL if mod == &"gravel" else KEG).instantiate()
 	keg.stand(demolition, Transform3D(Basis(Vector3.UP, turn), spot))
-	_kegs.append(keg)
-	keg.tree_exiting.connect(func() -> void: _kegs.erase(keg))
+	_remember(keg)
 	demolition.fx.sounds.play("barrel_set", spot, 1.0)
 	player.kick(0.1)
 	Settings.buzz(25, 0.5)
 	_lead_to(spot)
+
+
+func _refuse() -> void:
+	_since = _pause() * 0.5
+	demolition.fx.sounds.play("barrel_set", player.eyes().origin, 0.25, 1.5)
+
+
+func _remember(keg: Keg) -> void:
+	_kegs.append(keg)
+	keg.tree_exiting.connect(func() -> void: _kegs.erase(keg))
+
+
+## Lets one roll the way the player looks.
+func _push_off() -> void:
+	var look := -player.eyes().basis.z
+	var way := Vector3(look.x, 0, look.z).normalized()
+	var axle := way.cross(Vector3.UP)
+	var lies := Basis(way, axle, way.cross(axle))
+	var wheel := CylinderShape3D.new()
+	wheel.radius = RollingKeg.AXLE
+	wheel.height = TALL
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = wheel
+	room.collision_mask = 1 | Structure.LAYER | Demolition.BIG_LAYER
+	for ahead in AHEAD:
+		var middle := player.global_position + way * ahead + Vector3.UP * HIGH
+		room.transform = Transform3D(lies, middle)
+		if get_world_3d().direct_space_state.intersect_shape(room, 1):
+			continue
+		_since = 0.0
+		struck.emit()
+		var keg: RollingKeg = ROLLING.instantiate()
+		keg.roll(demolition, Transform3D(lies, middle - axle * TALL * 0.5), way)
+		_remember(keg)
+		demolition.fx.sounds.play("barrel_set", middle, 0.8, 0.85)
+		player.kick(0.25)
+		Settings.buzz(35, 0.6)
+		return
+	_refuse()
 
 
 ## Where a barrel can stand: at what the player looks at, or as near to it as there is room.
@@ -266,7 +323,8 @@ func _process(delta: float) -> void:
 	elif _kegs.size() >= MOST or (_walks > 0.0 and _since > PAUSE):
 		want = CAN
 	# While it burns there is something better to look at than the next barrel.
-	var up := _in_hand == want and (want != BARREL or _since < PAUSE or not _burns())
+	var free := _since < PAUSE or mod == &"rolling" or not _burns()
+	var up := _in_hand == want and (want != BARREL or free)
 	_shown = move_toward(_shown, 1.0 if up else 0.0, delta * SWAPS)
 	if _shown <= 0.0:
 		_in_hand = want
@@ -277,8 +335,13 @@ func _process(delta: float) -> void:
 	pose.origin.y -= DOWN * (1.0 - smoothstep(0.0, 1.0, _shown))
 	match _in_hand:
 		BARREL:
-			var put := sin(clampf(_since / PAUSE, 0.0, 1.0) * PI)
-			pose.origin += Vector3(-0.05, -0.30, -0.35) * put
+			if mod == &"rolling":  # it leaves the hands, the next one comes up from below
+				var gone := smoothstep(0.0, 0.14, _since)
+				gone *= 1.0 - smoothstep(PUSHES * 0.45, PUSHES, _since)
+				pose.origin += Vector3(0, -0.75, -0.25) * gone
+			else:
+				var put := sin(clampf(_since / PAUSE, 0.0, 1.0) * PI)
+				pose.origin += Vector3(-0.05, -0.30, -0.35) * put
 		CAN:
 			var beat := Time.get_ticks_msec() * 0.001
 			var tilt := smoothstep(0.0, 0.3, _walks)

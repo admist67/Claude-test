@@ -6,6 +6,7 @@ instance uniform float hum = 0.0;
 varying float along;
 
 void vertex() {
+	VERTEX.z -= 0.5;  // the mesh has its middle at 0
 	along = -VERTEX.z;
 	float belly = 4.0 * along * (1.0 - along);
 	VERTEX.y -= sag * belly;

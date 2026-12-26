@@ -30,12 +30,12 @@ func _begin() -> void:
 	_tell()
 
 
-func struck() -> void:
+func struck(by: PlayerTool) -> void:
 	_before = _fallen()
 	for i in _befores.size():
 		_befores[i] = _targets[i].lost_mass / _targets[i].total_mass
 	if _along:
-		_along.struck()
+		_along.struck(by)
 
 
 ## Once it is met it goes on counting: the chain may not be over.
