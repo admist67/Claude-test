@@ -36,6 +36,7 @@ func _physics_process(_delta: float) -> void:
 	if _thrown or _time < LEAVES:
 		return
 	_thrown = true
+	struck.emit()
 	var eyes := player.eyes()
 	var way := -eyes.basis.z
 	var from := eyes * Vector3(0.12, -0.02, -0.55)

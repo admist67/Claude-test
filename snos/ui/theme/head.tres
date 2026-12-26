@@ -2,8 +2,9 @@
 
 [ext_resource type="FontFile" path="res://ui/fonts/head_latin.woff" id="1"]
 [ext_resource type="FontFile" path="res://ui/fonts/head_cyrillic.woff" id="2"]
+[ext_resource type="FontFile" path="res://ui/fonts/head_rouble.woff" id="3"]
 
 [resource]
-fallbacks = Array[Font]([ExtResource("2")])
+fallbacks = Array[Font]([ExtResource("2"), ExtResource("3")])
 base_font = ExtResource("1")
 spacing_glyph = 1

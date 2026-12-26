@@ -2,6 +2,9 @@ class_name PowerTool
 extends PlayerTool
 ## Base of tools with an engine that work for as long as the button is held.
 
+## Seconds of work that count as one blow.
+const BLOW := 1.0
+
 ## How far in front of the eyes it reaches, and how often a second it bites.
 @export var reach := 2.0
 @export var bites := 20.0
@@ -18,6 +21,7 @@ var touch := {}
 
 var _since := 0.0
 var _press := 0.0
+var _worked := 0.0
 var _buzz := 0.0
 
 @onready var _model: Node3D = $Model
@@ -25,6 +29,11 @@ var _buzz := 0.0
 
 func _ready() -> void:
 	SurfaceLibrary.dress(_model, true)
+
+
+func press() -> void:
+	super()
+	_worked = BLOW
 
 
 func put_away() -> void:
@@ -49,6 +58,10 @@ func _physics_process(delta: float) -> void:
 	_since = 0.0
 	touch = player.aim(reach)
 	if touch:
+		if _worked >= BLOW:
+			_worked = 0.0
+			struck.emit()
+		_worked += spent
 		_bite(touch, spent)
 
 

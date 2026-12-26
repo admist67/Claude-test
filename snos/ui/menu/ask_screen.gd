@@ -7,14 +7,17 @@ signal agreed
 var _question: String
 var _stay: String
 var _go: String
+## Something is lost for good: then the bright button is the one that changes nothing.
+var _loses := false
 var _no: Button
 
 
-func _init(question: String, stay: String, go: String) -> void:
+func _init(question: String, stay: String, go: String, loses := false) -> void:
 	super()
 	_question = question
 	_stay = stay
 	_go = go
+	_loses = loses
 	cover = 0.75
 
 
@@ -32,12 +35,12 @@ func _build() -> void:
 	rows.add_child(Look.label(_question.to_upper(), &"Name"))
 	var line := row()
 	rows.add_child(line)
-	_no = button(_stay, left.emit)
+	_no = button(_stay, left.emit, &"Primary" if _loses else &"")
 	_no.name = "No"
-	var yes := button(_go, agreed.emit, &"Primary")
+	var yes := button(_go, agreed.emit, &"" if _loses else &"Primary")
 	yes.name = "Yes"
-	yes.add_theme_font_size_override("font_size", 46)
 	for made: Button in [_no, yes]:
+		made.add_theme_font_size_override("font_size", 46)
 		made.custom_minimum_size.x = 280
 		made.size_flags_horizontal = SIZE_EXPAND_FILL
 		line.add_child(made)

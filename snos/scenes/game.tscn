@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://ui/menu/screen_stack.gd" id="10"]
 [ext_resource type="AudioStream" path="res://audio/wind_0.wav" id="11"]
 [ext_resource type="Theme" path="res://ui/theme/theme.tres" id="12"]
+[ext_resource type="Script" path="res://ui/orders/order_hud.gd" id="13"]
 
 [sub_resource type="PlaneMesh" id="plane"]
 size = Vector2(400, 400)
@@ -101,6 +102,17 @@ offset_right = 150.0
 offset_bottom = 80.0
 mouse_filter = 2
 script = ExtResource("9")
+
+[node name="Order" type="Control" parent="Hud/Safe"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("13")
 
 [node name="Hint" type="Label" parent="Hud/Safe"]
 visible = false

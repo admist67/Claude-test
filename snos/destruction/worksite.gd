@@ -2,6 +2,9 @@ class_name Worksite
 extends Demolition
 ## What tools do to buildings beyond a blow: the cut of a saw and the pull of a rope.
 
+## A building was taken away without a trace.
+signal cleared
+
 ## Share of the saw's work that shakes the joints round the cut instead of cutting.
 const SHAKEN := 0.25
 ## Metres of the bar that are in the wood.
@@ -95,6 +98,25 @@ func strike(
 ) -> void:
 	if not dent(hit, energy, quiet):
 		super(hit, direction, energy, radius, push, quiet)
+
+
+## What broke off this building, flying or lying.
+func pieces_of(structure: Structure) -> Array[Debris]:
+	var found: Array[Debris] = []
+	for debris: Debris in _debris.values():
+		if debris.structure.index == structure.index:
+			found.append(debris)
+	return found
+
+
+## Takes a building away without a trace, as if it had never stood here.
+func clear_away(structure: Structure) -> void:
+	for shard in structure.center.size():
+		if structure.graph.standing[shard]:
+			structure.stand_down(shard)
+			_forget(structure, shard)
+	structure.needs_solve = false
+	cleared.emit()
 
 
 ## Things that burn and have not blown up yet.

@@ -42,6 +42,11 @@ func refresh() -> void:
 	pass
 
 
+## Somebody wants to go back. True if the page does something else about it than close.
+func turn_back() -> bool:
+	return false
+
+
 func _keep_off_the_edges() -> void:
 	var side := int(Look.SIDE + Look.side_of(get_viewport()))
 	page.add_theme_constant_override("margin_left", side)
@@ -95,6 +100,12 @@ static func row(gap := Look.GAP) -> HBoxContainer:
 	made.add_theme_constant_override("separation", int(gap))
 	made.mouse_filter = MOUSE_FILTER_IGNORE
 	return made
+
+
+## Two buttons in a row, for a gamepad: by itself it does not always find the way to the left.
+static func side_by_side(left: Control, right: Control) -> void:
+	left.focus_neighbor_right = NodePath("../%s" % right.name)
+	right.focus_neighbor_left = NodePath("../%s" % left.name)
 
 
 static func spring() -> Control:

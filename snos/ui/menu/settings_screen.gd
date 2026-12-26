@@ -2,6 +2,9 @@ class_name SettingsScreen
 extends Screen
 ## Picture, sound and controls, each on a page of its own. Everything acts at once and is saved.
 
+## The brigade is to begin from nothing. Offered only if somebody listens.
+signal forget_asked
+
 const TABS := {
 	"Графика": ["quality", "fps", "counters"],
 	"Звук": ["loud_all", "loud_effects", "loud_nature", "vibration"],
@@ -35,6 +38,7 @@ var _tabs: Array[Button] = []
 var _rows := column(0.0)
 var _scroll := ScrollContainer.new()
 var _reset: Button
+var _forget: Button
 var _now := 0
 
 
@@ -74,7 +78,16 @@ func _side() -> Control:
 	_reset = button("Сбросить", _put_back)
 	_reset.name = "Reset"
 	side.add_child(_reset)
+	_forget = button("Бригада заново", forget_asked.emit)
+	_forget.name = "Forget"
+	_forget.add_theme_font_size_override("font_size", 34)
+	side.add_child(_forget)
 	return side
+
+
+func refresh() -> void:
+	var can_forget := forget_asked.has_connections() and not Advice.is_new()
+	_forget.visible = can_forget and (TABS.values()[_now] as Array).is_empty()
 
 
 func show_tab(which: int) -> void:
@@ -92,6 +105,7 @@ func show_tab(which: int) -> void:
 	if keys.is_empty():
 		_rows.add_child(AboutText.new())
 	_reset.visible = not keys.is_empty()
+	refresh()
 	_rows.modulate.a = 0.0
 	Look.motion(_rows).tween_property(_rows, "modulate:a", 1.0, Look.FAST)
 

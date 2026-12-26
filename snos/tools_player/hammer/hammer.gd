@@ -43,6 +43,7 @@ func _physics_process(_delta: float) -> void:
 	var hit := player.aim(REACH)
 	if hit.is_empty():
 		return
+	struck.emit()
 	var power := ENERGY * Tuning.value("hammer")
 	if hit.collider and not hit.collider is Keg:  # the ground
 		demolition.fx.hit(

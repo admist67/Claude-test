@@ -19,8 +19,8 @@ var _picture := MapPicture.new()
 var _bar := HazardBar.new()
 var _percent := Look.label("0%", &"Figure")
 var _tip_icon := TextureRect.new()
-## Read before everything else, see read_and_go().
-var _icons: Array[Texture2D] = []
+## Icon and words. Read before everything else, see read_and_go().
+var _tips: Array[Array] = []
 var _tip := Look.label("", &"Small")
 var _tip_left := 0.0
 var _next_tip := 0
@@ -54,8 +54,11 @@ func _ready() -> void:
 	_face.add_child(_picture)
 	_face.add_child(_plate())
 	for card in ToolCards.ALL:
-		_icons.append(ToolCards.icon(card))
-	_next_tip = randi() % ToolCards.ALL.size()
+		if card.id in Game.tools_along():
+			_tips.append([ToolCards.icon(card), card.tip])
+	_tips.shuffle()
+	if Game.order and Game.order.advice:
+		_tips.push_front([ToolCards.icon(ToolCards.of(Game.order.tool)), Game.order.advice])
 	_face.modulate.a = 0.0
 	Look.motion(_face).tween_property(_face, "modulate:a", 1.0, Look.FAST)
 
@@ -73,7 +76,7 @@ func read_and_go(scenes: Array[String]) -> void:
 		await ready
 	for i in 2:
 		await get_tree().process_frame
-	scenes.append_array(ToolCards.scenes(Settings.tools()))
+	scenes.append_array(ToolCards.scenes(Game.tools_along()))
 	# Held until the new scene has them, or they would have to be read twice.
 	var read: Array[Resource] = []
 	for i in scenes.size():
@@ -115,9 +118,9 @@ func _process(delta: float) -> void:
 
 func _show_tip() -> void:
 	_tip_left = TIP_TIME
-	_tip_icon.texture = _icons[_next_tip]
-	_tip.text = ToolCards.ALL[_next_tip].tip
-	_next_tip = (_next_tip + 1) % ToolCards.ALL.size()
+	_tip_icon.texture = _tips[_next_tip][0]
+	_tip.text = _tips[_next_tip][1]
+	_next_tip = (_next_tip + 1) % _tips.size()
 
 
 func _plate() -> Control:

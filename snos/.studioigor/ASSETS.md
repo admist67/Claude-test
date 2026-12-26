@@ -21,9 +21,9 @@
 ## License registry
 | asset / pack | source (URL) | license | author | path | attribution |
 |---|---|---|---|---|---|
-| Alumni Sans ExtraBold (заголовки) | https://github.com/googlefonts/alumni | OFL 1.1 | The Alumni Sans Project Authors | ui/fonts/head_*.woff | ui/fonts/OFL.txt, «Об игре» |
-| Fira Sans Condensed Medium (текст) | https://github.com/mozilla/Fira | OFL 1.1 | The Mozilla Foundation, Telefonica S.A. | ui/fonts/text_*.woff | ui/fonts/OFL.txt, «Об игре» |
-| IBM Plex Mono SemiBold (подписи) | https://github.com/IBM/plex | OFL 1.1 | IBM Corp. | ui/fonts/note_*.woff | ui/fonts/OFL.txt, «Об игре» |
+| Alumni Sans ExtraBold (заголовки) | https://github.com/googlefonts/alumni | OFL 1.1 | The Alumni Sans Project Authors | ui/fonts/head_*.woff (знак ₽ отдельным файлом head_rouble) | ui/fonts/OFL.txt, «Об игре» |
+| Fira Sans Condensed Medium (текст) | https://github.com/mozilla/Fira | OFL 1.1 | The Mozilla Foundation, Telefonica S.A. | ui/fonts/text_*.woff (и text_rouble) | ui/fonts/OFL.txt, «Об игре» |
+| IBM Plex Mono SemiBold (подписи) | https://github.com/IBM/plex | OFL 1.1 | IBM Corp. | ui/fonts/note_*.woff (и note_rouble) | ui/fonts/OFL.txt, «Об игре» |
 
 ## Сделано в проекте
 - Текстуры: art/textures/make_textures.py (numpy), стороннего нет. Poly Haven и ambientCG закрыты сетью среды.
@@ -52,3 +52,6 @@
 ## Меню
 - Стиль «наряд на снос»: `ui/theme/README.md`. Тема собирается `tools/make_theme.gd` из `ui/theme/look.gd`. Картинки инструментов и карт в `ui/cards/` снимает из самой игры `tools/render_cards.gd`; новой карте нужна строка в `VIEWS`.
 - Звуки кнопок и вечерний ветер: `art/sounds.py` → `audio/ui_*`, `audio/evening_0.wav`. Свои.
+
+## Бригада
+- Колышек с флажком: `art/stake.py` → `career/stake.glb`. Картинки нарядов и план деревни снимает из самой игры `tools/render_orders.gd` → `career/pictures/`; новому наряду нужна строка в `VIEWS`. Значки `ui/icons/brigade|open|shop|lock.svg`. Звуки монет, печати, цели: `art/sounds.py` → `audio/coin_0`, `stamp_0`, `goal_0`, `bonus_0`, `bought_0`, `miss_0.wav`. Всё своё.

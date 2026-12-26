@@ -57,6 +57,8 @@ var box := AABB()
 ## Many times higher than wide, so it can fall over. Legs and railings count like walls.
 var slender := false
 
+## Slender and not of wood, but no crane: it goes over to where it was struck from.
+var tower := false
 ## For a tower: the joints that a level cut through it would meet, metre by metre.
 var cuts: Array[PackedInt32Array] = []
 
@@ -204,6 +206,7 @@ func _make_cuts() -> void:
 		var y2 := center[bond_b[bond]].y - box.position.y
 		for level in range(ceili(maxf(minf(y1, y2), 1.0)), floori(maxf(y1, y2)) + 1):
 			cuts[level].append(bond)
+			tower = not mast
 
 
 ## The raw arrays are not needed once the canvas has made its meshes.

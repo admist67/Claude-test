@@ -158,7 +158,7 @@ static func gather(
 ## A tower or a tree does not sit down on its stump: it goes over, towards the side it was cut from.
 func _tip(side: Vector3) -> void:
 	var way := Vector3(-kick.x, 0, -kick.z)
-	if way.length() < FEEBLE * mass / structure.total_mass:
+	if structure.notch.is_there() or way.length() < FEEBLE * mass / structure.total_mass:
 		way = side * Vector3(1, 0, 1)
 	if way.length_squared() < 1e-6:
 		way = Vector3(randfn(0.0, 1.0), 0, randfn(0.0, 1.0))

@@ -10,7 +10,7 @@ signal speed_test_asked
 func _ready() -> void:
 	for key: String in Tuning.KNOBS:
 		_add_knob(key)
-	($Rows/Restore as Button).pressed.connect(_restore)
+	($Rows/Restore as Button).pressed.connect(restore)
 	($Rows/SpeedTest as Button).pressed.connect(speed_test_asked.emit)
 
 
@@ -41,7 +41,8 @@ func _write(title: Label, key: String) -> void:
 	title.text = "%s: %s" % [spec[0], "%d" % value if spec[3] > 20.0 else "×%.2f" % value]
 
 
-func _restore() -> void:
+## All values as they are in the released game.
+func restore() -> void:
 	Tuning.restore()
 	for child in _list.get_children():
 		if child is HSlider:

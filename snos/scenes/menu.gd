@@ -35,7 +35,26 @@ func _ready() -> void:
 	_wind.volume_linear = 0.0
 	_wind.play()
 	Look.motion(_wind).tween_property(_wind, "volume_linear", 1.0, 2.5)
+	Game.order = null
+	_pay_what_was_left()
 	_raise_the_village()
+
+
+## The phone has closed the game before finished work was handed in.
+func _pay_what_was_left() -> void:
+	var finished := Career.take_kept()
+	if finished == null:
+		return
+	_open_brigade()
+	var bill := BillScreen.new(finished, &"back")
+	bill.asked.connect(
+		func(what: StringName) -> void:
+			if what == &"restart":
+				start_order(finished.order)
+			else:
+				pages.close(bill)
+	)
+	_open(bill)
 
 
 ## The still picture is there with the first frame; the scene it was taken from follows.
@@ -83,18 +102,44 @@ func _on_asked(what: StringName) -> void:
 			_open(maps)
 		&"start":
 			start((pages.top() as MapsScreen).chosen())
-		&"last":
-			start(Settings.last_map())
+		&"brigade" when Advice.is_new():
+			start_order(Career.next())
+		&"brigade":
+			_open_brigade()
+		&"order":
+			start_order((pages.top() as BrigadeScreen).chosen())
+		&"shop":
+			_open(ShopScreen.for_order((pages.top() as BrigadeScreen).chosen()))
 		&"tools":
 			var tools := ToolsScreen.new()
 			tools.name = "Tools"
 			_open(tools)
 		&"settings":
 			var settings := SettingsScreen.new()
+			settings.forget_asked.connect(_ask_to_forget)
 			settings.name = "Settings"
 			_open(settings)
 		&"exit":
 			_ask_to_leave()
+
+
+func _open_brigade() -> void:
+	var brigade := BrigadeScreen.new()
+	brigade.asked.connect(_on_asked)
+	_open(brigade)
+
+
+func _ask_to_forget() -> void:
+	var ask := AskScreen.new(
+		"Деньги, инструменты и наряды пропадут", "Оставить", "Начать заново", true
+	)
+	ask.name = "Ask"
+	ask.agreed.connect(
+		func() -> void:
+			Career.forget()
+			pages.back()
+	)
+	pages.push(ask)
 
 
 func _open(page: Screen) -> void:
@@ -112,15 +157,29 @@ func _ask_to_leave() -> void:
 	pages.push(ask)
 
 
-## The loading screen comes at once, everything else goes on behind it.
+## Any map with any tools.
 func start(card: MapCard) -> void:
 	if _leaving or card == null:
 		return
+	Settings.change("last_map", String(card.id))
+	Game.chosen = card
+	Game.order = null
+	_go(card)
+
+
+## An order of the brigade with what it owns.
+func start_order(order: Order) -> void:
+	if _leaving or order == null or not Career.is_open(order):
+		return
+	Game.order = order
+	_go(order.card())
+
+
+## The loading screen comes at once, everything else goes on behind it.
+func _go(card: MapCard) -> void:
 	_leaving = true
 	Feel.play(self, &"go")
 	Settings.buzz(45, 0.7)
-	Settings.change("last_map", String(card.id))
-	Game.chosen = card
 	Look.motion(_wind).tween_property(_wind, "volume_linear", 0.0, 0.5)
 	var loading := LoadingScreen.over(get_tree(), card)
 	pages.hide()

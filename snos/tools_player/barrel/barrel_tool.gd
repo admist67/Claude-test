@@ -92,6 +92,7 @@ func detonate() -> void:
 		return
 	_match = 0.0
 	_lights = true
+	struck.emit()
 	demolition.fx.sounds.play("strike", player.eyes().origin - player.eyes().basis.z, 0.9)
 	Settings.buzz(25, 0.4)
 

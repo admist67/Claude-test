@@ -94,6 +94,8 @@ jobs:
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_site.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_fuel.gd
             godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_menu.gd
+            godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_career.gd
+            godot --headless --audio-driver Dummy --fixed-fps 60 --path . -s res://tests/test_brigade.gd
             godot --headless --path . --export-release Android build/snos.apk
           } 2>&1 | tee "$RUNNER_TEMP/build.log"
           test -s build/snos.apk

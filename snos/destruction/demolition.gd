@@ -57,8 +57,7 @@ const MOST_SHAKEN := 2.4
 ## A collapse runs so many metres from the blow, and so many more in a building that is all loose.
 const ROOM := 2.0
 const LOOSE_ROOM := 10.0
-## It runs in full for so many seconds after the last blow, longer in a loose building. Every second
-## later a joint has to be strained by so much more to give way.
+## It runs in full for so many seconds after the last blow, then joints hold more with every second.
 const LASTS := 3.0
 const LOOSE_LASTS := 12.0
 const TIRES := 0.3
@@ -131,7 +130,8 @@ func strike(
 		var at := _shard_of[body]
 		var structure := structures[at.x]
 		_kick_around(structure, at.y, hit.position, direction * push, radius)
-		_hurt(structure, at.y, hit.position, energy, radius)
+		if _hurt(structure, at.y, hit.position, energy, radius) > 0:
+			structure.notch.hit(structure, direction, energy)
 		structure.hit_at(hit.position, _clock)
 		if not quiet:
 			fx.hit(structure.material_of(at.y), hit.position, hit.normal, energy)
@@ -175,12 +175,14 @@ func pierce(hit: Dictionary, velocity: Vector3, mass: float, energy: float) -> V
 	var need := structure.grip_of(shard) * Tuning.value("strength")
 	if need > energy * 0.8:
 		_kick_around(structure, shard, at, way * 3.0, 0.8)
-		_hurt(structure, shard, at, energy, 0.8)
+		if _hurt(structure, shard, at, energy, 0.8) > 0:
+			structure.notch.hit(structure, way, energy)
 		structure.hit_at(at, _clock)
 		return velocity.bounce(hit.normal) * 0.12
 	var shared := velocity * mass / (mass + structure.graph.mass[shard])
 	_kick_around(structure, shard, at, shared * 0.5, 0.7)
 	_hurt(structure, shard, at, (energy - need) * 0.4, 0.75)
+	structure.notch.hit(structure, way, energy)
 	_cut_loose(structure, shard)
 	structure.kicks[shard] = shared.limit_length(15.0)
 	_let_go(structure, PackedInt32Array([shard]), true)
@@ -291,8 +293,7 @@ func ride_transform(rider: Dictionary) -> Variant:
 		return Transform3D.IDENTITY
 	if owner < 0 or not _debris.has(owner):
 		return null
-	var debris := _debris[owner]
-	return debris.now * Transform3D(Basis.IDENTITY, -debris.origin)
+	return _debris[owner].now * Transform3D(Basis.IDENTITY, -_debris[owner].origin)
 
 
 func _exit_tree() -> void:
@@ -553,9 +554,8 @@ func _take_impact(debris: Debris, impact: Dictionary) -> void:
 	elif _debris_of.has(impact.other):
 		energy *= 0.6
 		_push_frozen(_debris_of[impact.other], debris, impact)
-	if _splinters.land(debris, impact):
-		return
-	hurt_debris(debris, shard, point, energy * 0.5, radius)
+	if not _splinters.land(debris, impact):
+		hurt_debris(debris, shard, point, energy * 0.5, radius)
 
 
 ## A frozen piece does not give way by itself: pass it the push it should have felt.
@@ -742,11 +742,12 @@ func _blast_structure(
 	if nearest >= 0:
 		var falloff := 1.0 - closest / radius
 		var broken := _hurt(structure, nearest, point, energy * falloff, radius)
-		if broken > 0 and falloff > BESIDE:
-			structure.shake(energy, _clock)
-		var away := structure.middle - point
-		var gained := minf(push, energy * 0.05 / structure.total_mass) * falloff
-		_topple(structure, point, (away.normalized() + Vector3.UP * 0.35) * gained)
+		if broken > 0:
+			structure.notch.blast(structure, point, energy * falloff)
+			if falloff > BESIDE:
+				structure.shake(energy, _clock)
+		var away := point.direction_to(structure.middle) + Vector3.UP * 0.35
+		_topple(structure, point, away * minf(push, energy * 0.05 / structure.total_mass) * falloff)
 	for shard in core:
 		structure.wound_at([structure.center[shard]], _clock)
 		if structure.graph.standing[shard] and structure.material_of(shard).keep_volume > 0.0:

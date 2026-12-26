@@ -35,6 +35,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_since = 0.0
 	_reloaded = false
+	struck.emit()
 	var eyes := player.eyes()
 	var way := -eyes.basis.z
 	var from := eyes * (hold + mouth)

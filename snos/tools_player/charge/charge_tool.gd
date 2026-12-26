@@ -65,6 +65,7 @@ func detonate() -> void:
 		return
 	_fuse = 0.22
 	_remote_time = 0.0
+	struck.emit()
 	demolition.fx.sounds.play("beep", player.eyes().origin - player.eyes().basis.z, 0.6)
 	Settings.buzz(20, 0.5)
 

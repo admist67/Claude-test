@@ -102,6 +102,7 @@ func _physics_process(delta: float) -> void:
 
 func _throw() -> void:
 	_since = 0.0
+	struck.emit()
 	var eyes := player.eyes()
 	var way := -eyes.basis.z
 	var from := eyes * (HOLD + MOUTH)

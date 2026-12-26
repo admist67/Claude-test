@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --fixed-fps 60 --path . -s res://tests/test_menu.gd
 
 const FILE := "user://test_settings.cfg"
+const EARNED := "user://test_menu_career.cfg"
 const PHONE := Vector2i(1206, 540)
 const MAP := "test_ground"
 const LEFT_BEHIND: Array[StringName] = [&"charge", &"saw", &"beacon"]
@@ -18,16 +19,22 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame
 	root.size = PHONE
+	Career.file = EARNED
+	Career.forget()
+	Career.settle(Career.bill(Career.orders()[0], [], 0.0))
 	_test_settings()
 	await _open_menu()
 	await _test_pages()
 	await _test_every_way_back()
 	await _test_swiping()
 	await _test_choosing_tools()
+	await _test_the_shop()
+	await _test_begin_anew()
 	var nodes := await _test_a_round()
 	_check(await _test_a_round() <= nodes, "a second round leaves no more nodes than the first")
 	_check(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) < 1.0, "no nodes are lost")
-	DirAccess.remove_absolute(FILE)
+	for path: String in [FILE, EARNED, EARNED + ".new", EARNED + ".old"]:
+		DirAccess.remove_absolute(path)
 	print("menu: %s" % ("ok" if _failed == 0 else "%d FAILED" % _failed))
 	quit(1 if _failed else 0)
 
@@ -131,13 +138,24 @@ func _key(action: StringName) -> void:
 	await _wait(0.3)
 
 
+## A real button of a gamepad, not only the action it should stand for.
+func _pad(which: JoyButton) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = which
+		event.pressed = down
+		Input.parse_input_event(event)
+		await process_frame
+	await _wait(0.3)
+
+
 ## The pages are opened by a finger; a gamepad has to get to every button on each of them.
 func _test_pages() -> void:
 	_check(_pages().top() is MainScreen, "the menu begins with the main page")
 	_check_focus("main page")
 	for way: Array in [
+		["Brigade", BrigadeScreen],
 		["Play", MapsScreen],
-		["Tools", ToolsScreen],
 		["Settings", SettingsScreen],
 		["Exit", AskScreen]
 	]:
@@ -184,6 +202,11 @@ func _test_every_way_back() -> void:
 	_check(_pages().depth() == 3, "the tools open over the maps")
 	await _key(&"ui_cancel")
 	_check(_pages().top() is MapsScreen, "Escape goes one step back")
+	await _pad(JOY_BUTTON_B)
+	_check(_pages().depth() == 1, "so does B")
+	_pages().top().find_child("Play", true, false).grab_focus()
+	await _pad(JOY_BUTTON_A)
+	_check(_pages().top() is MapsScreen, "A presses what has the focus")
 	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await _wait(0.3)
 	_check(_pages().top() is MainScreen, "Android's gesture goes one step back")
@@ -224,6 +247,7 @@ func _test_swiping() -> void:
 
 
 func _test_choosing_tools() -> void:
+	await _press("Play")
 	await _press("Tools")
 	await _press("Rocket")
 	await _press("Saw")
@@ -245,6 +269,7 @@ func _test_choosing_tools() -> void:
 	var along := ToolCards.ALL.size() - LEFT_BEHIND.size()
 	_check(Settings.tools().size() == along, "the choice of tools is remembered")
 	await _press("Back")
+	await _press("Back")
 
 
 ## The first touch asks what it is, the second one takes it along or leaves it.
@@ -254,6 +279,47 @@ func _choose(id: StringName) -> void:
 	if not tile.told:
 		await _press(key)
 	await _press(key)
+
+
+## The plan of the brigade, an order that is still closed, and a tool for money.
+func _test_the_shop() -> void:
+	await _press("Brigade")
+	var plan: BrigadeScreen = _pages().top()
+	_check(plan.chosen().number == 2, "the next order is chosen")
+	for order in Career.orders():
+		await _press(String(order.id).to_pascal_case())
+		_check(plan.chosen() == order, "a tap on %s chooses it" % order.id)
+		var go: Button = plan.find_child("Go", true, false)
+		_check((go != null) == Career.is_open(order), "%s: the way in is there if open" % order.id)
+		_check_focus("order %s" % order.id)
+	await _press("Shop")
+	_check(_pages().top() is ShopScreen, "the shop opens")
+	var money := Career.money()
+	await _press("Rocket")
+	_check(_pages().top().find_child("Buy", true, false) == null, "a rocket is too dear")
+	await _press("Saw")
+	await _press("Buy")
+	_check(Career.owns(&"saw"), "the saw is bought")
+	_check(Career.money() == money - Career.PRICES[&"saw"], "for its price")
+	_check_focus("shop after buying")
+	await _press("Back")
+	await _press("Back")
+	_check(_pages().depth() == 1, "and back to the main page")
+
+
+## In the settings, last tab: nothing of the brigade is left, but only after a question.
+func _test_begin_anew() -> void:
+	for sure: bool in [false, true]:
+		await _press("Settings")
+		(_pages().top() as SettingsScreen).show_tab(SettingsScreen.TABS.size() - 1)
+		await _wait(0.1)
+		await _press("Forget")
+		_check(_pages().top() is AskScreen, "beginning anew asks first")
+		await _press("Yes" if sure else "No")
+		_check(Career.is_done(Career.orders()[0]) != sure, "sure: %s" % sure)
+		while _pages().depth() > 1:
+			_pages().back()
+			await _wait(0.3)
 
 
 ## Menu, game with some tools, pause with all its pages, menu. Returns how many nodes there are.
@@ -308,6 +374,7 @@ func _test_pause(game: Game) -> void:
 	await _press("Settings")
 	_check(_pages().top() is SettingsScreen, "the settings open from the pause")
 	await _key(&"ui_cancel")
+	_check(_pages().top().find_child("HandIn", true, false) == null, "no work to hand in here")
 	await _press("Tools")
 	await _choose(&"charge")
 	await _key(&"ui_cancel")

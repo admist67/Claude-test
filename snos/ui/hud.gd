@@ -8,6 +8,9 @@ signal stopped(action: StringName)
 
 const TAKE := "take_"
 const HINT_TIME := 3.5
+## The wide button under the small plates: its corner from the right top, and its size.
+const WIDE_AT := Vector2(20, 120)
+const WIDE := Vector2(384, 84)
 const HINT_HEIGHT := 52.0
 const HOW_OFTEN := 0.25
 const COUNTERS := (
@@ -17,12 +20,15 @@ const COUNTERS := (
 
 var _was_waiting := false
 var _hint_left := 0.0
+## Stays in the place of the hints until something else is said, see say().
+var _lesson := ""
 var _worst_frame := 0.0
 var _since := 0.0
 
 @onready var touch: TouchControls = $Touch
 @onready var panel: TuningPanel = $Safe/Panel
 @onready var speed: SpeedTest = $Safe/SpeedTest
+@onready var order: OrderHud = $Safe/Order
 @onready var pages: ScreenStack = $Pages
 @onready var _safe: Control = $Safe
 @onready var _counters: Label = $Safe/Counters
@@ -54,6 +60,8 @@ func _make_buttons() -> void:
 	touch.add_button(&"reset", _icon("reset"), Vector2(362, 62), 42.0, false)
 	touch.add_button(&"slow_motion", _icon("slow"), Vector2(162, 62), 42.0, false)
 	touch.add_button(&"tune", _icon("tune"), Vector2(262, 62), 42.0, false)
+	touch.add_plate(&"hand_in", "СДАТЬ РАБОТУ", _icon("check"), WIDE_AT, WIDE)
+	touch.add_plate(&"again", "ЗАНОВО", _icon("reset"), WIDE_AT, WIDE)
 	show_charges(0)
 	touch.covered.append(panel)
 	touch.pressed.connect(acted.emit)
@@ -76,15 +84,50 @@ func show_tools(tools: Array[PlayerTool]) -> void:
 
 func show_tool(tool: PlayerTool, index: int) -> void:
 	touch.change_button(&"use", {"icon": tool.icon})
-	_hint.text = tool.hint
+	_show_hint(tool.hint, HINT_TIME)
+	touch.light_strip(index)
+
+
+## A lesson stands where the hints do, until another one or none; hints go before it.
+func say(lesson: String) -> void:
+	_lesson = lesson
+	if _hint_left <= 0.0:
+		_show_hint("", 0.0)
+
+
+func _show_hint(text: String, seconds: float) -> void:
+	_hint.text = text if text else _lesson
 	# The strip is not always in the middle of the screen, and the words must not cover a button.
 	var top := touch.global_position + touch.strip_top() - _safe.global_position
 	_hint.offset_left = top.x - _safe.size.x * 0.5
 	_hint.offset_right = _hint.offset_left
 	_hint.offset_bottom = top.y - _safe.size.y - 18.0
 	_hint.offset_top = _hint.offset_bottom - HINT_HEIGHT
-	_hint_left = HINT_TIME if _hint.text else 0.0
-	touch.light_strip(index)
+	_hint_left = seconds if text else 0.0
+
+
+## In an order the plate of the order stands for the meter. Nothing can be tuned, and what wipes
+## everything is only in the pause.
+func show_order(foreman: Foreman) -> void:
+	var on := foreman != null
+	_destroyed.visible = not on
+	touch.change_button(&"tune", {"shown": not on})
+	touch.change_button(&"reset", {"shown": not on})
+	if on:
+		order.start(foreman)
+		panel.visible = false
+		panel.restore()
+		light(&"tune", false)
+	else:
+		order.stop()
+		say("")
+	offer(&"")
+
+
+## The one wide button that is wanted now: to hand the work in, to begin again, or none.
+func offer(action: StringName) -> void:
+	for one: StringName in [&"hand_in", &"again"]:
+		touch.change_button(one, {"shown": one == action})
 
 
 func show_charges(count: int) -> void:
@@ -110,11 +153,19 @@ func draw_curtain() -> void:
 	await motion.finished
 
 
+func lift_curtain() -> void:
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Look.motion(_curtain).tween_property(_curtain, "color:a", 0.0, Look.SOFT)
+
+
 ## Once per frame while playing; `real` is not slowed down.
 func follow(game: Game, real: float) -> void:
-	_hint_left = maxf(_hint_left - real, 0.0)
-	_hint.modulate.a = minf(_hint_left / 0.4, 1.0)
-	_hint.visible = _hint_left > 0.0
+	if _hint_left > 0.0:
+		_hint_left = maxf(_hint_left - real, 0.0)
+		if _hint_left == 0.0 and _lesson:
+			_show_hint("", 0.0)
+	_hint.modulate.a = 1.0 if _hint_left == 0.0 else minf(_hint_left / 0.4, 1.0)
+	_hint.visible = _hint_left > 0.0 or not _lesson.is_empty()
 	var wait := game.player.tool().waiting()
 	if wait > 0.0 or _was_waiting:
 		touch.change_button(&"use", {"wait": wait})

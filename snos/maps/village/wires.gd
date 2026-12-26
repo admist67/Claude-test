@@ -18,6 +18,8 @@ class Rope:
 	var before: PackedVector3Array
 	var link := 0.0
 	var calm := RESTS_AFTER
+	## What held it was cleared away, and the wire with it.
+	var gone := false
 
 
 var _ropes: Array[Rope] = []
@@ -34,6 +36,8 @@ func _init(site: Demolition) -> void:
 	var look := ShaderMaterial.new()
 	look.shader = preload("res://maps/village/wire.gdshader")
 	material_override = look
+	if site is Worksite:
+		(site as Worksite).cleared.connect(_take_down)
 
 
 ## Both ends are riders, see Demolition.ride().
@@ -63,13 +67,25 @@ func _reset(rope: Rope) -> void:
 	rope.now = rope.home.duplicate()
 	rope.before = rope.home.duplicate()
 	rope.calm = RESTS_AFTER
+	rope.gone = false
 	for rider in rope.ends:
 		rider.held = true
 		rider.at = rider.point
 
 
+## A building is not there any more, and no wire leads to it.
+func _take_down() -> void:
+	for rope in _ropes:
+		for rider in rope.ends:
+			if rider.held and _site.ride_transform(rider) == null:
+				rope.gone = true
+				_drawn = false
+
+
 func _physics_process(delta: float) -> void:
 	for rope in _ropes:
+		if rope.gone:
+			continue
 		var pulled := false
 		for rider in rope.ends:
 			if not rider.held:
@@ -143,6 +159,8 @@ func _draw() -> void:
 	var sides := PackedVector2Array()
 	var order := PackedInt32Array()
 	for rope in _ropes:
+		if rope.gone:
+			continue
 		for i in POINTS:
 			var way := rope.now[mini(i + 1, POINTS - 1)] - rope.now[maxi(i - 1, 0)]
 			for side: float in [-1.0, 1.0]:

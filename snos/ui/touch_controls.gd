@@ -18,6 +18,7 @@ const STRIP_ROW := 96.0
 ## The strip of tools stays between the joystick and the jump button: so far from either side.
 const STRIP_LEFT := 330.0
 const STRIP_RIGHT := 400.0
+const PLATE_LETTERS := 46
 const PLATE := Color(Look.INK, 0.62)
 const RIM := Color(Look.BONE, 0.45)
 const SIGN := Color(Look.BONE, 0.95)
@@ -93,6 +94,14 @@ func add_button(
 	queue_redraw()
 
 
+## A wide one with words, for what is seldom offered: `corner` is its own, from the right top.
+func add_plate(
+	action: StringName, words: String, icon: Texture2D, corner: Vector2, box: Vector2
+) -> void:
+	add_button(action, icon, corner, box.y * 0.5, false)
+	_buttons[action].merge({"words": words, "box": box, "shown": false}, true)
+
+
 ## Small buttons at the bottom middle: one touch takes a tool. They replace the ones before.
 func add_strip(actions: Array[StringName], icons: Array[Texture2D]) -> void:
 	for action: StringName in _buttons.keys():
@@ -158,7 +167,7 @@ func _begin(finger: int, at: Vector2) -> void:
 			return
 	for action in _buttons:
 		var button := _buttons[action]
-		if button.shown and at.distance_to(_place(button)) < _radius(button) * 1.15:
+		if button.shown and _touches(button, at):
 			_held[finger] = action
 			pressed.emit(action)
 			queue_redraw()
@@ -170,6 +179,17 @@ func _begin(finger: int, at: Vector2) -> void:
 	elif from_side >= size.x * 0.42 and _look_finger < 0:
 		_look_finger = finger
 	_show_stick()
+
+
+func _touches(button: Dictionary, at: Vector2) -> bool:
+	if button.has("words"):
+		return _plate_of(button).grow(10.0).has_point(at)
+	return at.distance_to(_place(button)) < _radius(button) * 1.15
+
+
+func _plate_of(button: Dictionary) -> Rect2:
+	var offset: Vector2 = button.offset
+	return Rect2(Vector2(size.x - offset.x - button.box.x, offset.y), button.box)
 
 
 func _end(finger: int) -> void:
@@ -249,7 +269,23 @@ func _draw() -> void:
 			_draw_button(button, _held.values().has(action))
 
 
+func _draw_plate(button: Dictionary, held: bool) -> void:
+	var box := _plate_of(button)
+	Plates.fill(self, box, Look.CUT, Look.EMBER if held else Look.ORANGE)
+	Plates.line(self, box, Look.CUT, Color(Look.INK, 0.5), 2.0)
+	var words: String = button.words
+	var middle := box.get_center().y
+	var icon := Rect2(box.position.x + 24.0, middle - 20.0, 40, 40)
+	draw_texture_rect(button.icon, icon, false, Look.INK)
+	var at := Vector2(icon.end.x, middle + PLATE_LETTERS * 0.36)
+	var room := box.end.x - icon.end.x
+	draw_string(Look.HEAD, at, words, HORIZONTAL_ALIGNMENT_CENTER, room, PLATE_LETTERS, Look.INK)
+
+
 func _draw_button(button: Dictionary, held: bool) -> void:
+	if button.has("words"):
+		_draw_plate(button, held)
+		return
 	var at := _place(button)
 	var radius := _radius(button)
 	var fill := Look.ORANGE if held else Color(Look.ORANGE, 0.85) if button.lit else PLATE

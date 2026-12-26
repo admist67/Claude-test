@@ -1,15 +1,17 @@
 class_name MainScreen
 extends Screen
-## The first page: the name, the way into the game and the few things around it.
+## The first page: the name, the two ways to play and the few things around them.
 
 signal asked(what: StringName)
 
-const PLAY_SIZE := Vector2(344, 128)
-const LAST_WIDTH := 300.0
-const LAST_SIDE := 28.0
+const BIG := 148.0
+## The two ways in take this much of the width, or all there is.
+const WAYS := 1028.0
 
-var _play: Button
-var _last: Button
+var _ways: Control
+var _brigade: Button
+var _next := Look.label("", &"Small")
+var _all := Look.label("Все карты и инструменты сразу", &"Small")
 var _logo := Logo.new()
 
 
@@ -25,24 +27,27 @@ func _build() -> void:
 	rows.add_child(_gap(12))
 	rows.add_child(Look.label("Песочница разрушений", &"Body"))
 	rows.add_child(spring())
-	rows.add_child(_way_in())
+	_ways = _way_in()
+	_ways.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	rows.add_child(_ways)
 	rows.add_child(_gap(16))
 	rows.add_child(_others())
 	_logo.topple(0.5)
 
 
 func first() -> Control:
-	return _play
+	return _brigade
 
 
 func refresh() -> void:
-	var map := Settings.last_map()
-	_last.visible = map != null
-	if map:
-		(_last.get_node("Words/Name") as Label).text = map.title.to_upper()
-		var words: Control = _last.get_node("Words")
-		var wide := words.get_combined_minimum_size().x + 2.0 * LAST_SIDE
-		_last.custom_minimum_size.x = maxf(LAST_WIDTH, wide)
+	_next.text = Advice.next_step()
+
+
+func _keep_off_the_edges() -> void:
+	super()
+	var free := get_viewport().get_visible_rect().size.x
+	free -= 2.0 * (Look.SIDE + Look.side_of(get_viewport()))
+	_ways.custom_minimum_size.x = minf(WAYS, free)
 
 
 ## Darkens the side where the words stand; the evening stays untouched on the other.
@@ -77,39 +82,56 @@ func _caption() -> Control:
 
 func _way_in() -> Control:
 	var line := row()
-	_play = button("Играть", asked.emit.bind(&"play"), &"Primary", "play")
-	_play.name = "Play"
-	_play.custom_minimum_size = PLAY_SIZE
-	_play.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_play.add_theme_constant_override("h_separation", 22)
-	line.add_child(_play)
-	_last = button("", asked.emit.bind(&"last"))
-	_last.name = "Last"
-	_last.custom_minimum_size = Vector2(LAST_WIDTH, PLAY_SIZE.y)
-	var words := column(-4.0)
-	words.name = "Words"
-	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	words.offset_left = LAST_SIDE
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	words.add_child(Look.label("СНОВА НА ОБЪЕКТ", &"Note"))
-	var place := Look.label("", &"Name")
-	place.name = "Name"
-	words.add_child(place)
-	_last.add_child(words)
-	line.add_child(_last)
+	_brigade = _big("Бригада", &"brigade", _next, true)
+	line.add_child(_brigade)
+	line.add_child(_big("Открытая игра", &"play", _all, false))
 	return line
+
+
+## A button with a line below its name.
+func _big(title: String, what: StringName, small: Label, primary: bool) -> Button:
+	var made := button("", asked.emit.bind(what), &"Primary" if primary else &"")
+	made.name = String(what).to_pascal_case()
+	made.custom_minimum_size = Vector2(0, BIG)
+	made.size_flags_horizontal = SIZE_EXPAND_FILL
+	made.size_flags_stretch_ratio = 1.24 if primary else 1.0
+	var words := column(-4.0)
+	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	words.offset_left = 128 if primary else 28
+	words.offset_right = -24
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	var name_of := Look.label(title.to_upper(), &"Name")
+	name_of.add_theme_font_size_override("font_size", 64 if primary else 54)
+	name_of.clip_text = true
+	small.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if primary:
+		Look.tint(name_of, Look.INK)
+		Look.tint(small, Look.INK)
+	words.add_child(name_of)
+	words.add_child(small)
+	made.add_child(words)
+	if primary:
+		var icon := TextureRect.new()
+		icon.texture = load("res://ui/icons/play.svg")
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.modulate = Look.INK
+		icon.position = Vector2(42, BIG * 0.5 - 29)
+		icon.size = Vector2(58, 58)
+		icon.mouse_filter = MOUSE_FILTER_IGNORE
+		made.add_child(icon)
+	return made
 
 
 func _others() -> Control:
 	var line := row()
 	for one: Array in [
-		[&"tools", "Инструменты", "hammer"],
 		[&"settings", "Настройки", "settings"],
 		[&"exit", "Выход", "exit"],
 	]:
 		var made := button(one[1], asked.emit.bind(one[0]), &"", one[2])
 		made.name = String(one[0]).capitalize()
 		line.add_child(made)
+	side_by_side(line.get_child(0), line.get_child(1))
 	return line
 
 

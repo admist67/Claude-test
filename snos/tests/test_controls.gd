@@ -15,7 +15,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	Settings.file = "user://test_settings.cfg"
+	Settings.file = "user://test_controls.cfg"
 	DirAccess.remove_absolute(Settings.file)
 	Settings.read()
 	Look.pretended_cutout = CUTOUT  # as on a phone with a camera in the glass

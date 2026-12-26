@@ -7,6 +7,12 @@ const SOUNDS := {
 	&"tick": preload("res://audio/ui_tick_0.wav"),
 	&"back": preload("res://audio/ui_back_0.wav"),
 	&"go": preload("res://audio/ui_go_0.wav"),
+	&"goal": preload("res://audio/goal_0.wav"),
+	&"bonus": preload("res://audio/bonus_0.wav"),
+	&"miss": preload("res://audio/miss_0.wav"),
+	&"stamp": preload("res://audio/stamp_0.wav"),
+	&"coin": preload("res://audio/coin_0.wav"),
+	&"bought": preload("res://audio/bought_0.wav"),
 }
 const GIVES := 0.96
 

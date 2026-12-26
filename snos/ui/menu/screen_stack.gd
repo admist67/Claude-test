@@ -50,9 +50,16 @@ func push(page: Screen) -> void:
 
 ## One page back. False if there was none to leave.
 func back() -> bool:
+	if top() and top().turn_back():
+		return true
 	if _pages.size() <= (1 if keeps_last else 0):
 		emptied.emit()
 		return false
+	_step_back()
+	return true
+
+
+func _step_back() -> void:
 	Feel.play(self, &"back")
 	var page: Screen = _pages.pop_back()
 	var focus: Control = _focus.pop_back()
@@ -60,11 +67,16 @@ func back() -> bool:
 	var below := top()
 	if below:
 		_show(below, -STEP)
-		_point(focus if is_instance_valid(focus) and focus.is_inside_tree() else below.first())
+		_point(focus if is_instance_valid(focus) and focus.is_visible_in_tree() else below.first())
 	else:
 		_darken(0.0)
 		emptied.emit()
-	return true
+
+
+## Takes this page away if it is on top, whatever it thinks of the way back.
+func close(page: Screen) -> void:
+	if top() == page:
+		_step_back()
 
 
 ## Takes all pages away at once.
@@ -125,8 +137,12 @@ func _input(event: InputEvent) -> void:
 		back()
 	elif closing_action and event.is_action_pressed(closing_action):
 		get_viewport().set_input_as_handled()
-		while top():
-			back()
+		# A page that has its own way back takes it, and that is the end of it.
+		while top() and not top().turn_back():
+			if _pages.size() <= (1 if keeps_last else 0):
+				emptied.emit()
+				break
+			_step_back()
 	elif Feel.by_pad and get_viewport().gui_get_focus_owner() == null:
 		_point(top().first())
 

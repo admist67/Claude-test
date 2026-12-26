@@ -290,6 +290,41 @@ def ui_go(r):  # the big lever: a latch, then something heavy falls into place
     put(o, thud(r, 62, 0.7, 0.13), 0.07, 1.5); put(o, env(0.5, 0.002, 0.06) * low(noise(r, 0.5), 500), 0.07, 0.9); return np.tanh(o)
 
 
+def goal(r):  # a signal rail struck twice, the yard answers: the work is done
+    s = 1.9; o = np.zeros(round(s * R))
+    for at, k in ((0.0, 0.85), (0.19, 1.0)):
+        put(o, modes(r, 1.6, [523, 787, 1318, 2110, 3290], [0.62, 0.50, 0.30, 0.16, 0.08], [1, 0.75, 0.5, 0.3, 0.15], 0.002), at, k)
+        put(o, env(0.05, 0.0004, 0.005) * band(noise(r, 0.05), 1500, 7000), at, 0.8 * k)
+    put(o, thud(r, 72, 0.6, 0.12), 0.19, 0.7); return np.tanh(o * 0.8)
+
+
+def bonus(r):  # two small notes upwards
+    o = np.zeros(round(0.8 * R))
+    for at, f in ((0.0, 784), (0.095, 1175)): put(o, modes(r, 0.6, [f, f * 2.76, f * 5.4], [0.20, 0.08, 0.03], [1, 0.35, 0.12], 0), at)
+    return o
+
+
+def miss(r):  # a dull beam falls into the dust, no fanfare
+    s = 1.1; o = np.zeros(round(s * R)); put(o, thud(r, 58, 0.8, 0.16), 0.0, 1.3)
+    for at, f in ((0.0, 196), (0.17, 147)): put(o, low(modes(r, 0.7, [f, f * 2.02, f * 3.1], [0.22, 0.12, 0.05], [1, 0.4, 0.2], 0.004), 1300), at, 0.8)
+    put(o, env(0.7, 0.01, 0.14) * low(noise(r, 0.7), 420), 0.02, 0.5); return np.tanh(o)
+
+
+def stamp(r):  # the rubber stamp comes down on the paper
+    o = np.zeros(round(0.42 * R)); put(o, thud(r, 104, 0.3, 0.045), 0.0, 1.2); put(o, env(0.2, 0.0008, 0.014) * band(noise(r, 0.2), 300, 3000), 0.0, 1.0)
+    put(o, ui_tap(r), 0.15, 0.30); return np.tanh(o)
+
+
+def coin(r, f=2350):  # one on the counter; a row of them is a sum that counts up
+    x = modes(r, 0.30, [f, f * 1.52, f * 2.33], [0.060, 0.040, 0.022], [1, 0.7, 0.4], 0.003); put(x, env(0.05, 0.0003, 0.002) * band(noise(r, 0.05), 3000, 9000), 0.0, 0.6); return x
+
+
+def bought(r):  # a drawer springs open, the coins in it jump
+    s = 1.0; o = np.zeros(round(s * R)); put(o, ui_go(r)[: round(0.5 * R)], 0.0, 0.7)
+    for at in (0.10, 0.135, 0.19, 0.22, 0.30, 0.36, 0.47): put(o, coin(r, 2300 * r.uniform(0.85, 1.25)), at, r.uniform(0.18, 0.42))
+    put(o, modes(r, 0.8, [1568, 3136, 4710], [0.32, 0.16, 0.07], [1, 0.5, 0.25], 0), 0.06, 0.6); return np.tanh(o)
+
+
 def evening(r):
     """A quiet summer evening for the menu: wind, three crickets, a far cuckoo once in a while."""
     s = 20.0; n = round(R * s); x = np.arange(n) / R; gust = 0.62 + 0.38 * np.sin(2 * np.pi * x / s - 1.2) * np.cos(4 * np.pi * x / s)
@@ -328,9 +363,9 @@ def town(r):
 COUNT = dict(cannon_shot=2, rocket_shot=2, reload=2, brick_hit=3, brick_fall=3, wood_hit=3, wood_crack=3, concrete_hit=3, concrete_fall=3, glass_break=3, metal_hit=3, slate_hit=3, wood_creak=3, stone_creak=3, metal_creak=2, rumble=2, explosion=2, swing=2, step=4, beep=1, place=1, wind=1,
              saw_run=1, saw_bite=1, breaker_run=1, winch_run=1, hook_shot=1, hook_bite=2, pin=1, hiss=1, whistle=1,
              disc_run=1, disc_shot=2, disc_cut=3, disc_bounce=3, disc_stick=2, barrel_set=2, strike=1, fizz=3, powder_run=1,
-             ui_tap=1, ui_tick=1, ui_back=1, ui_go=1, evening=1, town=1)
+             ui_tap=1, ui_tick=1, ui_back=1, ui_go=1, goal=1, bonus=1, miss=1, stamp=1, coin=1, bought=1, evening=1, town=1)
 LOOPS = {"wind", "evening", "town", "saw_run", "saw_bite", "breaker_run", "winch_run", "disc_run", "powder_run"}
-DRY = LOOPS | {"strike", "fizz", "beep", "swing", "step", "place", "pin", "hiss", "ui_tap", "ui_tick", "ui_back"}
+DRY = LOOPS | {"strike", "fizz", "beep", "swing", "step", "place", "pin", "hiss", "ui_tap", "ui_tick", "ui_back", "bonus", "stamp", "coin"}
 if __name__ == "__main__":
     for name, n in COUNT.items():
         if sys.argv[2:] and name not in sys.argv[2:]: continue

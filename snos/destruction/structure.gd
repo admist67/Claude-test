@@ -72,6 +72,7 @@ var blown_at := -INF
 var shaken := 0.0
 ## Points from the middle to where the first pieces were lost.
 var wound := Vector3.ZERO
+var notch := Notch.new()
 ## Where a tower leans whose last joints began to open; see side().
 var lean := Vector3.ZERO
 var needs_solve := false
@@ -223,6 +224,7 @@ func restore() -> void:
 	_bridged = 0.0
 	_blasted_at = -INF
 	wound = Vector3.ZERO
+	notch.clear()
 	lean = Vector3.ZERO
 	_wounded_at = -INF
 	needs_solve = false
@@ -233,8 +235,10 @@ func free_bodies() -> void:
 		PhysicsServer3D.free_rid(body)
 
 
-## A tower goes over to this side.
+## A tower goes over to this side: where it was struck from, like a tree to its notch.
 func side() -> Vector3:
+	if notch.is_there():
+		return notch.way.normalized() * maxf(wound.length(), 1.0)
 	return wound if lean.is_zero_approx() else lean
 
 

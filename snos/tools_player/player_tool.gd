@@ -2,6 +2,9 @@ class_name PlayerTool
 extends Node3D
 ## Base of everything held in the hands. The model hangs in front of the camera.
 
+## A new blow begins: whatever falls until the next one is the doing of this one.
+signal struck
+
 ## Text for the button that uses this tool.
 @export var title := ""
 ## What to do with it, shown when it is taken.

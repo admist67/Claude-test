@@ -9,12 +9,13 @@ const ICON := "res://ui/icons/%s.svg"
 const MOST := 5
 const MEASURES: Array[String] = ["Сила", "Точность", "Дальность"]
 ## The measures go by the constants of the tools: joules of one blow, blast or second of work;
-## how small the hurt spot is; how many metres away it works.
+## how small the hurt spot is; how many metres away it works. `buy` is the name after «купить».
 const ALL: Array[Dictionary] = [
 	{
 		"id": &"hammer",
 		"scene": "hammer/hammer",
 		"title": "Кувалда",
+		"buy": "кувалду",
 		"line": "Выбивает по куску всё, до чего дотянетесь",
 		"measures": [2, 5, 1],
 		"tip": "Кувалдой бейте по углам и столбам: на них держится остальное.",
@@ -23,6 +24,7 @@ const ALL: Array[Dictionary] = [
 		"id": &"charge",
 		"scene": "charge/charge",
 		"title": "Взрывчатка",
+		"buy": "взрывчатку",
 		"line": "До 12 зарядов: ставите на опоры, взрываете разом",
 		"measures": [4, 4, 1],
 		"tip": "Четыре заряда по углам дома надёжнее, чем двенадцать на одной стене.",
@@ -31,6 +33,7 @@ const ALL: Array[Dictionary] = [
 		"id": &"cannon",
 		"scene": "cannon/cannon",
 		"title": "Пушка",
+		"buy": "пушку",
 		"line": "Чугунное ядро прошивает стены насквозь",
 		"measures": [3, 4, 5],
 		"tip": "Ядро летит насквозь: цельтесь так, чтобы за первой стеной была вторая.",
@@ -39,6 +42,7 @@ const ALL: Array[Dictionary] = [
 		"id": &"rocket",
 		"scene": "rocket/rocket",
 		"title": "Ракетница",
+		"buy": "ракетницу",
 		"line": "Взрыв там, куда смотрите, хоть через всю улицу",
 		"measures": [4, 3, 5],
 		"tip": "Ракета взрывается обо всё, что встретит. Стойте подальше от цели.",
@@ -47,6 +51,7 @@ const ALL: Array[Dictionary] = [
 		"id": &"saw",
 		"scene": "saw/saw",
 		"title": "Бензопила",
+		"buy": "бензопилу",
 		"line": "Валит деревья и режет брёвна. Кирпич не берёт",
 		"measures": [2, 5, 1],
 		"tip": "Подпиленное дерево падает от вас. Проверьте, что стоит на его пути.",
@@ -55,6 +60,7 @@ const ALL: Array[Dictionary] = [
 		"id": &"breaker",
 		"scene": "breaker/breaker",
 		"title": "Отбойный молоток",
+		"buy": "отбойный молоток",
 		"line": "Крошит кирпич и бетон, пока держите кнопку",
 		"measures": [3, 5, 1],
 		"tip": "Бетон крепче всего на свете. Для отбойного молотка — нет.",
@@ -63,6 +69,7 @@ const ALL: Array[Dictionary] = [
 		"id": &"winch",
 		"scene": "winch/winch",
 		"title": "Лебёдка",
+		"buy": "лебёдку",
 		"line": "Крюк на тросе вырывает куски и роняет столбы",
 		"measures": [3, 4, 3],
 		"tip": "Коснитесь кнопки коротко, и лебёдка потянет сама.",
@@ -71,6 +78,7 @@ const ALL: Array[Dictionary] = [
 		"id": &"beacon",
 		"scene": "beacon/beacon",
 		"title": "Дымовой маяк",
+		"buy": "дымовой маяк",
 		"line": "Куда упал дым, туда через миг упадёт бомба",
 		"measures": [5, 2, 3],
 		"tip": "Бросили маяк — отойдите: у бомбы радиус почти четыре метра.",
@@ -79,19 +87,28 @@ const ALL: Array[Dictionary] = [
 		"id": &"disc",
 		"scene": "disc/disc_launcher",
 		"title": "Дискомёт",
+		"buy": "дискомёт",
 		"line": "Диск режет дерево насквозь, от железа отскакивает",
 		"measures": [2, 5, 5],
-		"tip": "Диск сам встаёт поперёк бревна. Вдоль забора один срежет весь ряд.",
+		"tip": "Диск сам встаёт поперёк бревна. Забор быстрее валить по столбикам.",
 	},
 	{
 		"id": &"barrel",
 		"scene": "barrel/barrel",
 		"title": "Бочки с фитилём",
+		"buy": "бочки с фитилём",
 		"line": "До 10 бочек и дорожка пороха, что бежит за вами",
 		"measures": [5, 3, 2],
 		"tip": "Поставили бочку — просто идите: порох сыплется сам до самых ваших ног.",
 	},
 ]
+
+
+static func of(id: StringName) -> Dictionary:
+	for card in ALL:
+		if card.id == id:
+			return card
+	return {}
 
 
 static func picture(card: Dictionary) -> Texture2D:
