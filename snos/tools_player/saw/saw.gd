@@ -133,7 +133,7 @@ func _bite(hit: Dictionary, spent: float) -> void:
 	if material == null:
 		_grinds = demolition.dent(hit, POWER * spent, true)
 		var ground: DestructMaterial = load("res://materials/destruct/brick.tres")
-		var soil := Keg.STEEL if _grinds else ground
+		var soil := (hit.collider as Thing).made_of if _grinds else ground
 		demolition.fx.grind(soil, hit.position, normal + hit.way * -0.5, 2)
 		player.kick(0.22)
 		return

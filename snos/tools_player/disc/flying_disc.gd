@@ -104,7 +104,7 @@ func _next(way: Vector3) -> Dictionary:
 		var from := global_position + aside * reach
 		var known := _passed if absf(reach) < NEAR else beside
 		var hit := _feel(from, from + way + ahead * depth, known)
-		if hit.is_empty() or (reach != 0.0 and hit.collider and not hit.collider is Keg):
+		if hit.is_empty() or (reach != 0.0 and hit.collider and not hit.collider is Thing):
 			continue
 		var run := maxf((hit.position - from).dot(ahead) - depth, 0.0)
 		if run < far:

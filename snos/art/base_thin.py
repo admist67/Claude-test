@@ -1,6 +1,7 @@
-"""Lean copies of what stands far off or by the dozen in the yard of the brigade: python base_thin.py GAME_DIR
+"""Lean copies of what stands far off or by the dozen in the yard of the brigade: python base_thin.py GAME_DIR [WHICH…]
 tools.glb are the tools as they hang on the rack, one mesh for each model of tools_player; digger_far.glb is the excavator
-for the view behind the menu, with the same joints. Both go to maps/base. Again after one of those models has changed."""
+for the view behind the menu, with the same joints, finds_far.glb are the finds for that view. All go to maps/base. Again
+after one of those models has changed, all or only those named: tools, digger, finds."""
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
@@ -14,6 +15,8 @@ TOOLS = {"beacon/bomb": 1500, "rocket/launcher": 1200, "hammer/hammer": 200, "ca
 # part of the excavator -> the same; plates of a track that lie flat come out in holes, so that one stays as it is
 DIGGER = {"house": 2200, "base": 1500, "boom": 900, "track_right": 900, "track_left": 900, "stick": 700, "bucket": 700, "hoses": 400, "bay": 400,
           "torn": 300, "bonnet": 260}
+FINDS = {"samovar": 1900, "radio": 1000, "cat": 1100, "typewriter": 1500, "capsule": 900, "guitar": 1000, "motorbike": 4400, "trolley": 5600,
+         "boat": 2600}
 
 
 def clean():
@@ -100,5 +103,16 @@ def digger():
     export(f"{GAME}/maps/base/digger_far.glb", parts)
 
 
-tools()
-digger()
+def finds():
+    clean()
+    parts = load(f"{GAME}/career/finds/finds.glb")
+    whole = [o for o in parts if o.type == "MESH"]
+    for o in whole: o["was"] = count(o)
+    for o in whole:
+        thin(o, FINDS[o.name] / o["was"])
+        print(o.name, count(o), "of", o["was"])
+    export(f"{GAME}/maps/base/finds_far.glb", parts)
+
+
+for lean in (tools, digger, finds):
+    if len(sys.argv) < 3 or lean.__name__ in sys.argv[2:]: lean()

@@ -439,15 +439,14 @@ func _weigh(state: PhysicsDirectBodyState3D, debris: Debris) -> void:
 			debris.under[other] = true
 		elif _shard_of.has(other):
 			debris.on_building = true
-		elif not state.get_contact_collider_object(i) is StaticBody3D:  # nor the ground
+			Notch.lean(structures[_shard_of[other].x], debris, state.get_contact_local_position(i))
+		elif not Thing.bears(state.get_contact_collider_object(i)):
 			debris.touches = 0  # what it lay on has just gone
 			return
-	if debris.mass < HEAVY:
-		return
 	var total := 0.0
 	for i in state.get_contact_count():
 		total += state.get_contact_impulse(i).length()
-	if total <= 0.0:
+	if debris.mass < HEAVY or total <= 0.0:
 		return
 	var feet := PackedInt32Array()
 	for i in state.get_contact_count():
@@ -551,6 +550,7 @@ func _take_impact(debris: Debris, impact: Dictionary) -> void:
 		_hurt(structure, at.y, point, energy * 0.5, radius)
 		var gained := debris.mass / (debris.mass + structure.total_mass) * 0.6
 		_topple(structure, point, (impact.was as Vector3) * gained)
+		Notch.lean(structure, debris, point)
 	elif _debris_of.has(impact.other):
 		energy *= 0.6
 		_push_frozen(_debris_of[impact.other], debris, impact)

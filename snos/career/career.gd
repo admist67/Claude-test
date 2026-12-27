@@ -78,10 +78,11 @@ static func _static_init() -> void:
 	read()
 
 
+## Of all places, in the order of their numbers.
 static func orders() -> Array[Order]:
 	if _orders.is_empty():
-		for i in VillageOrders.LIST.size():
-			_orders.append(Order.new(VillageOrders.LIST[i], VillageOrders.MAP, i + 1))
+		for place in District.all():
+			_orders.append_array(place.orders)
 	return _orders
 
 
@@ -148,20 +149,26 @@ static func done_count() -> int:
 	return orders().filter(is_done).size()
 
 
-## Done ones can be done again; of the others the first few wait. In the beginning it is only one,
-## so that there is nothing to choose before the first blow.
+## Done ones can be done again; of the others the first few of every open place wait. In the
+## beginning it is only one, so that there is nothing to choose before the first blow.
 static func is_open(order: Order) -> bool:
 	if order.side:
 		return SideJobs.is_open()
 	return is_done(order) or Advice.orders_before(order) == 0
 
 
-## The first one that is still to be done, or null when all are.
+## The first open one that is still to be done, or null when all are. What is paid one by one waits
+## until nothing else is left.
 static func next() -> Order:
+	var left_over: Order
 	for order in orders():
-		if not is_done(order):
+		if is_done(order) or not is_open(order):
+			continue
+		if order.each == 0:
 			return order
-	return null
+		if left_over == null:
+			left_over = order
+	return left_over
 
 
 ## What the handed over work is worth now. `met` tells of every bonus whether it was earned.
@@ -217,6 +224,7 @@ static func forget() -> void:
 	_owned = [FIRST_TOOL]
 	Mods.take_saved({})
 	SideJobs.take_saved({})
+	Finds.take_saved([])
 	_done.clear()
 	_kept = null
 	_chain = 0
@@ -233,6 +241,7 @@ static func read() -> void:
 	_owned = [FIRST_TOOL]
 	Mods.take_saved({})
 	SideJobs.take_saved({})
+	Finds.take_saved([])
 	_done.clear()
 	_kept = null
 	_chain = 0
@@ -264,6 +273,7 @@ static func _take(saved: ConfigFile) -> void:
 				_owned.append(StringName(id))
 	Mods.take_saved(saved.get_value(SECTION, "fitted", {}))
 	SideJobs.take_saved(saved.get_value(SECTION, "side", {}))
+	Finds.take_saved(saved.get_value(SECTION, "finds", []))
 	var done: Variant = saved.get_value(SECTION, DONE, {})
 	if done is Dictionary:
 		for id: Variant in done:
@@ -298,6 +308,7 @@ static func save() -> void:
 	saved.set_value(SECTION, "tools", _owned.map(func(id: StringName) -> String: return String(id)))
 	saved.set_value(SECTION, "fitted", Mods.to_save())
 	saved.set_value(SECTION, "side", SideJobs.to_save())
+	saved.set_value(SECTION, "finds", Finds.to_save())
 	var done := {}
 	for id in _done:
 		done[String(id)] = _done[id]

@@ -1,52 +1,18 @@
 """What does not break in the yard of the brigade: python base_things.py OUT.glb
 The steel rack with the board for the tools, the wall for the trophies, the trophies themselves (t_<order>), their numbers
 (n_<i>, brass ones are the same plates in another paint) and the lamps. Everything stands before its board: front to -Y,
-the ground is z 0 and the middle of the board x 0; a trophy has its origin where it is hung or stood."""
+the ground is z 0 and the middle of the board x 0; a trophy has its origin where it is hung or stood. The walls for the
+brickworks and the building site and what came from there: base_trophies.py, the tea table: base_nook.py."""
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import bmesh
-from mathutils import Matrix, Vector
+from mathutils import Vector
+from base_kit import BOARD, DARK, IRON, OLD, R, RUST, SHEET, T, boards, face, out, picture, rad, ring, tin_lamp, up
+from base_nook import nook
+from base_trophies import places, trophies
 from kit import bake_ao, export
 from smooth import Machine, fillet
-
-R, T = Matrix.Rotation, Matrix.Translation
-rad = math.radians
-OLD, DARK, RUST, BOARD, IRON = "wood_old", "steel_dark", "rust", "board_dark", "iron"
-SHEET = 1024
-face = R(rad(-90), 4, "Z")        # a plate drawn as (x, z) that looks to -Y: thick from -x0 to -x1
-
-
-def up(x, y, z): return T((x, y, z)) @ R(rad(90), 4, "X")      # turned parts: axis up
-def out(x, y, z): return T((x, y, z)) @ R(rad(180), 4, "Z")    # axis towards the one who looks
-
-
-def ring(m, part, mat, middle, r, thick, turn=None, sides=32, tube=10):
-    """A torus round the Y axis."""
-    line = [(r + thick * math.cos(a), thick * math.sin(a)) for a in [i * math.tau / tube for i in range(tube + 1)]]
-    return m.turned(part, mat, line, T(middle) @ (turn or Matrix.Identity(4)), sides)
-
-
-def picture(m, part, surface, box, x0, x1, z0, z1, y):
-    """A piece of a painted sheet, `box` in its pixels from the upper left corner."""
-    bm = bmesh.new(); vs = [bm.verts.new(p) for p in ((x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1))]; bm.faces.new(vs)
-    ob = m._keep(part, bm, surface, None, False)
-    u0, v1, u1, v0 = box[0] / SHEET, 1 - box[1] / SHEET, box[2] / SHEET, 1 - box[3] / SHEET
-    for i, c in zip(ob.data.polygons[0].loop_indices, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))): ob.data.uv_layers[0].data[i].uv = c
-    return ob
-
-
-def boards(m, part, x0, x1, z0, z1, n, y=0.0, thick=0.03):
-    """Lying planks, painted dark so that chalk shows."""
-    h = (z1 - z0) / n
-    for i in range(n): m.block(part, BOARD, ((x0 + x1) / 2, y + thick / 2, z0 + (i + 0.5) * h), (x1 - x0, thick, h - 0.006), 0.004, 1)
-
-
-def tin_lamp(m, part, x, y, z, out_by=0.55):
-    """A tin shade on a bent pipe: comes over the edge of the board and shines down on it."""
-    m.pipe(part, DARK, [(x, y, z - 0.25), (x, y, z + 0.22), (x, y - out_by, z + 0.30), (x, y - out_by, z + 0.16)], 0.014, 8, 0.12, 5)
-    m.turned(part, "machine_green", [(0.030, 0.17), (0.045, 0.15), (0.05, 0.10), (0.17, 0.0), (0.175, -0.005), (0.165, 0.0), (0.045, 0.092), (0.0, 0.10)], up(x, y - out_by, z), 22)
-
 
 # ---------------------------------------------------------------- boards
 
@@ -265,15 +231,18 @@ def houses(m):
 
 
 def numbers(m):
-    """The plates with the numbers of the orders; n_<i> hangs under the i-th trophy."""
-    for i in range(9):
-        p = f"n_{i + 1}"; m.block(p, "zinc", (0, -0.006, 0), (0.25, 0.012, 0.178), 0.002, 1)
-        picture(m, p, "sign_base", (i * 112 + 2, 752, i * 112 + 110, 827), -0.123, 0.123, -0.087, 0.087, -0.0125)
+    """The plates with the numbers of the orders: n_<i> hangs under the i-th trophy, b_<i> is of brass."""
+    for i in range(25):
+        for kind, top in (("n", 0), ("b", 240)):
+            p = f"{kind}_{i + 1}"; m.block(p, "zinc", (0, -0.006, 0), (0.25, 0.012, 0.178), 0, 1)
+            x, y = i % 9 * 112, top + i // 9 * 80
+            picture(m, p, "sign_plates", (x + 2, y + 2, x + 110, y + 77), -0.123, 0.123, -0.087, 0.087, -0.0125)
 
 
 def things():
     m = Machine()
-    rack(m); wall(m); lamps(m); shed(m); birches(m); izba(m); fences(m); barn(m); tub(m); tower(m); houses(m); numbers(m)
+    rack(m); wall(m); lamps(m); shed(m); birches(m); izba(m); fences(m); barn(m); tub(m); tower(m); houses(m)
+    places(m); trophies(m); nook(m); numbers(m)
     return m.finish()
 
 
@@ -287,4 +256,4 @@ if __name__ == "__main__":
     bpy.context.view_layer.update()
     os.makedirs(os.path.dirname(os.path.abspath(sys.argv[1])), exist_ok=True)
     export(sys.argv[1], objs)
-    print({o.name: len(o.data.polygons) for o in objs})
+    print({o.name: len(o.data.polygons) for o in objs if o.name[1] != '_' or o.name[0] == 't'})

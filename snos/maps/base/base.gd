@@ -156,7 +156,8 @@ func _add_to_view(thing: Array) -> void:
 		_skins[thing[0]] = skin
 		_outlines[thing[0]] = outline(skin)
 	var at := place_of(thing)
-	_still.add_building(_skins[thing[0]], paints[thing[4]], at)
+	var plain: AABB = _outlines[thing[0]] if thing[0] in BaseLayout.BLOCKS else AABB()
+	_still.add_building(_skins[thing[0]], paints[thing[4]], at, plain)
 	var box := at * _outlines[thing[0]]
 	_settle(thing[0], box)
 	if mirrored.has(thing[0]) and _kinds.size() < MIRRORS:
@@ -164,8 +165,10 @@ func _add_to_view(thing: Array) -> void:
 		_boxes.append(box)
 
 
-## Nothing of what is behind the camera or beside its narrowest look.
+## Nothing of what is behind the camera or beside its narrowest look, nor the gate it looks over.
 func _is_in_view(thing: Array) -> bool:
+	if thing == BaseLayout.GATE:
+		return false
 	for view: Array in BaseLayout.VIEWS.values():
 		var eyes: Vector3 = view[0]
 		var way: Vector3 = ((view[1] - eyes) * Vector3(1, 0, 1)).normalized()
@@ -211,14 +214,29 @@ func _light_up(thing: Array, holder: Structure) -> void:
 				_lights.hang(at, lamp[3], lamp[4], mask, rider)
 
 
-## The lamps on the trophy wall. Its mesh is one, so one light before it does for all three.
+## The lamps over the walls with trophies, one light before each wall for all of them, and the one
+## over the tea table.
 func _light_boards() -> void:
-	for x: float in [-3.2, 0.0, 3.2]:
-		var at := BaseEarned.wall() * Transform3D(Basis.IDENTITY, Vector3(x, 3.06, 0.43))
-		_lights.burn(at, 0.045, 0.9)
-	var mask := YardLights.FIRM | (0 if is_view else YardLights.LIT)
-	var before := BaseEarned.wall() * Transform3D(Basis.IDENTITY, BaseLayout.WALL_LIGHT_AT)
-	_lights.shine(before, BaseLayout.WALL_LIGHT, mask)
+	var places := District.all()
+	for i in places.size():
+		var spec := BaseShelf.WALLS[places[i].map]
+		if not places[i].is_open():
+			continue
+		var wall := BaseEarned.wall(places[i].map)
+		var foot: Vector2 = spec.lamp_at
+		for x: float in spec.lamps:
+			var bulb := Vector3(x, foot.x, foot.y + 0.55)
+			_lights.burn(wall * Transform3D(Basis.IDENTITY, bulb), 0.045, 0.0)
+		var before := wall * Transform3D(Basis.IDENTITY, BaseLayout.WALL_LIGHT_AT)
+		_lights.shine(before, BaseLayout.WALL_LIGHT, BaseLayout.WALL_POOL, _layers_of(i))
+	var over := BaseEarned.nook() * Transform3D(Basis.IDENTITY, BaseNook.LAMP)
+	var light := BaseLayout.NOOK_LIGHT
+	_lights.hang(over, light, BaseLayout.NOOK_POOL, _layers_of(places.size()))
+
+
+## In the view every light keeps to its own things.
+func _layers_of(place: int) -> int:
+	return BaseEarned.layer_of(place) | (0 if is_view else YardLights.LIT)
 
 
 ## Bulbs from post to post; `ends` of the layout say which things hold them and where.
@@ -230,6 +248,8 @@ func _hang_garland() -> void:
 
 
 func _end_of(number: int, spot: Vector3) -> Dictionary:
+	if number == BaseLayout.TO_NOOK:
+		return {"point": BaseEarned.nook() * spot}
 	var thing: Array = BaseLayout.YARD_THINGS[number]
 	if is_view:
 		return {"point": place_of(thing) * spot}
@@ -245,19 +265,16 @@ func _leave_unlit() -> void:
 
 ## Neither grass nor ruts under what does not break.
 func _clear_for_earned() -> void:
-	for spot: Array in [
-		[BaseEarned.wall(), Rect2(-5, -0.3, 10, 1.4)],
-		[BaseEarned.digger(), Rect2(-1.6, -2.4, 3.2, 5)]
-	]:
-		var place: Transform3D = spot[0]
-		var foot: Rect2 = spot[1]
-		var at := (
-			place
-			* AABB(
-				Vector3(foot.position.x, 0, foot.position.y), Vector3(foot.size.x, 0.1, foot.size.y)
-			)
-		)
-		_plan.take(Rect2(at.position.x, at.position.z, at.size.x, at.size.z))
+	_clear(BaseEarned.digger(), Rect2(-1.6, -2.4, 3.2, 5))
+	_clear(BaseEarned.nook(), BaseLayout.NOOK_FOOT)
+	for map in BaseShelf.WALLS:
+		_clear(BaseEarned.wall(map), BaseShelf.WALLS[map].foot)
+
+
+func _clear(place: Transform3D, foot: Rect2) -> void:
+	var low := Vector3(foot.position.x, 0, foot.position.y)
+	var at := place * AABB(low, Vector3(foot.size.x, 0.1, foot.size.y))
+	_plan.take(Rect2(at.position.x, at.position.z, at.size.x, at.size.z))
 
 
 ## Trees outside the fence. They are only a view, nobody gets there.

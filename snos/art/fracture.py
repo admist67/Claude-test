@@ -141,6 +141,7 @@ class Structure:
         self.fuel = 0  # joules it goes off with when broken
         self.frame = False  # floors on columns: a collapse goes up through all of them
         self.mast = False  # goes over whole like a chimney, however far its arms reach
+        self.legs = False  # a bridge: comes down as soon as one end has no legs any more
 
     def _kit(self):
         self.seed += 1
@@ -333,6 +334,7 @@ class Structure:
         if self.fuel: info["fuel"] = self.fuel
         if self.frame: info["frame"] = True
         if self.mast: info["mast"] = True
+        if self.legs: info["legs"] = True
         json.dump(info, open(f"{folder}/{self.name}.json", "w"))
         open(f"{folder}/{self.name}.bin", "wb").write(zlib.compress(bytes(blob), 9))
         if not self.name.endswith("_far"):  # those are only looked at

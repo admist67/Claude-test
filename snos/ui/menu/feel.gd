@@ -13,6 +13,7 @@ const SOUNDS := {
 	&"stamp": preload("res://audio/stamp_0.wav"),
 	&"coin": preload("res://audio/coin_0.wav"),
 	&"bought": preload("res://audio/bought_0.wav"),
+	&"found": preload("res://audio/found_0.wav"),
 }
 const GIVES := 0.96
 

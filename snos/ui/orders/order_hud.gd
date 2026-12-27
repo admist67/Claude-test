@@ -4,6 +4,9 @@ extends Control
 
 const TOP := 20.0
 
+## Of a hidden thing nearby, see Search.
+var find := FindChip.new()
+
 var _plate := OrderPlate.new()
 var _markers := Markers.new()
 
@@ -13,6 +16,7 @@ func _ready() -> void:
 	_markers.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(_markers)
 	add_child(_plate)
+	add_child(find)
 	resized.connect(_put_plate)
 	_put_plate()
 
@@ -21,6 +25,7 @@ func start(foreman: Foreman) -> void:
 	visible = true
 	_markers.clear()
 	_plate.start(foreman)
+	_put_plate()
 	tell(foreman)
 
 
@@ -59,3 +64,4 @@ func praise() -> void:
 
 func _put_plate() -> void:
 	_plate.position = Vector2(roundf((size.x - OrderPlate.WIDE) * 0.5), TOP)
+	find.position = _plate.position + Vector2.DOWN * (_plate.depth() + OrderPlate.GAP)

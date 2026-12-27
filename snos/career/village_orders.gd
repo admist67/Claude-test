@@ -7,6 +7,15 @@ extends RefCounted
 ## the big part comes down: nobody has to look for the last boards.
 
 const MAP := &"village"
+## See District.
+const PLACE := {
+	"map": MAP,
+	"title": "Липовка",
+	"done_words": "Липовка сдана",
+	"middle": Vector2(-32, 0),
+	"shot": Vector2(150, 125),
+	"fit": Vector2(128, 68),
+}
 
 const LIST: Array[Dictionary] = [
 	{

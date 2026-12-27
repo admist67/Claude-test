@@ -106,7 +106,7 @@ func _add_main(list: Control) -> void:
 	var sum := _bill.pay
 	if order.each:
 		sum = _bill.total() - _bill.scrap
-		words = "Домов снесено: %d" % maxi(_bill.things, sum / order.each)
+		words = "Снесено: %d" % maxi(_bill.things, sum / order.each)
 	elif _bill.chain:
 		words = "Частей с одного удара: %s" % Money.number(_bill.chain)
 	_add(list, words, sum, TickRow.Mark.DONE if sum else TickRow.Mark.PAID, true)
@@ -147,18 +147,18 @@ func refresh() -> void:
 			words += " Хватает на %s." % ToolCards.of(wanted).buy
 		elif Career.can_buy(mod):
 			words += " Хватает на доработку «%s»." % Mods.of(mod).title
-	elif _is_new() and _bill.order.id == Digger.PARTS[0].order:
-		words = "На базе прибавилось: %s, и первая часть экскаватора." % _trophy()
+	elif _is_new() and _news():
+		words = _news()
 	elif Career.done_count() == SideJobs.AFTER and SideJobs.done() == 0:
 		words += " Соседние сёла прослышали о вас: загляните в «Подработку»."
 	elif Career.next() == null and extra.x >= extra.y:
-		words = "Липовка сдана полностью. Все премии ваши."
+		words = "Все наряды сданы. Все премии ваши."
 	elif Career.next() == null:
 		words = "Все наряды сданы. Недостающие премии можно добрать в любой день."
 	elif Career.can_buy(wanted):
 		words += " Хватает на %s." % ToolCards.of(wanted).buy
 	elif _is_new():
-		words += " На базе прибавилось: %s." % _trophy()
+		words += " На базе прибавилось: «%s»." % _trophy()
 	_now.text = words
 
 
@@ -168,10 +168,22 @@ func _is_new() -> bool:
 
 
 func _trophy() -> String:
-	for trophy: Dictionary in Trophies.list():
-		if trophy.order == _bill.order.id:
-			return "«%s»" % trophy.title
-	return "новая вещь"
+	return Trophies.from(_bill.order).title
+
+
+## What only the big ones bring: a part of the excavator, another place.
+func _news() -> String:
+	var words := ""
+	var part := Digger.part_from(_bill.order)
+	if part:
+		words = "На базе прибавилось: «%s» и часть экскаватора, " % _trophy()
+		words += part.title.to_lower() + "."
+	if Digger.count() == Digger.PARTS.size() and part:
+		words += " Он собран."
+	var place := Advice.opened_by(_bill.order)
+	if place:
+		words += " Открыто новое место: %s." % place.title.to_lower()
+	return words
 
 
 func _ways() -> Control:

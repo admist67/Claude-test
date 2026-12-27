@@ -1,7 +1,7 @@
 class_name CheckOnly
 extends Check
 ## Nothing but one tool, `tool`, or one modification, `mod`, may be used until the goal is reached,
-## or anything except some tools, `not`.
+## or anything except some tools and modifications, `not`.
 
 
 func _begin() -> void:
@@ -23,4 +23,4 @@ func _is_allowed(by: PlayerTool) -> bool:
 		return by.mod == line.mod
 	if line.has("tool"):
 		return by.id == line.tool
-	return by.id not in line.not
+	return by.mod == &"iron" or (by.id not in line.not and by.mod not in line.not)

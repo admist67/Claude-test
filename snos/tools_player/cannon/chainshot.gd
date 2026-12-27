@@ -82,7 +82,7 @@ func _sweep(way: Vector3) -> Array[Dictionary]:
 		var query := PhysicsRayQueryParameters3D.create(from, from + way, MASK, _passed)
 		var hit := space.intersect_ray(query)
 		# The ground and the like are only met with the middle, a barrel is not.
-		if hit.is_empty() or (line != 0 and hit.collider and not hit.collider is Keg):
+		if hit.is_empty() or (line != 0 and hit.collider and not hit.collider is Thing):
 			continue
 		hit.far = from.distance_to(hit.position)
 		hit.aside = absi(line)

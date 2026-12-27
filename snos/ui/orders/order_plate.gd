@@ -44,6 +44,11 @@ func start(foreman: Foreman) -> void:
 	queue_redraw()
 
 
+## How far down it reaches: without bonuses there is nothing under it.
+func depth() -> float:
+	return HIGH if _chips.is_empty() else HIGH + GAP + CHIP
+
+
 ## A few times a second; draws only what is new.
 func tell(foreman: Foreman) -> void:
 	var goal := foreman.goal

@@ -2,7 +2,9 @@ class_name SurfaceLibrary
 extends RefCounted
 ## Looks of all solids by the name their models use.
 
-const SPECIAL: Array[String] = ["ground", "leaves", "grass", "glass", "wire", "ceramic", "plant"]
+const SPECIAL: Array[String] = [
+	"ground", "leaves", "grass", "glass", "wire", "ceramic", "plant", "flash"
+]
 const TEXTURES := "res://materials/textures/"
 ## name -> texture set, tint, saturation, extra shader parameters.
 const SURFACES := {
@@ -136,9 +138,9 @@ const SURFACES := {
 	"brick_silicate": ["brick_silicate", Color(1.0, 0.98, 0.95), 0.9, {}],
 	"block": ["block", Color(0.92, 0.92, 0.90), 0.9, {}],
 	"tape": ["concrete", Color(0.10, 0.10, 0.11), 1.0, {"splash": 0.0}],
-	# The yard of the brigade: what is written there, and on brass if all premiums were won.
+	# The yard of the brigade: what is written on its boards, and on the trophies and their plates.
 	"sign_base": ["sign_base", Color(1, 1, 1), 1.0, {"splash": 0.0}],
-	"sign_brass": ["sign_brass", Color(1.15, 1.10, 1.0), 1.1, {"splash": 0.0}],
+	"sign_plates": ["sign_plates", Color(1.04, 1.02, 0.98), 1.0, {"splash": 0.0}],
 	"chalk": ["concrete", Color(1.9, 1.88, 1.78), 0.2, {"splash": 0.0, "uv_scale": 3.0}],
 	"board_dark": ["paint", Color(0.19, 0.25, 0.23), 0.8, {"splash": 0.0}],
 	"bath": ["concrete", Color(1.12, 1.10, 1.02), 0.35, {"splash": 0.15, "uv_scale": 1.5}],
@@ -153,7 +155,65 @@ const SURFACES := {
 	"glove":
 	["concrete", Color(0.62, 0.42, 0.24), 1.6, {"splash": 0.0, "uv_scale": 4.0, "bump": 1.6}],
 	"sleeve": ["concrete", Color(0.22, 0.30, 0.36), 1.4, {"splash": 0.0, "uv_scale": 6.0}],
+	# The finds. They shine: whatever begins with this word is drawn by the polished shader.
+	"find_brass":
+	["concrete", Color(0.80, 0.52, 0.18), 0.4, {"splash": 0.0, "uv_scale": 2.0, "cast_metal": 1.0}],
+	"find_gilt":
+	["concrete", Color(0.90, 0.62, 0.24), 0.4, {"splash": 0.0, "uv_scale": 2.0, "enamel": 0.8}],
+	"find_bronze":
+	["concrete", Color(0.23, 0.14, 0.07), 0.6, {"splash": 0.0, "uv_scale": 3.0, "enamel": 0.6}],
+	"find_nickel":
+	["concrete", Color(0.72, 0.72, 0.74), 0.2, {"splash": 0.0, "uv_scale": 3.0, "cast_metal": 1.0}],
+	"find_steel":
+	["concrete", Color(0.34, 0.35, 0.37), 0.4, {"splash": 0.0, "uv_scale": 1.5, "cast_metal": 0.7}],
+	"find_black": ["concrete", Color(0.022, 0.022, 0.024), 0.3, {"splash": 0.0, "enamel": 1.0}],
+	"find_cherry": ["concrete", Color(0.40, 0.030, 0.026), 0.4, {"splash": 0.0, "enamel": 1.0}],
+	"find_cream":
+	["concrete", Color(0.80, 0.70, 0.50), 0.5, {"splash": 0.0, "bump": 0.4, "enamel": 0.95}],
+	"find_porcelain": ["concrete", Color(0.92, 0.90, 0.85), 0.3, {"splash": 0.0, "enamel": 1.0}],
+	"find_veneer":
+	[
+		"wood_raw",
+		Color(0.46, 0.235, 0.115),
+		0.9,
+		{"splash": 0.0, "uv_scale": 2.6, "bump": 0.5, "enamel": 0.42}
+	],
+	"find_deck":
+	[
+		"wood_raw",
+		Color(0.98, 0.70, 0.38),
+		0.9,
+		{"splash": 0.0, "uv_scale": 3.0, "bump": 0.4, "enamel": 0.35}
+	],
+	"find_wood": ["wood_raw", Color(0.60, 0.37, 0.20), 0.9, {"splash": 0.0, "enamel": 0.20}],
+	"find_plank": ["wood_old", Color(0.92, 0.78, 0.62), 0.9, {"splash": 0.0}],
+	"find_leather":
+	["concrete", Color(0.13, 0.065, 0.035), 1.0, {"splash": 0.0, "uv_scale": 5.0, "enamel": 0.45}],
+	"find_clay": ["concrete", Color(0.62, 0.25, 0.10), 0.8, {"splash": 0.0, "enamel": 0.75}],
+	"find_biscuit": ["concrete", Color(0.90, 0.52, 0.34), 0.6, {"splash": 0.0}],
+	"find_bib": ["concrete", Color(0.92, 0.84, 0.70), 0.4, {"splash": 0.0, "enamel": 0.85}],
+	"find_nose": ["concrete", Color(0.52, 0.12, 0.09), 0.4, {"splash": 0.0, "enamel": 1.0}],
+	"find_eye": ["concrete", Color(0.62, 0.55, 0.07), 0.4, {"splash": 0.0, "enamel": 1.0}],
+	"find_paper":
+	["concrete", Color(0.95, 0.90, 0.78), 0.4, {"splash": 0.0, "bump": 0.3, "enamel": 0.7}],
+	"find_cloth":
+	["concrete", Color(0.60, 0.44, 0.26), 0.9, {"splash": 0.0, "uv_scale": 6.0, "bump": 1.6}],
+	"find_dial":
+	["concrete", Color(1.0, 0.80, 0.46), 0.4, {"splash": 0.0, "bump": 0.2, "enamel": 1.0}],
+	"find_soot": ["concrete", Color(0.13, 0.10, 0.08), 0.6, {"splash": 0.0}],
+	"find_rust": ["rust", Color(0.58, 0.46, 0.40), 0.8, {"splash": 0.0, "metal": 0.10}],
+	"find_brick":
+	["concrete", Color(0.66, 0.27, 0.16), 1.0, {"splash": 0.0, "uv_scale": 3.0, "bump": 1.5}],
+	"find_brick_dark":
+	["concrete", Color(0.46, 0.17, 0.11), 1.0, {"splash": 0.0, "uv_scale": 3.0, "bump": 1.5}],
+	"find_brick_pale":
+	["concrete", Color(0.82, 0.42, 0.26), 1.0, {"splash": 0.0, "uv_scale": 3.0, "bump": 1.5}],
+	"find_glove":
+	["concrete", Color(0.78, 0.74, 0.64), 0.9, {"splash": 0.0, "uv_scale": 6.0, "bump": 1.6}],
+	"find_boat_blue": ["paint", Color(0.13, 0.36, 0.50), 1.0, {"splash": 0.0, "enamel": 0.15}],
+	"find_boat_white": ["paint", Color(0.92, 0.90, 0.82), 1.0, {"splash": 0.0, "enamel": 0.15}],
 }
+const POLISHED := "find_"
 
 static var _solids: Dictionary[String, Material] = {}
 static var _held: Dictionary[String, ShaderMaterial] = {}
@@ -164,7 +224,8 @@ static func solid(surface: String) -> Material:
 	if not _solids.has(surface):
 		_solids[surface] = _special(surface)
 		if _solids[surface] == null:
-			_solids[surface] = _make(surface, load("res://materials/surface.gdshader"))
+			var look := "polished" if surface.begins_with(POLISHED) else "surface"
+			_solids[surface] = _make(surface, load("res://materials/%s.gdshader" % look))
 	return _solids[surface]
 
 
@@ -241,14 +302,10 @@ static func _special(surface: String) -> Material:
 			leaves.shader = load("res://materials/foliage.gdshader")
 			leaves.set_shader_parameter("albedo_map", load(TEXTURES + "leaves_a.webp"))
 			return leaves
-		"grass":
-			var grass := ShaderMaterial.new()
-			grass.shader = load("res://materials/grass.gdshader")
-			return grass
-		"plant":
-			var plant := ShaderMaterial.new()
-			plant.shader = load("res://materials/plant.gdshader")
-			return plant
+		"grass", "plant", "flash":
+			var own := ShaderMaterial.new()
+			own.shader = load("res://materials/%s.gdshader" % surface)
+			return own
 		"glass":
 			return _plain(Color(0.10, 0.13, 0.14, 0.72), 0.04)
 		"wire":

@@ -1,8 +1,9 @@
 extends SceneTree
 ## Draws the pictures of the brigade in the game itself and writes them to career/pictures/:
-##   render_orders.gd -- FOLDER orders [id …]    the place of each order, <id>.webp
-##   render_orders.gd -- FOLDER plan             the village from the air, plan_village.webp
-## FOLDER gets the same pictures as PNG. A new order only needs a line in VIEWS.
+##   render_orders.gd -- FOLDER MAP orders [id …]    the place of each order, <id>.webp
+##   render_orders.gd -- FOLDER MAP plan             MAP from the air, plan_MAP.webp
+## MAP is village, factory or site. FOLDER gets the same pictures as PNG. A new order only needs a
+## line in VIEWS.
 
 const PICTURES := "res://career/pictures/"
 const SIZE := Vector2i(1920, 864)
@@ -19,14 +20,32 @@ const VIEWS := {
 	&"chain": [Vector3(8.2, 1.9, -44.0), Vector3(18.5, 4.8, -36.0)],
 	&"tower": [Vector3(-4.5, 2.2, -27.0), Vector3(14.0, 6.0, -23.4)],
 	&"houses": [Vector3(0.4, 3.4, -10.0), Vector3(-1.2, 2.6, -60.0)],
+	&"gatehouse": [Vector3(2.4, 1.9, 40.2), Vector3(-5.6, 2.3, 35.0)],
+	&"silos": [Vector3(-43.0, 1.9, -1.5), Vector3(-31.0, 5.5, -12.0)],
+	&"gantry": [Vector3(19.5, 2.0, 27.0), Vector3(32.5, 4.6, 18.0)],
+	&"fuel": [Vector3(18.6, 1.9, -38.6), Vector3(31.0, 2.6, -41.6)],
+	&"kiln": [Vector3(-5.5, 2.4, -27.5), Vector3(14.0, 5.0, -20.0)],
+	&"office": [Vector3(-13.5, 1.9, 35.0), Vector3(-18.5, 5.2, 18.0)],
+	&"stack": [Vector3(1.5, 2.2, 25.0), Vector3(3.0, 12.0, -5.0)],
+	&"works": [Vector3(-35.0, 3.0, -29.0), Vector3(-20.0, 5.0, -22.0)],
+	&"huts": [Vector3(2.8, 4.7, 34.6), Vector3(21.0, 1.5, 40.8)],
+	&"scaffolds": [Vector3(15.2, 2.0, -5.6), Vector3(28.4, 4.7, -12.4)],
+	&"wing": [Vector3(20.6, 2.1, 4.8), Vector3(33.0, 4.2, -10.4)],
+	&"donor": [Vector3(-30.5, 1.5, -39.6), Vector3(-23.0, 1.6, -45.8)],
+	&"crane": [Vector3(20.0, 2.0, 14.0), Vector3(7.0, 16.0, -22.0)],
+	&"frame": [Vector3(-4.6, 2.4, -33.6), Vector3(14.0, 5.6, -45.0)],
+	&"highrise": [Vector3(0.6, 2.2, 11.5), Vector3(-14.6, 13.4, -24.0)],
+	&"leftovers": [Vector3(-45.0, 2.6, 7.5), Vector3(-33.0, 3.6, 2.5)],
 }
-## The plan: metres across, see OrderPlan, and how it is toned down so that the numbers stand out.
-const PLAN_SIZE := Vector2i(1800, 1500)
+## The plan: units a metre, see District, and how it is toned down so that the numbers stand out.
+const PLAN_SCALE := 12.0
+## Every place gets the same light, whatever the weather there: `LIGHT` is the mean grey.
 const COLOR := 0.4
-const GAMMA := 0.62
+const LIGHT := 0.44
 const TINT := Color(0.80, 0.76, 0.70)
 
 var _folder := ""
+var _place: District
 var _game: Game
 var _camera := Camera3D.new()
 
@@ -39,15 +58,16 @@ func _run() -> void:
 	await process_frame
 	var args := Array(OS.get_cmdline_user_args())
 	_folder = args.pop_front()
+	_place = District.of(StringName(args.pop_front()))
 	var what: String = args.pop_front()
-	root.size = PLAN_SIZE if what == "plan" else SIZE
+	root.size = Vector2i(_place.shot * PLAN_SCALE) if what == "plan" else SIZE
 	root.msaa_3d = Viewport.MSAA_4X
 	root.add_child(_camera)
 	await _open()
 	if what == "plan":
 		await _draw_plan()
 	else:
-		for order in Career.orders():
+		for order in _place.orders:
 			if args.is_empty() or String(order.id) in args:
 				await _draw_order(order)
 	# Leaving in the usual way sometimes hangs in the software renderer.
@@ -58,7 +78,7 @@ func _open() -> void:
 	RenderingServer.render_loop_enabled = false
 	_game = load("res://scenes/game.tscn").instantiate()
 	for card in Atlas.cards():
-		if card.id == VillageOrders.MAP:
+		if card.id == _place.map:
 			_game.map_scene = load(card.scene)
 	root.add_child(_game)
 	_game.get_node("FrameKeeper").process_mode = Node.PROCESS_MODE_DISABLED
@@ -75,7 +95,12 @@ func _open() -> void:
 
 func _draw_order(order: Order) -> void:
 	var lane: Lane
-	for structure in Order.find(_game.demolition, order.away):
+	var gone := order.away.duplicate()
+	# What is over and done with by then.
+	for other in _place.orders:
+		if other.id == order.after or (order.each and other != order):
+			gone.append_array(other.targets + other.leans)
+	for structure in Order.find(_game.demolition, gone):
 		_game.demolition.clear_away(structure)
 	if order.lane:
 		lane = Lane.new(order.lane)
@@ -94,22 +119,28 @@ func _draw_plan() -> void:
 	for many: MultiMeshInstance3D in _game.find_children("*", "MultiMeshInstance3D", true, false):
 		many.visibility_range_end = 0.0
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_camera.size = OrderPlan.SHOT.y
+	_camera.size = _place.shot.y
 	_camera.near = 1.0
 	_camera.far = 200.0
 	# The street runs from left to right, as one comes in.
-	var middle := Vector3(OrderPlan.MIDDLE.y, 90, OrderPlan.MIDDLE.x)
+	var middle := Vector3(_place.middle.y, 90, _place.middle.x)
 	_camera.global_transform = Transform3D(Basis(Vector3.FORWARD, Vector3.LEFT, Vector3.UP), middle)
 	var picture := await _picture()
 	picture.convert(Image.FORMAT_RGB8)
+	var small := picture.duplicate() as Image
+	small.resize(64, 64, Image.INTERPOLATE_LANCZOS)
+	var sum := 0.0
+	for i in 64 * 64:
+		sum += log(maxf(small.get_pixel(i % 64, i / 64).get_luminance(), 0.01))
+	var gamma := log(LIGHT) / (sum / (64.0 * 64.0))
 	for y in picture.get_height():
 		for x in picture.get_width():
 			var color := picture.get_pixel(x, y)
 			var grey := color.get_luminance()
 			color = Color(grey, grey, grey).lerp(color, COLOR)
-			color = Color(pow(color.r, GAMMA), pow(color.g, GAMMA), pow(color.b, GAMMA)) * TINT
+			color = Color(pow(color.r, gamma), pow(color.g, gamma), pow(color.b, gamma)) * TINT
 			picture.set_pixel(x, y, color)
-	_save(picture, "plan_village")
+	_save(picture, "plan_" + _place.map)
 
 
 func _picture() -> Image:

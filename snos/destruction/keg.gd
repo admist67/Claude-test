@@ -1,9 +1,8 @@
 class_name Keg
-extends RigidBody3D
+extends Thing
 ## A barrel of fuel that the player has put somewhere. It falls with the floor under it; fire, a
 ## blast nearby, a good blow or a hard landing sets it off.
 
-const STEEL: DestructMaterial = preload("res://materials/destruct/metal.tres")
 const ENERGY := 54000.0
 const RADIUS := 2.8
 const PUSH := 12.0

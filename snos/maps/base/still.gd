@@ -1,8 +1,8 @@
 class_name Still
 extends Node3D
-## Many things that never move, drawn as one mesh with one surface for each material, and one more
-## that nobody sees and that only throws the shadow. A yard full of things costs as many draw calls
-## as it has materials.
+## Many things that never move, drawn as one mesh with one surface for all looks that share their
+## textures, and one more that nobody sees and that only throws the shadow. A yard full of things
+## costs as many draw calls as it has pictures.
 
 const NO_SHADOW: Array[String] = ["glass", "leaves"]
 
@@ -30,7 +30,7 @@ static func place_in(root: Node3D, node: Node3D) -> Transform3D:
 
 
 ## Everything a node shows, in the materials it wears.
-func add_node(root: Node3D, at: Transform3D) -> void:
+func add_node(root: Node3D, at: Transform3D, shadow := true) -> void:
 	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		if not _is_shown(piece, root):
 			continue
@@ -44,7 +44,7 @@ func add_node(root: Node3D, at: Transform3D) -> void:
 			var look := piece.get_active_material(i)
 			if alike.has(surface):
 				look = SurfaceLibrary.solid(alike[surface])
-			_add(loose, i, look, place, true)
+			_add(loose, i, look, place, shadow)
 
 
 ## One flat thing without a shadow.
@@ -52,8 +52,9 @@ func add_flat(mesh: Mesh, look: Material, at: Transform3D) -> void:
 	_add(mesh, 0, look, at, false)
 
 
-## A whole building as it stands before anything hits it, `paint` as in ShardCanvas.add().
-func add_building(plan: Blueprint, paint: Dictionary, at: Transform3D) -> void:
+## A whole building as it stands before anything hits it, `paint` as in ShardCanvas.add(). With a
+## `block` that box throws the shadow instead of it.
+func add_building(plan: Blueprint, paint: Dictionary, at: Transform3D, block := AABB()) -> void:
 	if not _read.has(plan.name):
 		var loose := LooseMesh.new()
 		_names[plan.name] = []
@@ -67,7 +68,18 @@ func add_building(plan: Blueprint, paint: Dictionary, at: Transform3D) -> void:
 		surface = paint.get(surface, surface)
 		surface = alike.get(surface, surface)
 		var shadow: bool = _names[plan.name][i][1] == 0 and surface not in NO_SHADOW
+		shadow = shadow and not block.has_volume()
 		_add(_read[plan.name], i, SurfaceLibrary.solid(surface), at, shadow)
+	if block.has_volume():
+		add_shade(block.size, at.translated_local(block.get_center()))
+
+
+## Only the shadow of a box.
+func add_shade(size: Vector3, at: Transform3D) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	_shade.append_from(box, 0, at)
+	_is_empty = false
 
 
 ## Call once after the last add(). The sums are done beside the frames, one mesh goes to the
@@ -124,12 +136,29 @@ func _show(arrays: Array, look: Material, shadow: GeometryInstance3D.ShadowCasti
 
 
 func _add(mesh: Mesh, surface: int, look: Material, at: Transform3D, shadow: bool) -> void:
+	var mix := MixedLook.of(look)
+	if mix:
+		mesh = _numbered(mesh, surface, mix.number(look))
+		surface = 0
+		look = mix.material
 	if not _tools.has(look):
 		_tools[look] = SurfaceTool.new()
 	_tools[look].append_from(mesh, surface, at)
 	if shadow:
 		_shade.append_from(mesh, surface, at)
 		_is_empty = false
+
+
+## The same surface with the line of its look in the second UV.
+static func _numbered(mesh: Mesh, surface: int, line: int) -> LooseMesh:
+	var arrays := mesh.surface_get_arrays(surface)
+	var lines := PackedVector2Array()
+	lines.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+	lines.fill(Vector2(line, 0))
+	arrays[Mesh.ARRAY_TEX_UV2] = lines
+	var made := LooseMesh.new()
+	made.arrays.append(arrays)
+	return made
 
 
 static func _is_shown(node: Node3D, root: Node3D) -> bool:

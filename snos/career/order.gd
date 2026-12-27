@@ -31,7 +31,8 @@ var after := &""
 ## Lines for Check.make(), the goal and the two bonuses. A bonus has `pay` too.
 var goal := {}
 var bonuses: Array[Dictionary] = []
-## What the marker shows: [building, x, z] of the nearest one of this kind.
+## What the marker shows: [building, x, z] of the nearest one of this kind. A fourth number is the
+## share of this one that has to come down where each is paid for: of some most lies flat already.
 var targets: Array = []
 ## What leans on the targets and goes with them once they are paid for.
 var leans: Array = []
@@ -65,7 +66,7 @@ func _init(line: Dictionary, on_map: StringName, place_in_list: int) -> void:
 			bonuses.append(
 				{
 					"kind": &"down",
-					"need": goal.down,
+					"need": target[3] if target.size() > 3 else goal.down,
 					"targets": [target],
 					"text": goal.text,
 					"pay": each

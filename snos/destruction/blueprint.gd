@@ -42,6 +42,8 @@ var fuel := 0.0
 var frame := false
 ## Goes over whole like a chimney, however far its arms reach: a crane.
 var mast := false
+## A bridge on legs: it comes down as soon as one end has none any more, however strong its beams.
+var legs := false
 ## One convex shape per shard, points relative to the shard's centre.
 var shapes: Array[RID] = []
 ## Big shards were cut once more: their pieces, a plan of its own without joints. Shard n breaks into
@@ -146,6 +148,7 @@ func _load(building: String) -> void:
 	fuel = info.get("fuel", 0.0)
 	frame = info.get("frame", false)
 	mast = info.get("mast", false)
+	legs = info.get("legs", false)
 	volume = _floats("volume")
 	fill = _floats("fill")
 	radius = _floats("radius")
@@ -205,7 +208,7 @@ func _make_shapes() -> void:
 		shapes.append(_make_shape(shard))
 		box = box.merge(AABB(center[shard], Vector3.ZERO).grow(radius[shard]))
 		spread = spread.expand(center[shard])
-	slender = mast or spread.size.y > SLENDER * maxf(spread.size.x, spread.size.z)
+	slender = mast or legs or spread.size.y > SLENDER * maxf(spread.size.x, spread.size.z)
 	if slender:
 		_make_cuts()
 
@@ -221,7 +224,7 @@ func _make_cuts() -> void:
 		var y2 := center[bond_b[bond]].y - box.position.y
 		for level in range(ceili(maxf(minf(y1, y2), 1.0)), floori(maxf(y1, y2)) + 1):
 			cuts[level].append(bond)
-			tower = not mast
+			tower = not mast and not legs
 
 
 ## The raw arrays are not needed once the canvas has made its meshes.

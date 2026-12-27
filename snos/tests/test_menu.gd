@@ -289,12 +289,15 @@ func _test_the_shop() -> void:
 	await _press("Orders")
 	var plan: BrigadeScreen = _pages().top()
 	_check(plan.chosen().number == 2, "the next order is chosen")
-	for order in Career.orders():
-		await _press(String(order.id).to_pascal_case())
-		_check(plan.chosen() == order, "a tap on %s chooses it" % order.id)
-		var go: Button = plan.find_child("Go", true, false)
-		_check((go != null) == Career.is_open(order), "%s: the way in is there if open" % order.id)
-		_check_focus("order %s" % order.id)
+	for place in District.all():
+		await _press(String(place.map).to_pascal_case())
+		_check(plan.chosen().map == place.map, "%s has a tab" % place.title)
+		for order in place.orders:
+			await _press(String(order.id).to_pascal_case())
+			_check(plan.chosen() == order, "a tap on %s chooses it" % order.id)
+			var go: Button = plan.find_child("Go", true, false)
+			_check((go != null) == Career.is_open(order), "%s: a way in if open" % order.id)
+			_check_focus("order %s" % order.id)
 	await _press("Shop")
 	_check(_pages().top() is ShopScreen, "the shop opens")
 	var money := Career.money()
@@ -314,7 +317,7 @@ func _test_the_shop() -> void:
 	_check_focus("no other work")
 	for order in Career.orders().slice(0, SideJobs.AFTER):
 		Career._done[order.id] = [] as Array[int]
-	await _press("Orders")
+	await _press("Village")
 	await _press("Beside")
 	_check(plan.chosen() == SideJobs.board()[0], "there is other work then")
 	_check_focus("other work")
@@ -346,6 +349,7 @@ func _test_the_yard() -> void:
 		["Tools", ShopScreen],
 		["Excavator", YardScreen],
 		["Trophies", YardScreen],
+		["Finds", YardScreen],
 		["Orders", BrigadeScreen]
 	]:
 		await _press(way[0])
@@ -355,6 +359,16 @@ func _test_the_yard() -> void:
 		_check(_pages().top() is BaseScreen, "%s leads back" % way[0])
 	_check_focus("the yard")
 	_check(Settings.value("seen_trophies") == Trophies.count(), "what has come home was seen")
+	_check(Settings.value("seen_finds") == Finds.count(), "and what was found")
+	await _press("Trophies")
+	await _press("Factory")
+	_check(
+		(_menu()._view as BaseView)._looks_at == &"factory",
+		"the camera walks to the wall that is told about"
+	)
+	_check_focus("the trophies of the factory")
+	await _press("Back")
+	_check((_menu()._view as BaseView)._looks_at == &"", "and back")
 	var signs: Array[Rect2] = []
 	for one: BaseSign in _pages().top().find_children("*", "BaseSign", true, false):
 		var box := one.get_global_rect()

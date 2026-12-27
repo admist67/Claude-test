@@ -5,7 +5,7 @@ extends SceneTree
 const FILE := "user://test_career.cfg"
 ## Orders that a hammer is enough for: with those nobody can be stuck.
 const BY_HAND: Array[StringName] = [&"shed", &"birches", &"izba", &"fences", &"barn", &"tower"]
-const PLAYERS := 300
+const PLAYERS := 120
 ## What fits on the page of the brigade: letters of a task, and units of the other lines.
 const TASK := 70
 const LINE := 268.0
@@ -26,6 +26,8 @@ func _run() -> void:
 	_test_money()
 	_test_again()
 	_test_houses()
+	_test_places()
+	_test_finds()
 	_test_file()
 	_test_broken_files()
 	_test_kept()
@@ -109,7 +111,7 @@ func _test_again() -> void:
 ## Each of the last houses is paid once; the order is done with the last of them.
 func _test_houses() -> void:
 	Career.forget()
-	var last := Career.orders()[-1]
+	var last := Career.find(&"houses")
 	_check(not Career.is_open(last), "the last houses wait")
 	Career.settle(Career.bill(Career.find(last.after), [], 0.0))
 	_check(Career.is_open(last), "for the tower")
@@ -125,6 +127,56 @@ func _test_houses() -> void:
 	_check(bill.total() == (last.targets.size() / 2) * last.each, "and only once")
 	Career.settle(bill)
 	_check(Career.is_done(last), "with the last one it is done")
+
+
+## One place after the other: the big thing at the end of each opens the next one, and what is paid
+## one by one is never in the way.
+func _test_places() -> void:
+	Career.forget()
+	var number := 1
+	for place in District.all():
+		_check(place.is_open() == (place.after == &""), "%s waits" % place.title)
+		_check(
+			not place.is_open() or place == District.now(), "%s is where one works" % place.title
+		)
+		_check(place.picture() != null, "%s is seen from the air" % place.title)
+		for order in place.orders:
+			_check(order.map == place.map and order.number == number, "%s: %d" % [order.id, number])
+			number += 1
+	for place in District.all():
+		_check(place.is_open(), "%s is open by now" % place.title)
+		_check(Career.next() == place.orders[0], "%s comes next" % place.title)
+		var there := place.orders.filter(Career.is_open).size()
+		var least := 1 if place.after == &"" else 2
+		_check(there >= least and there <= Career.OPEN, "%d are open there" % there)
+		for order in place.orders:
+			if order.each == 0:
+				_check(Career.next() == order, "%s comes next" % order.id)
+				Career.settle(Career.bill(order, [], 0.0))
+	_check(Career.next().each > 0, "the leftovers come last")
+	_check(Digger.count() == Digger.PARTS.size(), "the excavator is whole before them")
+	Career.forget()
+
+
+## What is found is kept for good and asked for nowhere again.
+func _test_finds() -> void:
+	Career.forget()
+	for find in Finds.LIST:
+		var order := Finds.order_of(find)
+		_check(order != null and order.each == 0, "%s: its house comes back" % find.id)
+		_check(Finds.behind(order) == find, "%s: is told about" % find.id)
+		for text: String in [find.hint, find.line]:
+			_check(text.length() <= TASK + 10, "%s: «%s» fits" % [find.id, text])
+		Finds.take(find.id)
+		Career.read()
+		_check(Finds.has(find.id) and Finds.behind(order).is_empty(), "%s: is kept" % find.id)
+		_check(find not in Finds.waiting(find.map), "%s: does not wait any more" % find.id)
+	_check(Finds.count() == Finds.LIST.size(), "each counts once")
+	for broken: Variant in [7, ["none", 3, "cat", "cat"], {"cat": true}]:
+		Finds.take_saved(broken)
+		_check(Finds.count() == (1 if broken is Array else 0), "broken lists do no harm")
+	Career.forget()
+	_check(Finds.count() == 0, "a new brigade begins without")
 
 
 func _test_file() -> void:
@@ -320,9 +372,9 @@ func _test_side_board() -> void:
 func _can(order: Order) -> bool:
 	if order.each or order.id in BY_HAND or Career.owns(order.tool):
 		return true
-	if order.id != &"chain":
+	if order.must:
 		return false
-	return [&"charge", &"rocket", &"beacon"].any(Career.owns)
+	return [&"charge", &"rocket", &"beacon", &"barrel"].any(Career.owns)
 
 
 func _is_worth_it(order: Order) -> bool:

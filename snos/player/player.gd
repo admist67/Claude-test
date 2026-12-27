@@ -109,7 +109,11 @@ func go_home() -> void:
 
 func stand_at(place: Transform3D) -> void:
 	rope = null
+	# As a fixed body: a moving one would hit whatever it touches with the speed of the whole jump.
+	PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_STATIC)
 	global_transform = Transform3D(Basis.IDENTITY, place.origin)
+	force_update_transform()
+	PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_KINEMATIC)
 	velocity = Vector3.ZERO
 	_yaw = place.basis.get_euler().y
 	_pitch = 0.0

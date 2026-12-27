@@ -70,7 +70,7 @@ func cut(found: Dictionary) -> void:
 	(found.wire as Rope).calm = 0.0
 
 
-## Both ends are riders, see Demolition.ride().
+## Both ends are riders, see Demolition.ride(), or only a point of what never moves.
 ## Without a site they are only a view: nothing pulls at them.
 func _ready() -> void:
 	set_physics_process(_site != null)
@@ -133,9 +133,13 @@ func _reset(rope: Rope) -> void:
 func _take_down() -> void:
 	for rope in _ropes:
 		for rider in rope.ends:
-			if rider.held and _site.ride_transform(rider) == null:
+			if rider.held and _way_of(rider) == null:
 				rope.gone = true
 				_drawn = false
+
+
+func _way_of(rider: Dictionary) -> Variant:
+	return _site.ride_transform(rider) if rider.has("structure") else Transform3D.IDENTITY
 
 
 func _physics_process(delta: float) -> void:
@@ -146,7 +150,7 @@ func _physics_process(delta: float) -> void:
 		for rider in rope.ends:
 			if not rider.held:
 				continue
-			var way: Variant = _site.ride_transform(rider)
+			var way: Variant = _way_of(rider)
 			if way == null:
 				rider.held = false
 				pulled = true

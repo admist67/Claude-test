@@ -31,6 +31,7 @@ func _run() -> void:
 	seed(int(given[0]) if given else 9)
 	Settings.file = SETTINGS
 	Settings.read()
+	Settings.change("loud_effects", 0.0)  # hours pass in minutes here, too fast for the mixer
 	Career.file = FILE
 	Career.forget()
 	_finish([&"shed"])
@@ -191,7 +192,7 @@ func _expect(met: bool, what: String) -> void:
 
 ## What the tables name really stands there.
 func _test_names() -> void:
-	for order in Career.orders():
+	for order in District.of(&"village").orders:
 		var lines: Array = order.targets.duplicate()
 		lines += order.leans + order.away
 		for bonus in order.bonuses:

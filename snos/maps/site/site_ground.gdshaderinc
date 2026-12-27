@@ -26,12 +26,12 @@ uniform vec3 dirt_tint : source_color = vec3(1.0);
 #ifdef LAMPS
 // Where lamps shine down on it: x, y, z and how bright. Real lights would cost several times more
 // here, where every pixel of the ground had to ask all of them.
-uniform vec4 lamps[6];
+uniform vec4 lamps[8];
 uniform vec3 lamp_light = vec3(1.0, 0.44, 0.13);
 
 vec3 lamps_at(vec3 at) {
 	float sum = 0.0;
-	for (int i = 0; i < 6; i++) {
+	for (int i = 0; i < 8; i++) {
 		vec3 to = lamps[i].xyz - at;
 		float far = dot(to, to);
 		sum += lamps[i].w * to.y / ((1.0 + 0.28 * far) * sqrt(far));

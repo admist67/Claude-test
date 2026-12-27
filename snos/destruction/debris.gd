@@ -22,10 +22,14 @@ const TIPPING := 0.42
 ## The arms of a crane do not count for more than so many metres of width.
 const MAST := 3.0
 ## A factory chimney: from this height on it turns about its foot, slowly at first, and does not
-## find its balance on the rubble under it before it leans that much, radians.
+## find its balance on the rubble under it before it leans that much, radians. A tower on legs
+## does the same from the second height on.
 const STACK := 13.0
+const ON_LEGS := 6.0
 const STACK_TIPPING := 0.16
 const LEANS := 0.2
+## So far its own stump cannot hold it, wherever its foot catches on the way.
+const GONE := 1.2
 ## Metres per second: a whole tower that got less than this does not mind the push.
 const FEEBLE := 0.2
 
@@ -86,6 +90,8 @@ var on_building := false
 var footprint := AABB()
 ## Squares of the map where the frozen piece is listed, see Demolition._lying.
 var squares := Rect2i()
+## Something else than its own stump holds it.
+var propped := false
 
 ## The axis a chimney turns about while it starts to go over.
 var _over := Vector3.ZERO
@@ -137,7 +143,7 @@ static func gather(
 		wide = minf(wide, MAST)
 	if parent == null and size.size.y > SLENDER * wide:
 		debris._tip(turn)
-	elif parent and debris._height > STACK:
+	elif parent and debris._is_high():
 		debris._over = parent._over
 	debris.spin = debris.spin.limit_length(MOST_SPIN)
 	debris.now = Transform3D(Basis.IDENTITY, middle)
@@ -163,20 +169,37 @@ func _tip(side: Vector3) -> void:
 	if way.length_squared() < 1e-6:
 		way = Vector3(randfn(0.0, 1.0), 0, randfn(0.0, 1.0))
 	var over := Vector3.UP.cross(way.normalized())
-	if _height > STACK:
+	if _is_high():
 		_over = over
 	else:
 		spin += over * TIPPING
 
 
-## Turned about its middle a chimney would kick its own stump away and sit down on the spot.
+func _is_high() -> bool:
+	return _height > (ON_LEGS if structure.blueprint.tower else STACK)
+
+
+## Something else guides it from now on.
+func let_fall() -> void:
+	_over = Vector3.ZERO
+
+
+## Turned about its middle a chimney would kick its own stump away and sit down on the spot. Once it
+## leans enough it falls by itself, unless its foot is caught in the stump.
 func _go_over() -> void:
 	var lean := now.basis.y.angle_to(Vector3.UP)
-	if lean > LEANS:
+	if lean > (LEANS if propped else GONE):
 		_over = Vector3.ZERO
 		return
-	var turning := _over * (STACK_TIPPING + lean)
+	var turning := _over * (STACK_TIPPING + minf(lean, LEANS))
 	var speed := turning.cross(Vector3.UP * _height * 0.5) + Vector3.UP * velocity.y
+	if lean > LEANS:
+		var turns: Vector3 = PhysicsServer3D.body_get_state(
+			body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY
+		)
+		if turns.dot(_over) > STACK_TIPPING:
+			return
+		speed = turning.cross(now.basis.y * _height * 0.5)
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY, turning)
 	PhysicsServer3D.body_set_state(body, PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY, speed)
 

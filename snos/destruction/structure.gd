@@ -22,6 +22,8 @@ const HINGE_STRAIN := 4.0
 const STUB := 0.01
 ## Above this share of its height the arms of a crane and their ropes hold each other.
 const CROWN := 0.75
+## The legs of a bridge are at least so many metres from its middle.
+const SPAN := 4.0
 ## Seconds without a loss after which the next blow starts a collapse of its own.
 const WOUND_HEALS := 2.5
 ## Explosions with no more than so many seconds between them shake a building loose together.
@@ -255,7 +257,9 @@ func is_back(bond: int) -> bool:
 ## joints of the lowest such section, all far overloaded.
 func hinge() -> Dictionary[int, float]:
 	var joints: Dictionary[int, float] = {}
-	if not blueprint.slender or lost_mass < total_mass * FIRST_LOSS:
+	if not blueprint.slender:
+		return joints
+	if lost_mass < total_mass * FIRST_LOSS and notch.shove.is_zero_approx():
 		return joints
 	var levels := blueprint.cuts.size()
 	var above := PackedFloat32Array()
@@ -281,7 +285,7 @@ func hinge() -> Dictionary[int, float]:
 				spots.append(_from_middle(bond_middle[bond]))
 		if sound.is_empty() or above[level] <= total_mass * STUB:
 			continue
-		var way := _overhang(spots, moment[level] / above[level])
+		var way := _overhang(spots, moment[level] / above[level] + notch.shove)
 		if way == Vector2.ZERO:
 			continue
 		if blueprint.mast:  # the next leg gives way too, on the side of the blast
@@ -295,9 +299,11 @@ func hinge() -> Dictionary[int, float]:
 	return joints
 
 
-## Not in the mast of a crane but out on its arms.
+## Not in the mast of a crane but out on its arms; or between the legs of a bridge, where things only
+## hang.
 func _is_aside(point: Vector3) -> bool:
-	return blueprint.mast and _from_middle(point).length() > Debris.MAST
+	var out := _from_middle(point).length()
+	return blueprint.mast and out > Debris.MAST or blueprint.legs and out < SPAN
 
 
 func _from_middle(point: Vector3) -> Vector2:

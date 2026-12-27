@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dqyj8om4mk8k0"
-path.s3tc="res://.godot/imported/sign_brass_a.webp-980710601c2542bd10bd6e2b79ce91b3.s3tc.ctex"
-path.etc2="res://.godot/imported/sign_brass_a.webp-980710601c2542bd10bd6e2b79ce91b3.etc2.ctex"
+uid="uid://b5lk6ldbni420"
+path.s3tc="res://.godot/imported/office.webp-4420a02df611871b7dee6e070d8f132c.s3tc.ctex"
+path.etc2="res://.godot/imported/office.webp-4420a02df611871b7dee6e070d8f132c.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://materials/textures/sign_brass_a.webp"
-dest_files=["res://.godot/imported/sign_brass_a.webp-980710601c2542bd10bd6e2b79ce91b3.s3tc.ctex", "res://.godot/imported/sign_brass_a.webp-980710601c2542bd10bd6e2b79ce91b3.etc2.ctex"]
+source_file="res://career/pictures/office.webp"
+dest_files=["res://.godot/imported/office.webp-4420a02df611871b7dee6e070d8f132c.s3tc.ctex", "res://.godot/imported/office.webp-4420a02df611871b7dee6e070d8f132c.etc2.ctex"]
 
 [params]
 

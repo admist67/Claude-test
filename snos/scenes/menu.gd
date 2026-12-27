@@ -180,6 +180,8 @@ func _on_asked(what: StringName) -> void:
 			_look_at_thing(YardScreen.excavator())
 		&"trophies":
 			_look_at_thing(YardScreen.trophies())
+		&"finds":
+			_look_at_thing(YardScreen.finds())
 		&"tools" when pages.top() is BaseScreen:
 			_open_shop(null)
 		&"tools":
@@ -227,6 +229,7 @@ func _look_at_thing(page: YardScreen) -> void:
 	pages.push(page)
 	if _view is BaseView:
 		(_view as BaseView).look_to(page.what)
+		page.turned.connect((_view as BaseView).look_to)
 	page.tree_exiting.connect(
 		func() -> void:
 			if pages.top() is YardScreen or _view is not BaseView:

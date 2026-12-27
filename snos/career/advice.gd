@@ -8,7 +8,7 @@ static func is_new() -> bool:
 	return Career.done_count() == 0 and Career.money() == 0
 
 
-## The order that waits, or how much of the village is done.
+## The order that waits, or how much of everything is done.
 static func next_step() -> String:
 	var order := Career.next()
 	if order:
@@ -17,19 +17,23 @@ static func next_step() -> String:
 	var extra := bonuses()
 	if extra.x >= extra.y:
 		return "Есть заявки из соседних сёл"
-	return "Липовка сдана, премий %d из %d" % [extra.x, extra.y]
+	return "Все наряды сданы, премий %d из %d" % [extra.x, extra.y]
 
 
-## How many bonuses the brigade has, and how many there are; houses paid one by one are none.
+## How many bonuses the brigade has in all places, and how many there are.
 static func bonuses() -> Vector2i:
 	var extra := Vector2i.ZERO
-	for one in Career.orders():
-		if one.each:
-			continue
-		extra.y += one.bonuses.size()
-		for i in one.bonuses.size():
-			extra.x += int(Career.has_bonus(one, i))
+	for place in District.all():
+		extra += place.bonuses()
 	return extra
+
+
+## The place that this order opens, or null.
+static func opened_by(order: Order) -> District:
+	for place in District.all():
+		if place.after and place.after == order.id:
+			return place
+	return null
 
 
 ## The next unfinished order that a tool is meant for.
@@ -53,12 +57,16 @@ static func wanted() -> StringName:
 	return best
 
 
-## So many orders have to be done before this one opens.
+## So many orders of its place have to be done before this one opens; if the place itself is still
+## closed, it is the one that opens it.
 static func orders_before(order: Order) -> int:
 	if order.after:
 		return 0 if Career.is_done(Career.find(order.after)) else 1
+	var place := District.of(order.map)
+	if not place.is_open():
+		return 1
 	var before := 0
-	for other in Career.orders():
+	for other in place.orders:
 		if other == order:
 			break
 		before += int(not Career.is_done(other))

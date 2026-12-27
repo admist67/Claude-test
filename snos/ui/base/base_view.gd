@@ -66,12 +66,12 @@ func lean(to: float) -> void:
 	Look.motion(self).tween_property(self, "_leaning", to, 0.7)
 
 
-## Tools, trophies and the excavator as they are in the career now.
+## Tools, trophies, finds and the excavator as they are in the career now.
 func refresh() -> void:
 	await _map.earned.refresh()
 
 
-## What the label of &"tools", &"excavator", &"trophies", &"orders" or &"range" points at.
+## What the label of one of BaseScreen.SIGNS points at.
 func spot(what: StringName) -> Vector3:
 	return BaseLayout.SPOTS[what]
 

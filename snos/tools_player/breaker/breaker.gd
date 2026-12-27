@@ -116,7 +116,7 @@ func _chip(hit: Dictionary) -> void:
 		var energy: float = ENERGY * power * BITE.get(material.hit_sound, 0.5)
 		demolition.strike(hit, hit.way, energy, RADIUS, PUSH, true)
 	elif demolition.dent(hit, ENERGY * power, true):
-		material = Keg.STEEL
+		material = (hit.collider as Thing).made_of
 	else:  # the ground
 		material = SOIL
 	demolition.fx.grind(material, hit.position, hit.normal * 2.4, 4)

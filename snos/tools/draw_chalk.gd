@@ -1,5 +1,5 @@
 extends SceneTree
-## Draws the chalk outlines of every tool on the rack and every trophy on the wall, from their real
+## Draws the chalk outlines of every tool on the rack and every trophy on its wall, from their real
 ## silhouettes as BaseShelf hangs them, and writes them to maps/base/chalk.scn, a node for each:
 ##   draw_chalk.gd (with a picture, not --headless). Again after a model or its place has changed.
 
@@ -34,13 +34,12 @@ func _run() -> void:
 	for id in BaseShelf.TOOLS:
 		var top := Rect2(-2.8, BaseShelf.LEDGE + 0.004, 5.6, 1.45)
 		_keep(sheet, String(id), await _outline(BaseShelf.tool(id), false), top, false)
-	for order in BaseShelf.TROPHIES:
-		var flat := order == BaseShelf.TRACTOR
-		var thing := _tractor() if flat else BaseShelf.trophy(order)
+	for order in Career.orders():
+		var flat := order.id == BaseShelf.TRACTOR
+		var thing := _tractor() if flat else BaseShelf.trophy(order.id)
 		var lines := await _outline(thing, flat)
-		_keep(
-			sheet, String(order), lines, Rect2(-20, -20, 40, 40) if flat else BaseShelf.BOARD, flat
-		)
+		var board: Rect2 = BaseShelf.WALLS[order.map].board
+		_keep(sheet, String(order.id), lines, Rect2(-20, -20, 40, 40) if flat else board, flat)
 	var scene := PackedScene.new()
 	scene.pack(sheet)
 	print("| chalk: %s" % error_string(ResourceSaver.save(scene, TO, ResourceSaver.FLAG_COMPRESS)))

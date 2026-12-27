@@ -19,6 +19,7 @@ const SPECS := {
 	"last_map": [""],
 	"left_behind": [[]],
 	"seen_trophies": [0, 0, 99],
+	"seen_finds": [0, 0, 99],
 	"seen_parts": [0, 0, 99],
 }
 ## Shown on the screens of settings; the rest are memories of the game.

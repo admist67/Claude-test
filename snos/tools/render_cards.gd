@@ -194,7 +194,7 @@ const VIEWS := {
 	&"village": [Vector3(0.0, 2.5, -7.0), Vector3(5.6, 5.0, -40)],
 	&"factory": [Vector3(24.6, 3.0, 29.0), Vector3(16.6, 8.4, -6.0)],
 	&"site": [Vector3(21.2, 3.4, 24.6), Vector3(1.4, 13.0, -24.0)],
-	&"base": [Vector3(0.6, 2.7, 16.4), Vector3(0.8, 3.0, -2.0)],
+	&"base": [Vector3(-1.8, 3.1, 18.2), Vector3(2.6, 3.0, 0.0)],
 	&"test_ground": [Vector3(3.4, 1.9, 1.5), Vector3(-0.6, 2.2, -12)],
 }
 

@@ -65,12 +65,10 @@ func _is_enough() -> bool:
 	return _now >= _need and (_along == null or _along._is_enough())
 
 
-## Would it do if all that still stands fell now?
+## Would it do if all that still stood before this blow fell with it?
 func _is_possible() -> bool:
 	if line.has("single"):
-		return _targets.any(
-			func(one: Structure) -> bool: return one.lost_mass < one.total_mass * (1.0 - _need)
-		)
+		return Array(_befores).any(func(before: float) -> bool: return 1.0 - before >= _need)
 	var stands := 1.0 - _lost_share()
 	if line.has("parts"):
 		stands = 0.0

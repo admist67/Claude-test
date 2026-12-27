@@ -29,6 +29,7 @@ const ROOTED := 9000.0
 ## Newtons in the rope, and how fast it is wound up.
 const PULL := 14000.0
 const HAUL_SPEED := 7.0
+const TOW_SPEED := 3.2
 ## What a loose thing starts with once the rope has moved it, metres per second.
 const STARTS := 1.2
 const TORN_SPEED := 5.0
@@ -94,15 +95,33 @@ func explode(point: Vector3, energy: float, radius: float, push: float) -> void:
 	_fuel.heat(point, radius)
 
 
-## A barrel that the player has put here is no part of a building. Returns whether that was hit.
+## A barrel or the like is no part of a building. Returns whether such a thing was hit.
 func dent(hit: Dictionary, energy: float, quiet := false) -> bool:
-	var keg := hit.get("collider") as Keg
-	if keg == null:
+	var thing := hit.get("collider") as Thing
+	if thing == null:
 		return false
 	if not quiet:
-		fx.hit(Keg.STEEL, hit.position, hit.normal, energy)
-	keg.hurt(energy)
+		fx.hit(thing.made_of, hit.position, hit.normal, energy)
+	thing.hurt(energy)
 	return true
+
+
+## Something that debris may lie on has gone from here.
+func disturb(box: AABB) -> void:
+	_disturbed.append(box.grow(0.3))
+
+
+## What a rope can hold on to, see haul(): a piece of a building, or a thing between them.
+func grip(hit: Dictionary) -> Dictionary:
+	var thing := hit.get("collider") as Thing
+	return {"thing": thing, "point": thing.to_local(hit.position)} if thing else ride(hit)
+
+
+func ride_transform(rider: Dictionary) -> Variant:
+	if not rider.has("thing"):
+		return super(rider)
+	var held := is_instance_valid(rider.thing) and (rider.thing as Thing).collision_layer != 0
+	return (rider.thing as Thing).global_transform if held else null
 
 
 func strike(
@@ -128,6 +147,7 @@ func clear_away(structure: Structure) -> void:
 			structure.stand_down(shard)
 			_forget(structure, shard)
 	structure.needs_solve = false
+	_fuel.forget(structure)
 	cleared.emit()
 
 
@@ -535,6 +555,7 @@ func _tilt_trees(delta: float) -> void:
 			_falling.erase(index)
 			continue
 		pushed[owner] = true
+		debris.let_fall()
 		var arm: Vector3 = debris.now.origin - tree.hinge
 		tree.speed += 9.8 * sin(lean) / maxf(arm.length(), 1.0) * delta
 		var turning: Vector3 = tree.axis * tree.speed
@@ -554,6 +575,8 @@ func haul(rider: Dictionary, to: Vector3, work: float, delta: float) -> float:
 		return SLACK
 	var at: Vector3 = (frame as Transform3D) * (rider.point as Vector3)
 	var way := (to - at).normalized()
+	if rider.has("thing"):
+		return _tow(rider.thing, at, way * to.distance_to(at), delta)
 	var structure: Structure = rider.structure
 	var debris: Debris = _debris.get(structure.group[rider.shard])
 	if debris == null and not structure.graph.standing[rider.shard]:
@@ -657,6 +680,18 @@ func _wear(debris: Debris, at: Vector3, energy: float) -> void:
 		_worn.erase(debris.id)
 		_crumble(debris.structure, debris.shards[0], debris.now.origin, debris.velocity)
 		_remove(debris)
+
+
+## The same for a thing: slower, it is wanted in one piece.
+func _tow(thing: Thing, at: Vector3, way: Vector3, delta: float) -> float:
+	thing.sleeping = false
+	var ahead := way.normalized()
+	var wanted := TOW_SPEED * clampf(way.length() / 4.0, 0.35, 1.0)
+	var pace := thing.linear_velocity.dot(ahead)
+	var push := clampf((wanted - pace) * thing.mass, 0.0, PULL * delta)
+	var lift := Vector3.UP * minf(push * 0.35, thing.mass * 9.8 * delta * 0.7)
+	thing.apply_impulse(ahead * push + lift, at - thing.global_position)
+	return 1.0
 
 
 ## Pulls a piece that already lies or flies. Returns false if the rope cannot move it.

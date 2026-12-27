@@ -205,6 +205,8 @@ func _rehearse() -> void:
 			var thing: Node3D = scene.instantiate()
 			stage.add_child(thing)
 			SurfaceLibrary.dress(thing)
+	for prop in Search.props(order):
+		stage.add_child(prop)
 	for i in 4:
 		await get_tree().process_frame
 	stage.queue_free()

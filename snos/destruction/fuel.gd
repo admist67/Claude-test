@@ -45,6 +45,12 @@ func restore() -> void:
 	_pause = 0.0
 
 
+## It has been taken away and cannot catch fire any more.
+func forget(structure: Structure) -> void:
+	_burning.erase(structure.index)
+	_spent[structure.index] = true
+
+
 func burning() -> int:
 	return _burning.size()
 

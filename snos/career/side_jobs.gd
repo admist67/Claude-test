@@ -274,7 +274,7 @@ const NOT_ALONE := {
 	&"chainshot": ["izba", "izba_veranda", "cottage"],
 }
 const NUMBERS := {4: "четыре", 5: "пять", 6: "шесть", 7: "семь", 8: "восемь"}
-const BLASTING: Array[StringName] = [&"charge", &"rocket", &"beacon", &"barrel"]
+const BLASTING: Array[StringName] = [&"charge", &"rocket", &"beacon", &"barrel", &"blasting"]
 ## Villages, and the weather there as StyleVariants calls it.
 const VILLAGES: Array[String] = [
 	"Осиновка",

@@ -5,12 +5,14 @@ extends Node3D
 ## light of the lamps, see site_ground.gdshaderinc; the few real lights are for all the rest.
 
 const WARM := Color(1.0, 0.70, 0.40)
-## Layers of what no lamp shines on, and of what does not break.
+## Layers of what no lamp shines on, and of what does not break. Every wall with trophies and the
+## tea table have a layer of their own from OWN on: every light costs on all it shines on.
+const OWN := 8
 const UNLIT := 4
 const FIRM := 2
 const LIT := 1
 ## So many lamps the ground knows.
-const POOLS := 6
+const POOLS := 8
 const LOOK_EVERY := 0.25
 ## So far a thing may shake without its lamp going out, metres.
 const SHAKEN := 0.12
@@ -71,8 +73,8 @@ func burn(at: Transform3D, size: float, pool: float, rider := {}) -> void:
 
 
 ## A light without a lamp, for what stands still.
-func shine(at: Transform3D, light: Vector2, mask: int) -> void:
-	_keep(_light(light, mask), at, {})
+func shine(at: Transform3D, light: Vector2, pool: float, mask: int) -> void:
+	_keep(_light(light, mask), at, {}, pool)
 
 
 ## A window with a lamp on somewhere behind it: light comes from above and gets less downwards.

@@ -6,17 +6,13 @@ signal chosen_one(order: Order)
 ## A gamepad has pressed the number: on to what can be done about it.
 signal entered
 
-## Metres of the world that always fit in, whatever the shape: along the street and across it.
-const FIT := Vector2(128, 68)
-## z and x of the middle, and how much of the world the picture shows.
-const MIDDLE := Vector2(-32, 0)
-const SHOT := Vector2(150, 125)
 ## Least distance between two numbers.
 const APART := 84.0
 
 var chosen: Order
 var _pins: Array[PlanPin] = []
-var _picture: Texture2D = preload("res://career/pictures/plan_village.webp")
+var _place: District = District.all()[0]
+var _picture := _place.picture()
 
 
 func _ready() -> void:
@@ -26,8 +22,11 @@ func _ready() -> void:
 	_lay_out()
 
 
-## Whose numbers it shows.
-func show_orders(list: Array[Order]) -> void:
+## Whose numbers it shows, and where they are.
+func show_orders(list: Array[Order], place: District) -> void:
+	if place != _place:
+		_place = place
+		_picture = place.picture()
 	for pin in _pins:
 		remove_child(pin)
 		pin.queue_free()
@@ -77,19 +76,36 @@ func refresh() -> void:
 
 
 func _scale() -> float:
-	var whole := minf(size.x / FIT.x, size.y / FIT.y)
-	return maxf(whole, maxf(size.x / SHOT.x, size.y / SHOT.y))  # no edge of the picture shows
+	var whole := size / _place.fit
+	var least := size / _place.shot  # no edge of the picture shows
+	return maxf(minf(whole.x, whole.y), maxf(least.x, least.y))
 
 
-func _place(x: float, z: float) -> Vector2:
-	return size * 0.5 + Vector2(MIDDLE.x - z, x - MIDDLE.y) * _scale()
+func _at(x: float, z: float) -> Vector2:
+	return size * 0.5 + Vector2(_place.middle.x - z, x - _place.middle.y) * _scale()
+
+
+func _middle_of(box: Array) -> Vector2:
+	return _at(box[0] + box[2] * 0.5, box[1] + box[3] * 0.5)
 
 
 func _spot(order: Order) -> Vector2:
 	var sum := Vector2.ZERO
 	for box: Array in order.spots:
-		sum += _place(box[0] + box[2] * 0.5, box[1] + box[3] * 0.5)
+		sum += _middle_of(box)
 	return sum / maxi(order.spots.size(), 1)
+
+
+## Between several places there may be a house of another order: the line ends at one of its own.
+func _nearest(order: Order, number: Vector2) -> Vector2:
+	var best := _spot(order)
+	var least := INF
+	for box: Array in order.spots:
+		var far := number.distance_to(_middle_of(box))
+		if far < least:
+			least = far
+			best = _middle_of(box)
+	return best
 
 
 func _lay_out() -> void:
@@ -108,7 +124,7 @@ func _lay_out() -> void:
 
 func _draw() -> void:
 	var box := Rect2(Vector2.ZERO, size)
-	var shown := size / _scale() / SHOT
+	var shown := size / _scale() / _place.shot
 	var from := Vector2.ONE * 0.5 - shown * 0.5
 	var points := Plates.outline(box, Look.CUT * 1.5)
 	var places := PackedVector2Array()
@@ -123,15 +139,17 @@ func _draw() -> void:
 		var color := Color(Look.BONE, 0.8 if open else 0.35)
 		if pin.order == chosen:
 			color = Look.ORANGE
-		draw_line(pin.position + pin.size * 0.5, _spot(pin.order), color, 2.5)
-		draw_circle(_spot(pin.order), 6.0, color)
+		var number := pin.position + pin.size * 0.5
+		var spot := _nearest(pin.order, number)
+		draw_line(number, spot, color, 2.5)
+		draw_circle(spot, 6.0, color)
 
 
 ## What is gone is hatched, what waits has a frame.
 func _draw_spots(order: Order) -> void:
 	for box: Array in order.spots:
-		var from := _place(box[0], box[1])
-		var spot := Rect2(from, _place(box[0] + box[2], box[1] + box[3]) - from).abs()
+		var from := _at(box[0], box[1])
+		var spot := Rect2(from, _at(box[0] + box[2], box[1] + box[3]) - from).abs()
 		if Career.is_done(order):
 			draw_rect(spot.grow(2.0), Color(Look.INK, 0.72))
 			Plates.hatch(self, spot.grow(2.0), 10.0, 3.0, Color(Look.BONE, 0.35))

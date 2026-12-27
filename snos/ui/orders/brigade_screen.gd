@@ -1,7 +1,7 @@
 class_name BrigadeScreen
 extends Screen
-## The brigade: its orders on a plan of the place, the chosen one told about at the right, the
-## money and the way to the shop. A second list has the work beside the orders, see SideJobs.
+## The brigade: its orders on a plan of each place, the chosen one told about at the right, the
+## money and the way to the shop. The last list has the work beside the orders, see SideJobs.
 
 signal asked(what: StringName)
 
@@ -25,16 +25,18 @@ var _shop: Button
 var _shop_says := Look.label("", &"Small")
 var _go: Button
 var _just_bought := false
-## Shows the work beside the orders.
-var _beside := false
+## The place whose orders are shown; null for the work beside them.
+var _place: District
 var _tabs: Array[Button] = []
 
 
-## `beside` begins with the other list; so it does when all orders are done.
-func _init(beside := false) -> void:
+## `beside` begins with the other list; so it does when all orders are done. Else it is the place of
+## the next order, or `where`.
+func _init(beside := false, where: District = null) -> void:
 	super()
 	name = "Brigade"
-	_beside = beside or Career.next() == null
+	if not beside and (where or Career.next()):
+		_place = where if where else District.now()
 
 
 func _build() -> void:
@@ -63,42 +65,62 @@ func _build() -> void:
 	_plan.add_child(_shop_button())
 	_plan.chosen_one.connect(_tell)
 	_plan.entered.connect(func() -> void: (_go if _go else _shop).grab_focus())
-	_show_list(_beside)
+	_show_list(_place)
 
 
-## The two lists, one of them pressed.
+## A tab for every place and one for the work beside, one of them pressed.
 func _lists() -> Control:
 	var line := row(0.0)
 	line.size_flags_vertical = SIZE_SHRINK_CENTER
-	for one: Array in [[false, "Наряды", "Orders"], [true, "Подработка", "Beside"]]:
-		var made := button(one[1], _show_list.bind(one[0]))
-		made.name = one[2]
-		made.toggle_mode = true
-		made.custom_minimum_size.x = 210
-		_tabs.append(made)
-		line.add_child(made)
-	side_by_side(_tabs[0], _tabs[1])
+	for place in District.all():
+		_add_tab(line, place.title, String(place.map), _show_list.bind(place), place.is_open())
+	_add_tab(line, "Подработка", "Beside", _show_list.bind(null), SideJobs.is_open())
+	for i in range(1, _tabs.size()):
+		side_by_side(_tabs[i - 1], _tabs[i])
 	return line
 
 
-func _show_list(beside: bool) -> void:
-	_beside = beside
+## With a lock while nothing there can be begun.
+func _add_tab(line: Control, title: String, called: String, does: Callable, open: bool) -> void:
+	var made := button(title, does, &"", "" if open else "lock")
+	made.name = called.to_pascal_case()
+	made.toggle_mode = true
+	made.add_theme_font_size_override("font_size", 32)
+	_tabs.append(made)
+	line.add_child(made)
+
+
+## `place` is null for the work beside the orders.
+func _show_list(place: District) -> void:
+	_place = place
+	var which := District.all().find(place) if place else _tabs.size() - 1
 	for i in _tabs.size():
-		_tabs[i].set_pressed_no_signal(bool(i) == beside)
-	if beside:
-		var list: Array[Order] = []
-		if SideJobs.is_open():
-			list = SideJobs.board()
-		_plan.show_orders(list)
-		if list:
-			_plan.choose(list[0])
-		else:
-			_tell(null)
+		_tabs[i].set_pressed_no_signal(i == which)
+	if place:
+		_plan.show_orders(place.orders, place)
+		_plan.choose(_first_of(place))
+		_tell_note()
+		return
+	var list: Array[Order] = []
+	if SideJobs.is_open():
+		list = SideJobs.board()
+	_plan.show_orders(list, District.of(VillageOrders.MAP))
+	if list:
+		_plan.choose(list[0])
 	else:
-		_plan.show_orders(Career.orders())
-		var next := Career.next()
-		_plan.choose(next if next else Career.orders()[-1])
+		_tell(null)
 	_tell_note()
+
+
+## The one to do there next.
+static func _first_of(place: District) -> Order:
+	var next := Career.next()
+	if next and next in place.orders:
+		return next
+	for order in place.orders:
+		if not Career.is_done(order):
+			return order
+	return place.orders[-1]
 
 
 func chosen() -> Order:
@@ -126,12 +148,12 @@ func refresh() -> void:
 
 
 func _tell_note() -> void:
-	if _beside:
-		_note.text = "СОСЕДНИЕ СЁЛА · СДЕЛАНО ЗАЯВОК: %d" % SideJobs.done()
+	if _place == null:
+		_note.text = "СДЕЛАНО ЗАЯВОК: %d" % SideJobs.done()
 		return
-	var extra := Advice.bonuses()
-	var done := [Career.done_count(), Career.orders().size(), extra.x, extra.y]
-	_note.text = "ЛИПОВКА · СДАНО %d ИЗ %d · ПРЕМИЙ %d ИЗ %d" % done
+	var extra := _place.bonuses()
+	var done := [_place.done_count(), _place.orders.size(), extra.x, extra.y]
+	_note.text = "СДАНО %d ИЗ %d · ПРЕМИЙ %d ИЗ %d" % done
 
 
 ## In the corner of the plan; says what the money is good for.
@@ -200,7 +222,10 @@ func _tell(order: Order) -> void:
 	rows.add_child(_pays(order))
 	if order.side:
 		rows.add_child(_paragraph("Погода: %s." % SideJobs.WEATHER[order.look], Look.DUST))
-	rows.add_child(_place(order))
+	if Career.is_open(order) and Finds.behind(order):
+		rows.add_theme_constant_override("separation", 3)  # a phone has no line to spare
+		rows.add_child(_rumour(order))
+	rows.add_child(_view_of(order))
 	if Career.is_open(order):
 		rows.add_child(_advice(order))
 		_go = _way_in(order)
@@ -264,12 +289,30 @@ func _with_another(order: Order) -> Control:
 func _swap(order: Order) -> void:
 	var fresh := SideJobs.replace(order, false)
 	Career.save()
-	_plan.show_orders(SideJobs.board())
+	_plan.show_orders(SideJobs.board(), District.of(VillageOrders.MAP))
 	_plan.choose(fresh)
 
 
+## What still hides in its building.
+func _rumour(order: Order) -> Control:
+	var find := Finds.behind(order)
+	var line := row(10.0)
+	var icon := TextureRect.new()
+	icon.texture = load("res://ui/icons/find.svg")
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(30, 30)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	icon.modulate = Look.ORANGE
+	line.add_child(icon)
+	var words := Look.label("Спрятано: %s" % find.title.to_lower(), &"Small")
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	words.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.add_child(words)
+	return line
+
+
 ## What is left between the sums and the button.
-func _place(order: Order) -> Control:
+func _view_of(order: Order) -> Control:
 	var room := spring()
 	room.resized.connect(
 		func() -> void:
@@ -291,8 +334,11 @@ func _place(order: Order) -> Control:
 
 
 static func _opens_when(order: Order) -> String:
-	if order.after:
-		return "Откроется после наряда № %d" % Career.find(order.after).number
+	var place := District.of(order.map)
+	var wait_for := order.after if place.is_open() else place.after
+	if wait_for:
+		var before := Career.find(wait_for)
+		return "Откроется после наряда № %d «%s»" % [before.number, before.title]
 	var left_to_do := Advice.orders_before(order)
 	if left_to_do == 1:
 		return "Откроется, когда сдадите ещё один наряд"
@@ -327,7 +373,7 @@ func _pays(order: Order) -> Control:
 		var left_over := order.bonuses.size()
 		for i in order.bonuses.size():
 			left_over -= int(Career.has_bonus(order, i))
-		list.add_child(_pay_line("За каждый дом", order.each, left_over == 0, true))
+		list.add_child(_pay_line("За каждый снос", order.each, left_over == 0, true))
 		var said := "%d из %d" % [left_over, order.bonuses.size()]
 		list.add_child(TickRow.new("Ещё стоят", said, TickRow.Mark.OPEN, true))
 		list.add_child(HSeparator.new())
@@ -386,8 +432,17 @@ func _purchase(order: Order, kind: StringName) -> Button:
 	var words := "Купить %s  %s" % [ToolCards.of(order.tool).buy, price]
 	var made := button(words, _buy.bind(order), kind, String(order.tool))
 	made.name = "Buy"
-	made.add_theme_font_size_override("font_size", 32)
+	made.ready.connect(_fit.bind(made, 38 if kind else 32))
 	return made
+
+
+## Letters as big as the card has room for: a long name does not push it wide.
+static func _fit(button: Button, most: int) -> void:
+	var room := CARD - 2.0 * PAD
+	for letters in range(most, 16, -2):
+		button.add_theme_font_size_override("font_size", letters)
+		if button.get_combined_minimum_size().x <= room:
+			return
 
 
 func _buy(order: Order) -> void:
@@ -410,7 +465,6 @@ func _way_in(order: Order) -> Button:
 	var made: Button
 	if order.must and Career.can_buy(order.tool):
 		made = _purchase(order, &"Primary")
-		made.add_theme_font_size_override("font_size", 38)
 		made.custom_minimum_size.y = 100
 		return made
 	if order.must and not Career.owns(order.tool):

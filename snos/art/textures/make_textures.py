@@ -481,8 +481,8 @@ BASE_BOARDS = ("ДЕРЕВО", "БРЁВНА", "КИРПИЧ", "БЕТОН", "С
 
 
 def base_sheet(paint, plate, digits):
-    """What is written in the yard of the brigade: boards of the range (two in a row, 512 x 150), numbers of the trophies
-    (nine, 112 x 80), house numbers (seven, 146 x 96), the board of the range. art/base_yard.py knows these places too."""
+    """What is written in the yard of the brigade: boards of the range (two in a row, 512 x 150), the first nine numbers
+    (112 x 80, the trophies have theirs from sign_plates now), house numbers (seven, 146 x 96), the board of the range. art/base_yard.py knows these places too."""
     from PIL import ImageDraw, ImageFont
     im = Image.new("RGB", (N, N), paint); d = ImageDraw.Draw(im); dark = (38, 36, 34)
     font = lambda size: ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
@@ -505,11 +505,52 @@ def tex_sign_base(rng, out):
     Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8)).save(f"{out}/sign_base_a.webp", quality=90)
 
 
-def tex_sign_brass(rng, out):
-    """The same sheet for whoever has earned a plate of brass."""
-    col = base_sheet((214, 206, 184), (232, 172, 66), (84, 46, 14))
-    col = col * (0.84 + 0.26 * noise(rng, 5, 1.6, (1, 0.1)))[..., None]
-    Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(f"{out}/sign_brass_a.webp", quality=90)
+PLATES = 25
+
+
+def tex_sign_plates(rng, out):
+    """The numbers of the trophies (nine in a row, 112 x 80), three rows on zinc and three on brass for whoever has won all
+    premiums, and what is written on some of the trophies and round the tea table. art/base_trophies.py knows the places."""
+    from PIL import ImageDraw, ImageFont
+    im = Image.new("RGB", (N, N), (206, 208, 204)); d = ImageDraw.Draw(im); dark = (38, 36, 34)
+    font = lambda size, kind="Sans-Bold": ImageFont.truetype(f"/usr/share/fonts/truetype/dejavu/DejaVu{kind}.ttf", size)
+    for top, plate, digits in ((0, (206, 208, 204), (40, 42, 46)), (240, (232, 172, 66), (84, 46, 14))):
+        d.rectangle((0, top, N, top + 239), fill=plate)
+        for i in range(PLATES):
+            x, y = i % 9 * 112, top + i // 9 * 80
+            d.rounded_rectangle((x + 5, y + 5, x + 106, y + 74), 10, outline=digits, width=4); d.text((x + 56, y + 39), str(i + 1), font=font(54), fill=digits, anchor="mm")
+    # a rug for the wall behind the tea table
+    x0, y0, w, h = 0, 490, 520, 320
+    for grow, c in ((0, (70, 24, 26)), (12, (196, 150, 84)), (20, (112, 28, 30)), (52, (30, 38, 60)), (60, (196, 150, 84)), (66, (132, 34, 32))): d.rectangle((x0 + grow, y0 + grow, x0 + w - 1 - grow, y0 + h - 1 - grow), fill=c)
+    gem = lambda x, y, a, b, c: d.polygon(((x - a, y), (x, y - b), (x + a, y), (x, y + b)), fill=c)
+    for k in range(19):
+        for y in (y0 + 36, y0 + h - 37): gem(x0 + 36 + k * 24.9, y, 9, 11, (214, 172, 104) if k % 2 else (58, 78, 96))
+    for k in range(1, 10):
+        for x in (x0 + 36, x0 + w - 37): gem(x, y0 + 36 + k * 24.8, 11, 9, (58, 78, 96) if k % 2 else (214, 172, 104))
+    for x, a in ((x0 + w / 2, 1.0), (x0 + w / 2 - 128, 0.62), (x0 + w / 2 + 128, 0.62)):
+        for q, c in ((1.0, (196, 150, 84)), (0.88, (30, 38, 60)), (0.62, (206, 170, 112)), (0.5, (132, 34, 32)), (0.26, (222, 190, 132))): gem(x, y0 + h / 2, 92 * a * q, 84 * a * q, c)
+    for x in (x0 + 84, x0 + w - 85):
+        for y in (y0 + 84, y0 + h - 85): gem(x, y, 15, 15, (196, 150, 84)); gem(x, y, 7, 7, (30, 38, 60))
+    # the time sheet: everybody there, eight hours a day
+    x0, y0, w, h = 528, 490, 496, 380
+    d.rectangle((x0, y0, x0 + w, y0 + h), fill=(232, 226, 206)); d.text((x0 + w / 2, y0 + 44), "Т А Б Е Л Ь", font=font(58), fill=(150, 34, 26), anchor="mm")
+    for r in range(8): d.line((x0 + 14, y0 + 86 + r * 40, x0 + w - 14, y0 + 86 + r * 40), fill=(88, 84, 78), width=3)
+    for c in range(8): d.line((x0 + (14 if c == 0 else 72 + (c - 1) * 58), y0 + 86, x0 + (14 if c == 0 else 72 + (c - 1) * 58), y0 + 366), fill=(88, 84, 78), width=3)
+    d.line((x0 + w - 14, y0 + 86, x0 + w - 14, y0 + 366), fill=(88, 84, 78), width=3)
+    for r in range(7):
+        d.text((x0 + 43, y0 + 107 + r * 40), str(r + 1), font=font(28), fill=dark, anchor="mm")
+        for c in range(7): d.text((x0 + 101 + c * 58 + rng.integers(-5, 6), y0 + 107 + r * 40 + rng.integers(-3, 4)), "8", font=font(32, "Serif"), fill=(36, 52, 128), anchor="mm")
+    # over the table, over the keys, for what is still missing, and on the first brick
+    d.rectangle((0, 818, 520, 908), fill=(64, 84, 66)); d.rectangle((6, 824, 513, 901), outline=(226, 214, 180), width=4); d.text((260, 862), "ЗДЕСЬ ПЬЮТ ЧАЙ", font=font(43), fill=(236, 226, 196), anchor="mm")
+    d.rectangle((0, 916, 300, 976), fill=(232, 226, 206)); d.text((150, 946), "ДОМ 1. КЛЮЧИ", font=font(29), fill=dark, anchor="mm")
+    d.rectangle((308, 912, 438, 1023), fill=(196, 160, 112)); d.rectangle((315, 919, 431, 1016), outline=(120, 88, 54), width=3); d.text((373, 966), "?", font=font(92), fill=(60, 40, 26), anchor="mm")
+    d.rectangle((446, 912, 606, 991), fill=(172, 92, 60)); d.rounded_rectangle((462, 922, 568, 981), 8, outline=(98, 44, 28), width=5); d.text((515, 952), "К З", font=font(40), fill=(98, 44, 28), anchor="mm")
+    for k in range(4): d.ellipse((574 + k * 3, 926 + k * 4, 602 - k * 3, 962 - k * 4), outline=(118, 56, 36), width=2)
+    col = np.asarray(im).astype(float) / 255
+    col = col * (0.82 + 0.24 * noise(rng, 6, 1.4))[..., None]
+    rust = smooth(0.80, 0.92, noise(rng, 14, 1.4))[..., None] * 0.6; rust[240:480] = 0; rust[490:] *= 0.25
+    col = col * (1 - rust) + rgb(120, 70, 40) * rust
+    Image.fromarray((np.clip(col, 0, 1) * 255).astype(np.uint8)).save(f"{out}/sign_plates_a.webp", quality=90)
 
 
 ALL = {k[4:]: v for k, v in globals().items() if k.startswith("tex_")}

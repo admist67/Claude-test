@@ -20,25 +20,25 @@ const PAINTS := {
 ## Seen in the view behind the menu too.
 const YARD_THINGS := [
 	["base_workshop", -12.6, -1.6, 24, ""],
-	["site_office", 15.4, -5.4, -60, ""],
+	["site_office", -9.0, -9.6, 12, ""],
 	["hut_orange", -20.4, 7.4, 90, ""],
-	["hut_blue", -11.2, -8.6, 8, ""],
-	["container", 22.6, 5.6, 86, "green"],
-	["container", 22.9, 11.8, 92, "rusty"],
-	["toilet", -5.6, -9.3, 14, ""],
-	["toilet", -4.2, -9.1, 4, ""],
+	["hut_blue", -12.4, 17.0, 176, ""],
+	["container", 24.3, 5.6, 86, "green"],
+	["container", 24.4, 12.2, 92, "rusty"],
+	["toilet", -4.6, -8.4, 14, ""],
+	["toilet", -3.2, -8.2, 4, ""],
 	["base_range", 1.2, -9.4, 0, ""],
 	["trestle_sign", 5.2, -10.6, 6, ""],
 	["dumpster", -18.4, 12.4, 98, "green"],
 	# Stores on the right: pipes, rings, boards.
-	["ring_stack", 9.4, 7.0, 24, ""],
-	["ring_stack", 18.2, 8.2, -30, ""],
-	["plank_stack", 11.4, 10.6, -22, ""],
-	["block_pallet", 16.6, 12.4, 12, ""],
-	["brick_stack", 14.4, 13.4, -8, ""],
-	["bar_stack", 18.0, 16.6, 4, ""],
-	["cable_drum", 13.6, 6.0, 40, ""],
-	["pallet", 12.6, 13.0, 30, ""],
+	["ring_stack", 11.6, 17.4, 14, ""],
+	["ring_stack", 20.0, 14.1, -30, ""],
+	["plank_stack", 14.6, 14.6, -12, ""],
+	["block_pallet", 16.6, 12.0, 12, ""],
+	["brick_stack", 18.6, 10.8, -8, ""],
+	["bar_stack", 18.8, 17.8, 4, ""],
+	["cable_drum", 21.6, 9.8, 40, ""],
+	["pallet", 16.4, 16.6, 30, ""],
 	# By the workshop.
 	["cable_drum", -7.6, -5.4, 70, ""],
 	["fuel_drum", -16.0, 3.2, 0, ""],
@@ -50,9 +50,8 @@ const YARD_THINGS := [
 	["crate", -14.8, 6.0, 20, ""],
 	["pallet", -12.4, 7.6, -14, ""],
 	["generator", -17.4, -6.4, 100, ""],
-	# Where they sit in the evening.
-	["garden_bench", 11.8, 0.6, -52, ""],
-	["fire_board", 21.4, 0.6, -70, ""],
+	["garden_bench", 16.2, 8.6, -120, ""],
+	["fire_board", -18.4, 4.6, 80, ""],
 	["lamp_mast", -5.6, -4.8, 0, ""],
 	["lamp_mast", 12.6, -13.6, 150, ""],
 	["birch", -22.6, -2.8, 40, ""],
@@ -135,40 +134,30 @@ const GATE := ["site_gate", 2.25, 21.0, 0, ""]
 const LOOSE := {"west": [9], "north": [5, 12], "east": [6], "south_east": [3], "south_west": [5]}
 const BARE := {"north": [9]}
 
-## Surfaces that nobody can tell apart in the menu, see Still.alike.
+## Surfaces that nobody can tell apart in the menu, see Still.alike: each brings pictures that would
+## be there for it alone.
 const ALIKE: Dictionary[String, String] = {
 	"wood_end": "wood_old",
-	"wood_fresh_end": "wood_old",
-	"wood_raw": "wood_old",
-	"sleeper": "wood_old",
-	"log_dark": "log",
+	"wood_fresh_end": "fence",
+	"wood_raw": "fence",
 	"brick_new": "brick",
 	"brick_core": "brick",
-	"brick_dark": "brick",
 	"block": "concrete",
 	"plaster": "concrete",
-	"bitumen": "slate",
-	"toilet_blue": "container_blue",
-	"paint_blue": "container_blue",
-	"cloth_blue": "container_blue",
-	"paint_grey": "steel_dark",
-	"paint_brown": "rust",
-	"cloth": "paint_white",
-	"crane_yellow": "paint_yellow",
-	"lens": "paint_white",
-	"fuel_red": "paint_red",
-	"chrome": "steel",
-	"cast_grey": "steel",
-	"digger_steel": "steel",
-	"rebar": "steel",
-	"iron": "steel_dark",
-	"dark_steel": "steel_dark",
-	"tape": "rubber",
-	"rubber_grip": "rubber",
-	"saw_white": "paint_white",
-	"dynamite": "paint_red",
-	"olive": "machine_green",
 }
+
+## A box throws the same shadow as these.
+const BLOCKS: Array[String] = [
+	"site_fence",
+	"site_fence_loose",
+	"site_fence_bare",
+	"container",
+	"toilet",
+	"test_house",
+	"base_booth",
+	"brick_stack",
+	"block_pallet",
+]
 
 ## Lamps of a kind of thing, in its own space: [how, place, degrees, …]. A window has its size; a
 ## mast how bright the ground below is; a lamp how bright it is and how far it reaches, the ground
@@ -191,12 +180,19 @@ const LIGHTS := {
 	"base_workshop": [["lamp", Vector3(0, 2.42, -0.1), 0, Vector2(4.4, 7.5), 2.4, true]],
 	"lamp_mast": [["mast", Vector3(0, 7.80, 1.36), 0, 9.0]],
 }
-const WALL_LIGHT := Vector2(5.0, 9.0)
-const WALL_LIGHT_AT := Vector3(0, 3.0, 2.3)
+## Before each wall and over the tea table: how bright and how far, and the ground below.
+const WALL_LIGHT := Vector2(9.0, 10.0)
+const WALL_LIGHT_AT := Vector3(0, 3.2, 3.0)
+const WALL_POOL := 2.6
+const NOOK_LIGHT := Vector2(4.0, 6.5)
+const NOOK_POOL := 2.6
 ## Strings of bulbs: [number of the thing, place on it, number, place, how far it sags].
+const TO_NOOK := -1
 const GARLAND := [
-	[1, Vector3(-2.9, 3.86, 2.18), 33, Vector3(0, 6.2, 0.1), 0.8],
-	[33, Vector3(0, 6.2, 0.1), 0, Vector3(3.4, 3.1, 1.95), 1.5],
+	[1, Vector3(-2.9, 3.86, 2.18), 33, Vector3(0, 6.2, 0.1), 0.5],
+	[33, Vector3(0, 6.2, 0.1), 0, Vector3(3.4, 3.1, 1.95), 0.9],
+	[33, Vector3(0, 6.2, 0.1), TO_NOOK, Vector3(-2.2, 2.75, -1.3), 0.9],
+	[TO_NOOK, Vector3(-2.2, 2.72, 1.45), TO_NOOK, Vector3(2.2, 2.72, 1.45), 0.22],
 ]
 
 ## The ground: [channel of GroundPlan, x, z, x, z, soft edge, value]. Later ones lie on top.
@@ -211,7 +207,7 @@ const GROUND := [
 	[GroundPlan.TURF, -21, -13, -15, -3, 2.0, 0.72],
 	[GroundPlan.TURF, 13, -12, 24, -7, 2.0, 0.60],
 	[GroundPlan.TURF, -7.4, 6.6, -1.6, 13, 2.4, 0.46],
-	# Crushed stone under the excavator and before the office.
+	# Crushed stone under the excavator and before the wall of the brickworks.
 	[GroundPlan.GRAVEL, -8, -3.4, 3.4, 4.6, 2.2, 0.85],
 	[GroundPlan.GRAVEL, 10, -2, 17, 4, 2.0, 0.72],
 	[GroundPlan.GRAVEL, -3, -14, 7, -9, 2.4, 0.7],
@@ -229,8 +225,8 @@ const GROUND := [
 	[GroundPlan.TURF, -60, 40, 70, 50, 1.0, 0.0],
 	[GroundPlan.GRAVEL, -60, 40, 70, 50, 1.0, 0.0],
 ]
-## Laid with concrete slabs: before the trophies, the floor of the workshop.
-const SLABS: Array[Rect2] = [Rect2(2, -8, 12, 6)]
+## Laid with concrete slabs: before the walls of the village and of the building site.
+const SLABS: Array[Rect2] = [Rect2(2, -8, 12, 6), Rect2(14, -2, 6, 10)]
 const TRACKS := [
 	[
 		1.95,
@@ -297,8 +293,16 @@ const STREET := 45.0
 ## No trees on the way out.
 const ROAD := Rect2(-4, 18, 13, 50)
 
-## The trophy wall, the rack in the workshop and the excavator; degrees like above.
-const WALL := [7.2, -6.9, -12]
+## The walls by the map their trophies come from; degrees like above, as for the tea table, the rack
+## in the workshop and the excavator below.
+const WALLS: Dictionary[StringName, Array] = {
+	&"village": [7.2, -6.9, -12],
+	&"factory": [17.3, -2.6, -50],
+	&"site": [20.4, 4.8, -88],
+}
+## The roof with the tea table, and the ground it takes with the big things round it.
+const NOOK := [8.9, 9.4, -62]
+const NOOK_FOOT := Rect2(-4.0, -1.5, 8.4, 5.6)
 const RACK_IN_WORKSHOP := Vector3(0, 0, -1.68)
 const DIGGER := [-1.6, 1.0, 107]
 
@@ -311,19 +315,23 @@ const TRIAL := [1.2, -11.2, 0]
 ## width of its view: on any phone the same things stand at the left and the right edge.
 const WIDE := 80.0
 const VIEWS: Dictionary[StringName, Array] = {
-	&"": [Vector3(0, 3.2, 19.0), Vector3(0, 2.4, 0), Vector3(1.0, 3.4, 11.0)],
+	&"": [Vector3(-4, 5.2, 23.5), Vector3(1.7, 2.0, 0), Vector3(1.0, 3.4, 11.0)],
 	&"tools": [Vector3(-10.9, 1.75, 2.0), Vector3(-13.1, 1.62, -2.9), Vector3(-3.6, 2.8, 13.0)],
-	&"excavator": [Vector3(1.6, 2.4, 9.4), Vector3(-3.0, 1.5, 0.6), Vector3(2.0, 2.8, 11.0)],
-	&"trophies": [Vector3(6.2, 1.9, 1.2), Vector3(7.8, 1.4, -6.8), Vector3(5.0, 2.8, 7.0)],
-	&"orders": [Vector3(5.2, 2.6, 3.0), Vector3(13.8, 2.4, -4.4), Vector3(4.6, 2.9, 7.0)],
+	&"excavator": [Vector3(-2.8, 2.5, 12.9), Vector3(-6.8, 2.1, 0.6), Vector3(-2.4, 3.0, 15.0)],
+	&"finds": [Vector3(0.2, 1.9, 11.2), Vector3(7.8, 1.0, 7.2), Vector3(1.0, 2.8, 15.0)],
+	&"village": [Vector3(2.0, 2.1, 5.6), Vector3(3.9, 1.4, -7.3), Vector3(2.0, 2.8, 8.0)],
+	&"factory": [Vector3(8.3, 2.0, 0.7), Vector3(15.2, 1.5, -5.1), Vector3(4.0, 2.8, 8.0)],
+	&"site": [Vector3(11.7, 2.0, 2.0), Vector3(20.3, 1.5, 1.7), Vector3(5.0, 2.8, 6.0)],
+	&"orders": [Vector3(-6.0, 2.6, -1.0), Vector3(-9.2, 2.6, -9.0), Vector3(-3.6, 2.9, 9.0)],
 	&"range": [Vector3(-0.4, 2.6, -10.6), Vector3(2.6, 1.8, -21), Vector3(6.0, 2.9, 3.0)],
 }
 ## What a label in the menu points at.
 const SPOTS: Dictionary[StringName, Vector3] = {
 	&"tools": Vector3(-12.6, 2.9, -1.4),
-	&"excavator": Vector3(-3.6, 4.6, 0.6),
-	&"trophies": Vector3(7.2, 2.7, -6.9),
-	&"orders": Vector3(14.4, 4.4, -4.8),
+	&"excavator": Vector3(-0.2, 2.3, 1.3),
+	&"trophies": Vector3(14.8, 3.0, -5.6),
+	&"finds": Vector3(8.6, 2.6, 9.6),
+	&"orders": Vector3(-8.2, 4.6, -8.6),
 	&"range": Vector3(1.2, 3.7, -9.4),
 }
 
@@ -337,9 +345,15 @@ const WAYS := [
 		Vector2(1.2, -14)
 	],
 	[Vector2(2.2, 17.6), Vector2(-9.6, 6.4), Vector2(-11.7, 0.6)],  # to the rack
-	[Vector2(2.6, 6.0), Vector2(6.4, -4.2)],  # to the trophies
-	[Vector2(5.0, 4.0), Vector2(10.6, 0.4), Vector2(10.4, -2.4)],  # to the office
-	[Vector2(1.2, -14), Vector2(9.4, -12.4), Vector2(10.4, -11.0)],  # to its stairs
+	[
+		Vector2(2.6, 6.0),
+		Vector2(6.4, -4.2),
+		Vector2(10.6, -2.4),
+		Vector2(14.8, -0.4),
+		Vector2(17.2, 4.8)
+	],  # along the trophies
+	[Vector2(2.6, 6.0), Vector2(4.0, 8.4), Vector2(6.8, 9.2), Vector2(7.5, 8.8)],  # to the tea
+	[Vector2(1.4, -6.0), Vector2(-5.2, -6.9), Vector2(-9.2, -6.6)],  # to the office
 	[
 		Vector2(-15.4, -14.6),
 		Vector2(-6, -17.4),

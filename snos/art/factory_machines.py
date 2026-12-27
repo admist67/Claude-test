@@ -386,7 +386,7 @@ def forklift(name):
 def gantry(name):
     """Gantry crane over the brick yard: two A-shaped legs on bogies, two plane trusses, a trolley on
     top of them, the cabin hung below, a pallet of bricks on the hook."""
-    s = Structure(name, 661); s.fine = False
+    s = Structure(name, 661); s.fine = False; s.legs = True
     c, dark = "crane_yellow", "steel_dark"
     leg, foot, low, high, w = 5.6, 2.05, 5.95, 7.15, 0.62
     for q in (-1, 1):

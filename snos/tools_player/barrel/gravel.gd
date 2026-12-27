@@ -69,7 +69,7 @@ func _throw(way: Vector3) -> void:
 		var hit := space.intersect_ray(query)
 		if hit.is_empty():
 			return
-		if hit.collider and not hit.collider is Keg:
+		if hit.collider and not hit.collider is Thing:
 			_site.fx.dust(STONE, hit.position, Vector3.UP * 2.0, 0.4, 1)
 			return
 		var share := lerpf(1.0, LEFT, _from.distance_to(hit.position) / FAR)

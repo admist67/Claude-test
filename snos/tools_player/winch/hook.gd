@@ -2,8 +2,10 @@ class_name GrapplingHook
 extends Projectile
 ## The hook of the winch: flies on its cable, bites into the first thing it meets and rides on it.
 
-## What it holds, see Demolition.ride(); empty while it flies.
+## What it holds, see Worksite.grip(); empty while it flies.
 var rider := {}
+## It also takes things that are no part of a building.
+var takes_things := false
 ## Which way the surface looks that it bit into.
 var normal := Vector3.UP
 ## Nothing to bite: it flew too far or met the ground.
@@ -30,7 +32,7 @@ func _physics_process(delta: float) -> void:
 		return
 	global_position = hit.position
 	normal = hit.normal
-	rider = demolition.ride(hit)
+	rider = demolition.grip(hit) if takes_things else demolition.ride(hit)
 	if rider.is_empty():
 		missed = true
 		demolition.fx.hit(
@@ -38,6 +40,8 @@ func _physics_process(delta: float) -> void:
 		)
 		return
 	var material := demolition.material_at(hit)
+	if rider.has("thing"):
+		material = (rider.thing as Thing).made_of
 	demolition.fx.hit(material, hit.position, hit.normal, 400.0)
 	demolition.fx.sounds.play("hook_bite", hit.position, 1.2)
 	var frame: Variant = demolition.ride_transform(rider)

@@ -212,6 +212,7 @@ func _throw() -> void:
 	_hook = preload("res://tools_player/winch/hook.tscn").instantiate()
 	var speed := (target - from).normalized() * SPEED
 	speed.y += _hook.gravity * from.distance_to(target) / SPEED * 0.5
+	_hook.takes_things = mod == &""
 	_hook.shoot(demolition, from, speed, reach)
 	_strain = 0.0
 	demolition.fx.sounds.play("hook_shot", from, 1.2)

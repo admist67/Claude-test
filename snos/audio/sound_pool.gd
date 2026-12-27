@@ -55,6 +55,10 @@ const VARIANTS := {
 	"iron_land": 1,
 	"barrel_roll": 3,
 	"gravel": 2,
+	"crane_run": 1,
+	"smash_clay": 2,
+	"smash_metal": 2,
+	"smash_strings": 1,
 }
 const VOICES := 24
 const GAP := 0.05
@@ -63,6 +67,7 @@ var _streams: Dictionary[String, Array] = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _last: Dictionary[String, float] = {}
 var _loudness: Array[float] = []
+var _bus := AudioServer.get_bus_index(&"Effects")
 
 
 func _ready() -> void:
@@ -84,6 +89,8 @@ func _ready() -> void:
 
 
 func play(key: String, at: Vector3, loudness := 1.0, pitch := 1.0) -> void:
+	if AudioServer.is_bus_mute(_bus):
+		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if loudness < 0.03 or now - _last.get(key, -1.0) < GAP and loudness < 0.9:
 		return

@@ -57,6 +57,9 @@ func _ready() -> void:
 		if card.id in Game.tools_along():
 			_tips.append([ToolCards.icon(card), card.tip])
 	_tips.shuffle()
+	# First how to do it, then what else is hidden there.
+	if Game.order and Finds.behind(Game.order):
+		_tips.push_front([load("res://ui/icons/find.svg"), Finds.behind(Game.order).hint])
 	if Game.order and Game.order.advice:
 		_tips.push_front([ToolCards.icon(ToolCards.of(Game.order.tool)), Game.order.advice])
 	_face.modulate.a = 0.0

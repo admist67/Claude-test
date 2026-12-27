@@ -173,7 +173,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	var power := ENERGY * Tuning.value("hammer")
 	var radius := RADIUS * pow(Tuning.value("hammer"), 0.3)
-	if hit.collider and not hit.collider is Keg:  # the ground
+	if hit.collider and not hit.collider is Thing:  # the ground
 		demolition.fx.hit(SOIL, hit.position, hit.normal, 300.0 + 900.0 * _blow)
 	elif _blow > TOUCHED:
 		demolition.wrecking.breach(
@@ -229,7 +229,7 @@ func _split(hit: Dictionary) -> void:
 func _jump_off(hit: Dictionary, material: DestructMaterial) -> void:
 	var fx := demolition.fx
 	_bounce = 1.0
-	if material == null and not hit.collider is Keg:
+	if material == null and not hit.collider is Thing:
 		_bounce = 0.0  # it sinks into the ground
 		fx.hit(SOIL, hit.position, hit.normal, 300.0)
 	else:

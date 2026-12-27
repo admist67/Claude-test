@@ -10,11 +10,16 @@ const WALK := Vector2(330, 104)
 ## A sign hangs so high over its thing, and signs keep so far from each other.
 const OVER := 74.0
 const APART := 12.0
+## Less than this below the uppermost row a sign belongs to that row.
+const ROW := 48.0
+## So often two that overlap push each other aside.
+const PUSHES := 24
 ## The things of the yard as BaseView calls them, and their signs.
 const SIGNS := {
 	&"tools": "Инструменты",
 	&"excavator": "Экскаватор",
 	&"trophies": "Трофеи",
+	&"finds": "Находки",
 	&"orders": "Наряды",
 	&"range": "Полигон",
 }
@@ -92,25 +97,30 @@ func refresh() -> void:
 	var tools := "%d из %d" % [Career.tools().size(), ToolCards.ALL.size()]
 	var can := Career.can_buy(tool) or Career.can_buy(mod)
 	if Career.can_buy(tool):
-		tools += ", хватает на %s" % ToolCards.of(tool).buy
+		tools = "Хватает на %s" % ToolCards.of(tool).buy
 	elif Career.can_buy(mod):
-		tools += ", хватает на доработку"
+		tools = "Хватает на доработку"
 	_signs[&"tools"].tell(tools, can)
 	var parts := "Починено частей: %d из %d" % [Digger.count(), Digger.PARTS.size()]
 	var fresh := _is_fresh("seen_parts", Digger.count())
 	_signs[&"excavator"].tell("Новая часть на месте" if fresh else parts, fresh)
 	_signs[&"excavator"].pips = Vector2i(Digger.count(), Digger.PARTS.size())
-	fresh = _is_fresh("seen_trophies", Trophies.count())
-	var kept := "%d из %d" % [Trophies.count(), Trophies.list().size()]
-	_signs[&"trophies"].tell("Есть новое, " + kept if fresh else kept, fresh)
+	_tell_kept(&"trophies", "seen_trophies", Trophies.count(), Trophies.list().size())
+	_tell_kept(&"finds", "seen_finds", Finds.count(), Finds.LIST.size())
 	var open := Career.orders().filter(
 		func(one: Order) -> bool: return Career.is_open(one) and not Career.is_done(one)
 	)
-	var said := "Открыто: %d" % open.size() if open else "Липовка сдана"
+	var said := "Открыто: %d" % open.size() if open else "Все сданы"
 	if SideJobs.is_open():
 		said += ", заявок: %d" % SideJobs.BOARD
 	_signs[&"orders"].tell(said)
 	_signs[&"range"].tell("Стены на пробу")
+
+
+func _tell_kept(what: StringName, seen: String, count: int, all: int) -> void:
+	var fresh := _is_fresh(seen, count)
+	var kept := "%d из %d" % [count, all]
+	_signs[what].tell("Есть новое, " + kept if fresh else kept, fresh)
 
 
 ## More has come home than there was when the player last had a look at it.
@@ -125,34 +135,53 @@ func _process(_delta: float) -> void:
 		_hang_signs()
 
 
-## Every sign over its thing, on the screen and clear of the others and of the buttons.
+## Every sign over its thing, on the screen and clear of the others and of the buttons. They hang
+## side by side, only the one with the lowest thing has a row for itself under them.
 func _hang_signs() -> void:
 	_yard.visible = camera != null and not spots.is_empty()
 	if not _yard.visible:
 		return
 	var edge := Look.SIDE + Look.side_of(get_viewport())
 	var room := Rect2(edge, 140.0, size.x - 2.0 * edge, size.y - 140.0 - 200.0)
-	var hung: Array[Rect2] = []
 	var order := _signs.keys()
+	order.sort_custom(func(a: StringName, b: StringName) -> bool: return _seen(a).y < _seen(b).y)
+	var lowest: StringName = order.pop_back()
 	order.sort_custom(func(a: StringName, b: StringName) -> bool: return _seen(a).x < _seen(b).x)
+	var hung: Array[Rect2] = []
 	for what: StringName in order:
-		var sign := _signs[what]
-		var at := _seen(what)
-		var box := Rect2(at - Vector2(sign.size.x * 0.5, sign.size.y + OVER), sign.size)
-		box.position = box.position.clamp(room.position, room.end - box.size)
-		for other in hung:
-			if box.grow(APART).intersects(other):
-				# Next to it if there is room, or else above or below it.
-				var beside := other.end.x + APART
-				if beside + box.size.x <= room.end.x and beside - box.position.x < box.size.x * 0.6:
-					box.position.x = beside
-				elif other.position.y - APART - box.size.y >= room.position.y:
-					box.position.y = other.position.y - APART - box.size.y
-				else:
-					box.position.y = other.end.y + APART
-		hung.append(box)
-		sign.position = box.position.round()
-		sign.spot = at.round()
+		hung.append(_over(what, room))
+	_push_apart(hung, room)
+	var last := _over(lowest, room)
+	for i in order.size():
+		_hang(order[i], hung[i])
+		last.position.y = maxf(last.position.y, hung[i].end.y + APART)
+	_hang(lowest, last)
+
+
+## Boxes from left to right: each stays as near to its place as the others let it.
+static func _push_apart(boxes: Array[Rect2], room: Rect2) -> void:
+	for turn in PUSHES:
+		for i in range(1, boxes.size()):
+			var over := boxes[i - 1].end.x + APART - boxes[i].position.x
+			if over > 0.0:
+				boxes[i - 1].position.x -= over * 0.5
+				boxes[i].position.x += over * 0.5
+		boxes[0].position.x = maxf(boxes[0].position.x, room.position.x)
+		boxes[-1].position.x = minf(boxes[-1].position.x, room.end.x - boxes[-1].size.x)
+
+
+## Where a sign would hang if it were the only one.
+func _over(what: StringName, room: Rect2) -> Rect2:
+	var sign := _signs[what]
+	var box := Rect2(_seen(what) - Vector2(sign.size.x * 0.5, sign.size.y + OVER), sign.size)
+	box.position.y = room.position.y + maxf(box.position.y - room.position.y - ROW, 0.0)
+	box.position = box.position.clamp(room.position, room.end - box.size)
+	return box
+
+
+func _hang(what: StringName, box: Rect2) -> void:
+	_signs[what].position = box.position.round()
+	_signs[what].spot = _seen(what).round()
 
 
 func _seen(what: StringName) -> Vector2:

@@ -1,9 +1,11 @@
 class_name Job
 extends Node3D
 ## The order that is being worked on in the running game: clears the lots of finished ones, marks
-## out the strip, lets a foreman watch and tells the screen. In the open game there is none.
+## out the strip, hides the finds, lets a foreman watch and tells the screen. In the open game there
+## is none.
 
 var foreman := Foreman.new()
+var search: Search
 ## The work of this attempt has been handed in.
 var paid := false
 
@@ -22,6 +24,8 @@ func _init(site: Worksite, player: Player, hud: Hud) -> void:
 	_hud = hud
 	name = "Job"
 	add_child(foreman)
+	search = Search.new(site, player, hud.order.find)
+	add_child(search)
 	foreman.changed.connect(func() -> void: _hud.order.tell(foreman))
 	foreman.goal_met.connect(_on_goal_met)
 	foreman.goal_missed.connect(_on_goal_missed)
@@ -38,6 +42,7 @@ func begin(order: Order) -> void:
 		_mark_out(order.lane)
 	foreman.begin(order)
 	_hud.show_order(foreman)
+	search.begin(order)
 	if _coach:
 		_coach.set_physics_process(false)
 		_coach.queue_free()
@@ -81,11 +86,19 @@ func _clear_lots(order: Order) -> void:
 			gone.append_array(other.targets + other.leans + other.away)
 		for i in other.bonuses.size():
 			if Career.has_bonus(other, i):
-				gone.append_array(other.bonuses[i].get("targets", []))
+				gone.append_array(other.bonuses[i].get("targets", []).filter(_is_spare.bind(other)))
 	var wanted := Order.find(_site, order.names())
 	for structure in Order.find(_site, gone):
 		if structure not in wanted or order.each:
 			_site.clear_away(structure)
+
+
+## Paid for, and no other order still to be done is about it.
+func _is_spare(target: Array, paid: Order) -> bool:
+	return not Career.orders().any(
+		func(one: Order) -> bool:
+			return one != paid and target in one.targets and not Career.is_done(one)
+	)
 
 
 ## Whatever happens to the phone now, this much is earned.
