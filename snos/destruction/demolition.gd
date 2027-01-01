@@ -590,7 +590,7 @@ func _check_lying() -> void:
 		var copy := debris.structure.graph.snapshot()
 		var weight := Tuning.value("weight") / Tuning.value("strength")
 		var work := copy.solve_chunk.bind(debris.shards, debris.feet, weight)
-		_lying_job.begin(debris, copy, work)
+		_lying_job.begin(debris, copy, work, _clock)
 
 
 ## Damage inside a flying group; it falls apart into what still holds together.
@@ -768,11 +768,11 @@ func _cut_loose(structure: Structure, shard: int) -> void:
 	structure.needs_solve = true
 
 
-## One building at a time, in another thread: who lost the ground falls, who carries too much
-## starts to creak.
+## One building at a time, in another thread: what lost the ground falls, what strains creaks.
 func _solve_next() -> void:
 	if _building_job.take(patient):
 		solve_ms = _building_job.graph.spent_ms
+		_creaks.excuse(_building_job.about, _clock - _building_job.asked_at)
 		_take_answer(_building_job.about, _building_job.graph)
 	if _building_job.busy():
 		return
@@ -795,7 +795,7 @@ func _solve_next() -> void:
 		var late := _clock - structure.blown_at - LASTS - LOOSE_LASTS * loose
 		copy.tired = maxf(late, 0.0) * TIRES
 		var work := copy.solve_twice.bind(weight, changed, structure.shaken == 0.0)
-		_building_job.begin(structure, copy, work)
+		_building_job.begin(structure, copy, work, _clock)
 		return
 
 

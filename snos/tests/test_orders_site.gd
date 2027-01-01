@@ -41,9 +41,10 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	# Another number is another round: -- 12
+	# Another number is another round, a second one is how slow the phone is: -- 12 8
 	var given := OS.get_cmdline_user_args()
 	seed(int(given[0]) if given else 9)
+	SupportJob.looks = int(given[1]) if given.size() > 1 else 4
 	Settings.file = SETTINGS
 	Settings.read()
 	Settings.change("loud_effects", 0.0)  # hours pass in minutes here, too fast for the mixer
@@ -85,6 +86,14 @@ func _wait(seconds: float) -> void:
 		await physics_frame
 
 
+## Until nothing of it gives way any more. The slower the phone the longer a collapse takes.
+func _stands_still(one: Structure) -> void:
+	for i in int(PATIENCE * 4.0):
+		await _wait(0.25)
+		if one.settling <= 0 and not one.needs_solve and one.failing.is_empty():
+			return
+
+
 ## This has been handed in, without its bonuses.
 func _finish(id: StringName) -> void:
 	Career.settle(Career.bill(Career.find(id), [], 0.0))
@@ -95,6 +104,7 @@ func _settled() -> void:
 		await process_frame
 	_game = current_scene
 	_site = _game.demolition
+	_site.patient = true
 
 
 func _start(id: StringName) -> void:
@@ -338,11 +348,11 @@ func _test_highrise() -> void:
 	_check(_goal().state == Check.State.OPEN, "half of the columns are not enough")
 	await _again()
 	await _blow(_columns())
-	await _wait(12.0)
+	await _stands_still(_targets()[0])
 	for rest in 4:  # now and then a corner stays up
 		if _goal().state == Check.State.OPEN:
 			await _blow([_low_part(_targets()[0])], HUGE)
-			await _wait(4.0)
+			await _stands_still(_targets()[0])
 	await _expect("all of them are", [0])
 	_finish(&"highrise")
 
@@ -366,7 +376,7 @@ func _test_leftovers() -> void:
 			for corner in 4:
 				var at := box.position + box.size * Vector3(corner % 2, 0.4, corner / 2)
 				await _blow([at], HUGE)
-			await _wait(0.5)
+			await _stands_still(list[i])
 	await _expect("one of them is enough")
 	await _wait(3.0)
 	_check(_goal().count == "6 из 6", "any of them can go, it says %s" % _goal().count)

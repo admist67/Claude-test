@@ -77,6 +77,7 @@ func _open(map: StringName) -> void:
 		await process_frame
 	_game = current_scene
 	_site = _game.demolition
+	_site.patient = true
 	_player = _game.player
 
 
@@ -202,8 +203,11 @@ func _test_arm() -> void:
 		_player.tool().release()
 		results.append(_gone())
 		print("strikes with %d parts: %.1f%%" % [count, _gone() * 100.0])
-		await _wait(1.5)
-		_check(_machine().arm.joints.distance_to(DiggerArm.CARRIED) < 40.0, "the arm comes back")
+		for i in 20:  # from under the rubble it takes longer
+			await _wait(0.25)
+			if _machine().arm.joints.distance_to(DiggerArm.CARRIED) < 1.0:
+				break
+		_check(_machine().arm.joints.distance_to(DiggerArm.CARRIED) < 1.0, "the arm comes back")
 	_check(results[0] > 0.004, "the stick alone breaks a wall")
 	_check(results[1] > results[0], "the bucket breaks more")
 

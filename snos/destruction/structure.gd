@@ -70,7 +70,9 @@ var total_mass := 0.0
 ## Centre of the untouched building's mass.
 var middle := Vector3.ZERO
 var lost_mass := 0.0
+## When it was last hit, and when it last lost something.
 var blown_at := -INF
+var wounded_at := -INF
 ## Joules of the explosions that hurt it together, without what a building bridges. They shake it
 ## loose until it has come to rest.
 var shaken := 0.0
@@ -96,7 +98,6 @@ var kicks: Dictionary[int, Vector3] = {}
 var _space: RID
 ## Where it lost something lately: a collapse runs from here. One point for each spot.
 var _wounds: Dictionary[Vector3i, Vector3] = {}
-var _wounded_at := -INF
 ## Where it was hit since it last stood at rest.
 var _blows: Dictionary[Vector3i, Vector3] = {}
 var _bridged := 0.0
@@ -172,7 +173,7 @@ func wound_at(points: PackedVector3Array, clock: float) -> void:
 		for point in points:
 			_blows[Vector3i((point / WOUND_SPOT).floor())] = point
 		blown_at = clock
-	_wounded_at = clock
+	wounded_at = clock
 	for point in points:
 		var spot := Vector3i((point / WOUND_SPOT).floor())
 		_wounds.erase(spot)  # the newest stand last
@@ -192,7 +193,7 @@ func hit_at(point: Vector3, clock: float) -> void:
 func is_wounded(clock: float) -> bool:
 	if _wounds.is_empty():
 		return false
-	return clock - maxf(_wounded_at, gave_way_at) <= WOUND_HEALS or not failing.is_empty()
+	return clock - maxf(wounded_at, gave_way_at) <= WOUND_HEALS or not failing.is_empty()
 
 
 ## A shelf or a pane held nothing up: without it the building is no weaker.
@@ -232,7 +233,7 @@ func restore() -> void:
 	wound = Vector3.ZERO
 	notch.clear()
 	lean = Vector3.ZERO
-	_wounded_at = -INF
+	wounded_at = -INF
 	needs_solve = false
 
 

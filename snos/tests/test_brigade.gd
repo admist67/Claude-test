@@ -104,6 +104,7 @@ func _arrive() -> void:
 	while not _game.ready_to_play:
 		await process_frame
 	_site = _game.demolition
+	_site.patient = true
 
 
 ## The next order in the running game, as from the page of the brigade.
@@ -144,6 +145,7 @@ func _settled() -> void:
 		await process_frame
 	_game = current_scene
 	_site = _game.demolition
+	_site.patient = true
 
 
 ## One press of the red button.

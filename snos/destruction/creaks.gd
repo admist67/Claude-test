@@ -4,6 +4,8 @@ extends RefCounted
 ## and runs away from it.
 
 const PER_TICK := 16
+## An answer that takes longer than so many seconds is late.
+const IN_TIME := 0.055
 ## So many more calculations have to find a joint overloaded before it gives way: until then the
 ## weight may still find its way round it.
 const CONFIRMED := 3
@@ -47,6 +49,15 @@ func _init(site: Demolition) -> void:
 
 func clear() -> void:
 	_creaking.clear()
+
+
+## The answer took so long. A slow phone makes a collapse slower, but it must not run out of breath
+## meanwhile.
+func excuse(structure: Structure, seconds: float) -> void:
+	var late := maxf(seconds - IN_TIME, 0.0)
+	structure.blown_at += late
+	structure.wounded_at += late
+	structure.gave_way_at += late
 
 
 ## Takes the answer of a support calculation: joints that were relieved hold, new ones creak.

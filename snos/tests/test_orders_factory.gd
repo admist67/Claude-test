@@ -25,9 +25,10 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	# Another number is another round: -- 12
+	# Another number is another round, a second one is how slow the phone is: -- 12 8
 	var given := OS.get_cmdline_user_args()
 	seed(int(given[0]) if given else 9)
+	SupportJob.looks = int(given[1]) if given.size() > 1 else 4
 	Settings.file = SETTINGS
 	Settings.read()
 	Settings.change("loud_effects", 0.0)  # hours pass in minutes here, too fast for the mixer
@@ -44,6 +45,7 @@ func _run() -> void:
 	while not _game.ready_to_play:
 		await process_frame
 	_site = _game.demolition
+	_site.patient = true
 	_test_names()
 	await _test_gatehouse()
 	await _test_silos()
@@ -70,6 +72,14 @@ func _check(ok: bool, what: String) -> void:
 func _wait(seconds: float) -> void:
 	for i in int(seconds * 60.0):
 		await physics_frame
+
+
+## Until nothing of it gives way any more. The slower the phone the longer a collapse takes.
+func _stands_still(one: Structure) -> void:
+	for i in int(PATIENCE * 4.0):
+		await _wait(0.25)
+		if one.settling <= 0 and not one.needs_solve and one.failing.is_empty():
+			return
 
 
 ## This one has been handed in, without its bonuses.
@@ -307,7 +317,7 @@ func _test_kiln() -> void:
 	for i in 3:
 		if _goal().state == Check.State.OPEN:
 			await _blast(_round(_target().box))
-			await _wait(4.0)
+			await _stands_still(_target())
 	await _expect(true, "the kiln comes down")
 	_finish(&"kiln")
 
@@ -371,7 +381,7 @@ func _test_works() -> void:
 		for go in 6:
 			if one.lost_mass < one.total_mass * 0.6:
 				await _blast(_round(one.box))
-				await _wait(1.5)
+				await _stands_still(one)
 		_check(one.lost_mass > one.total_mass * 0.6, "%s can go" % one.blueprint.name)
 	await _wait(0.5)
 	_check(_goal().count == "6 из 6", "all six count, it says %s" % _goal().count)

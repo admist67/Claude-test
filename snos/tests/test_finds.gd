@@ -92,6 +92,7 @@ func _open(id: StringName) -> void:
 	_game = current_scene
 	await _ready_to_play()
 	_site = _game.demolition
+	_site.patient = true
 	_check(_finds().size() == 3, "three things wait at %s" % id)
 	await _wait(LIES)
 	for find in _finds():
@@ -282,6 +283,7 @@ func _test_elsewhere() -> void:
 		await process_frame
 	_game = current_scene
 	_site = _game.demolition
+	_site.patient = true
 	await _wait(0.5)
 	_check(Game.order.side != "" and _finds().is_empty(), "none in side jobs")
 	_check(not _chip().visible, "and nothing on the screen")
