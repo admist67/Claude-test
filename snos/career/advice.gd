@@ -5,14 +5,16 @@ extends RefCounted
 
 ## Nothing has been done yet: the first order starts without a page before it.
 static func is_new() -> bool:
-	return Career.done_count() == 0 and Career.money() == 0
+	return Career.done().is_empty() and Career.money() == 0
 
 
 ## The order that waits, or how much of everything is done.
 static func next_step() -> String:
 	var order := Career.next()
 	if order:
-		var before := "Наряд %d: " % order.number if Career.done_count() > 0 else "Первый наряд: "
+		var before := (
+			"Наряд %d: " % order.number if not Career.done().is_empty() else "Первый наряд: "
+		)
 		return before + order.title.to_lower()
 	var extra := bonuses()
 	if extra.x >= extra.y:
@@ -70,7 +72,7 @@ static func orders_before(order: Order) -> int:
 		if other == order:
 			break
 		before += int(not Career.is_done(other))
-	if Career.done_count() == 0:
+	if Career.done().is_empty():
 		return maxi(before - Career.OPEN + 1, mini(before, 1))
 	return maxi(before - Career.OPEN + 1, 0)
 

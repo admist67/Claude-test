@@ -345,6 +345,12 @@ func _test_the_yard() -> void:
 	while not _menu()._alive:
 		await process_frame
 	await _wait(1.0)
+	await _test_the_tour()
+	for what: StringName in [&"tools", &"trophies", &"finds", &"excavator"]:
+		await _wait(BaseView.WALK)
+		await _tap(base.camera.unproject_position(base.spots[what]))
+		_check(_pages().top() != base, "a touch of the thing itself opens the page: %s" % what)
+		await _press("Back")
 	for way: Array in [
 		["Tools", ShopScreen],
 		["Excavator", YardScreen],
@@ -376,6 +382,36 @@ func _test_the_yard() -> void:
 		for other in signs:
 			_check(not box.intersects(other), "%s lies over no other sign" % one.name)
 		signs.append(box)
+
+
+## Who comes for the first time is shown round, and may ask for it again; a part that has just come
+## home is shown as well. All of it only once.
+func _test_the_tour() -> void:
+	_check(_pages().top() is YardTour, "the first visit begins with a walk round the yard")
+	var seen: Array[StringName] = []
+	while _pages().top() is YardTour and seen.size() < 9:
+		_check(
+			(_menu()._view as BaseView)._looks_at == (_pages().top() as YardTour).view(), "looks"
+		)
+		seen.append((_pages().top() as YardTour).view())
+		_check_focus("the tour, step %d" % seen.size())
+		await _press("Next")
+	_check(seen.size() == YardTour.WELCOME.size(), "it has an end")
+	_check((_menu()._view as BaseView)._looks_at == &"", "and one sees the whole yard again")
+	await _press("Tour")
+	await _press("Aside")
+	_check(_pages().top() is BaseScreen, "one may leave it at once")
+	_menu()._show_news()
+	await _wait(1.2)
+	_check(_pages().top() is BaseScreen, "nobody is shown round twice")
+	Career._done[&"gantry"] = [] as Array[int]
+	_menu()._show_news()
+	await _wait(1.2)
+	_check(_pages().top() is YardTour, "a new part is shown")
+	_check_focus("the new part")
+	await _press("Next")
+	_check(_pages().top() is BaseScreen, "and that is that")
+	Career._done.erase(&"gantry")
 
 
 ## With the saw just bought: a modification of it is bought, fitted, and taken off.

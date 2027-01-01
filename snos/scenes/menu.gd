@@ -10,6 +10,8 @@ const YARD: Array[String] = ["res://ui/base/base_view.tscn", "res://ui/cards/bas
 ## Pictures that the living scene draws behind the still one before it takes over.
 const WARM_UP := 6
 const PARALLAX := 1.1
+## Seconds in which one sees the yard before somebody begins to explain it.
+const A_LOOK := 0.7
 
 ## A page to begin with instead of the first one: &"base".
 static var opens := &""
@@ -97,6 +99,30 @@ func _raise() -> void:
 	motion.tween_property(_still, "modulate:a", 0.0, 0.8)
 	motion.tween_callback(func() -> void: _still.visible = _leaving or not view.get(&"shown"))
 	motion.tween_property(_still, "modulate:a", 1.0, 0.0)
+	if view is BaseView:
+		_show_news()
+
+
+## Who is here for the first time is shown round; a new part of the excavator is shown, too. It
+## waits for the page of the base: a bill may still lie on it.
+func _show_news() -> void:
+	var view := _view
+	await get_tree().create_timer(A_LOOK).timeout
+	while _view == view and not _leaving and pages.top() != _base:
+		await get_tree().create_timer(A_LOOK).timeout
+	if _view != view or _leaving:
+		return
+	if not Settings.value("seen_yard"):
+		_show_round(YardTour.welcome())
+	elif Settings.value("seen_parts") < Digger.count():
+		_show_round(YardTour.news(Digger.newest()))
+
+
+func _show_round(tour: YardTour) -> void:
+	Settings.change("seen_yard", true)
+	Settings.change("seen_parts", Digger.count())
+	tour.asked.connect(_on_asked)
+	_look_at_thing(tour, tour.view())
 
 
 ## Another place behind the pages.
@@ -120,7 +146,7 @@ func _tie_signs() -> void:
 	if not is_instance_valid(_base) or _view is not BaseView:
 		return
 	var yard := _view as BaseView
-	for what: StringName in BaseScreen.SIGNS:
+	for what in BaseScreen.SPOTS:
 		_base.spots[what] = yard.spot(what)
 	_base.camera = yard.camera()
 
@@ -176,12 +202,17 @@ func _on_asked(what: StringName) -> void:
 			walk(true, (pages.top() as ShopScreen).told())
 		&"walk", &"range":
 			walk(what == &"range")
+		&"ride":
+			Game.takes_ride = true
+			walk(true)
+		&"tour":
+			_show_round(YardTour.welcome())
 		&"excavator":
-			_look_at_thing(YardScreen.excavator())
+			_look_at(YardScreen.excavator())
 		&"trophies":
-			_look_at_thing(YardScreen.trophies())
+			_look_at(YardScreen.trophies())
 		&"finds":
-			_look_at_thing(YardScreen.finds())
+			_look_at(YardScreen.finds())
 		&"tools" when pages.top() is BaseScreen:
 			_open_shop(null)
 		&"tools":
@@ -224,15 +255,20 @@ func _open_shop(order: Order) -> void:
 	_open(shop)
 
 
-## The view goes up to the thing, and back when the page about it closes.
-func _look_at_thing(page: YardScreen) -> void:
+func _look_at(page: YardScreen) -> void:
+	page.asked.connect(_on_asked)
+	_look_at_thing(page, page.what)
+
+
+## The view goes up to the thing, and back when the page about it closes: a YardScreen or YardTour.
+func _look_at_thing(page: Screen, thing: StringName) -> void:
 	pages.push(page)
 	if _view is BaseView:
-		(_view as BaseView).look_to(page.what)
-		page.turned.connect((_view as BaseView).look_to)
+		(_view as BaseView).look_to(thing)
+		page.connect(&"turned", (_view as BaseView).look_to)
 	page.tree_exiting.connect(
 		func() -> void:
-			if pages.top() is YardScreen or _view is not BaseView:
+			if pages.top() is YardScreen or pages.top() is YardTour or _view is not BaseView:
 				return
 			if not _view.is_queued_for_deletion():
 				(_view as BaseView).look_to(&"")

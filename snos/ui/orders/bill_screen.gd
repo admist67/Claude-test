@@ -149,7 +149,7 @@ func refresh() -> void:
 			words += " Хватает на доработку «%s»." % Mods.of(mod).title
 	elif _is_new() and _news():
 		words = _news()
-	elif Career.done_count() == SideJobs.AFTER and SideJobs.done() == 0:
+	elif Career.done().size() == SideJobs.AFTER and SideJobs.done() == 0:
 		words += " Соседние сёла прослышали о вас: загляните в «Подработку»."
 	elif Career.next() == null and extra.x >= extra.y:
 		words = "Все наряды сданы. Все премии ваши."
@@ -178,8 +178,10 @@ func _news() -> String:
 	if part:
 		words = "На базе прибавилось: «%s» и часть экскаватора, " % _trophy()
 		words += part.title.to_lower() + "."
-	if Digger.count() == Digger.PARTS.size() and part:
-		words += " Он собран."
+		if Digger.is_whole():
+			words += " Он собран."
+		elif part.id == &"track":
+			words += " Он поедет с вами на следующий наряд."
 	var place := Advice.opened_by(_bill.order)
 	if place:
 		words += " Открыто новое место: %s." % place.title.to_lower()

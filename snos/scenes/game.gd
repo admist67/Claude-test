@@ -15,6 +15,8 @@ static var order: Order
 static var to_try := &""
 ## Begin at the walls there that stand for trying things.
 static var at_range := false
+## Begin there in the seat of the excavator.
+static var takes_ride := false
 
 @export var map_scene: PackedScene
 
@@ -30,6 +32,7 @@ var _refitted := false
 var _card: MapCard
 ## What the order needs beside the game; none in the open game.
 var _job: Job
+var _park: DiggerPark
 
 @onready var demolition: Worksite = $Demolition
 @onready var player: Player = $Player
@@ -44,6 +47,9 @@ func _ready() -> void:
 	_loading = LoadingScreen.over(get_tree(), _card)
 	map = (map_scene if map_scene else load(_card.scene) as PackedScene).instantiate()
 	add_child(map)
+	_park = DiggerPark.new(demolition)
+	_park.changed.connect(_show_hand)
+	add_child(_park)
 	# The ground is shared by all maps, and the paths of the last one would still be on it.
 	map.ground().set_shader_parameter("yard_map", null)
 	_set_weather()
@@ -116,11 +122,25 @@ func _build() -> void:
 		_begin_job()
 	_offer_trial()
 	demolition.process_mode = Node.PROCESS_MODE_INHERIT
+	await _bring_digger()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	_hud.show_controls(true)
 	_loading.finish()
 	ready_to_play = true
 	print("%s: ready to play" % map.name)
+
+
+## Near the place where one begins, if the brigade has one that drives.
+func _bring_digger() -> void:
+	await _park.bring(_start(), map.borders, is_at_base())
+	if _park.seat:
+		_park.seat.struck.connect(_on_struck.bind(_park.seat))
+	if takes_ride:
+		_park.board(player)
+	takes_ride = false
+	var knows: bool = Settings.value("rides") >= Settings.SPECS["rides"][2]
+	if player.ride == null and _park.seat and Mods.trial == &"" and not knows:
+		_hud.tell(Hud.HIRED if is_at_base() and not Digger.is_whole() else Hud.PARKED)
 
 
 ## The tools the menu has chosen, or all that the brigade has earned.
@@ -157,8 +177,7 @@ func _equip() -> void:
 			item.connect(&"count_changed", _count_red)
 	_hud.show_tools(player.tools)
 	_fit_all()
-	_hud.show_tool(player.tool(), player.tool_index)
-	_count_red()
+	_show_hand()
 
 
 ## Something may have been bought or fitted on a page.
@@ -244,6 +263,7 @@ func restore() -> void:
 		item.clear()
 	demolition.restore()
 	map.restore()
+	_park.go_home()
 	if _job:
 		_begin_job()
 
@@ -264,8 +284,8 @@ func _begin_job() -> void:
 
 ## All over again, from the place where one came in.
 func _begin_again() -> void:
-	restore()
 	player.go_home()
+	restore()
 
 
 ## How long the graphics chip takes for a picture, for the counters.
@@ -274,7 +294,7 @@ func picture_ms() -> float:
 
 
 func _act(action: StringName) -> void:
-	if action.begins_with(Hud.TAKE):
+	if action.begins_with(Hud.TAKE) and player.ride == null:
 		_take(action.trim_prefix(Hud.TAKE).to_int())
 		return
 	if action.begins_with(Hud.MODE):
@@ -285,9 +305,11 @@ func _act(action: StringName) -> void:
 			player.tool().press()
 		&"jump":
 			player.jump()
-		&"next_tool":
+		&"next_tool" when player.ride == null:
 			_take(player.tool_index + 1)
-		&"next_mode":
+		&"board":
+			_board()
+		&"next_mode" when player.ride == null:
 			var item := player.tool()
 			_fit((Mods.along(item.id).find(item.mod) + 2) % (Mods.along(item.id).size() + 1))
 		&"detonate":
@@ -336,8 +358,20 @@ func _fit(which: int) -> void:
 
 func _take(index: int) -> void:
 	player.take(index)
+	_show_hand()
+
+
+## What is in the hand now, or the levers of the excavator.
+func _show_hand() -> void:
+	_hud.show_ride(player.ride)
 	_hud.show_tool(player.tool(), player.tool_index)
 	_count_red()
+
+
+func _board() -> void:
+	if _park.is_near(player):
+		_park.board(player)
+		Settings.change("rides", Settings.value("rides") + 1)
 
 
 func _pause() -> void:
@@ -480,6 +514,7 @@ func _try(what: StringName) -> void:
 		restore()
 		_offer_trial()
 		_go_on()
+		await _bring_digger()
 		_hud.lift_curtain()
 		ready_to_play = true
 		return
@@ -515,6 +550,7 @@ func _start_order(next: Order) -> void:
 	if _job == null:
 		_begin_job()
 	_go_on()
+	await _bring_digger()
 	_hud.lift_curtain()
 	ready_to_play = true
 
@@ -538,6 +574,7 @@ func _go_open() -> void:
 	await _rehearse()
 	restore()
 	get_tree().paused = false
+	await _bring_digger()
 	_hud.show_controls(true)
 	_hud.lift_curtain()
 	ready_to_play = true
@@ -572,7 +609,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not ready_to_play:
 		return
 	for action: StringName in [
-		&"use", &"detonate", &"slow_motion", &"pause", &"next_tool", &"next_mode"
+		&"use", &"detonate", &"slow_motion", &"pause", &"next_tool", &"next_mode", &"board"
 	]:
 		# An analog trigger sends many events on its way: only the first one counts.
 		if Input.is_action_just_pressed_by_event(action, event):
@@ -585,4 +622,5 @@ func _process(delta: float) -> void:
 	if not ready_to_play:
 		return
 	player.wish = _hud.touch.stick
+	_hud.show_board(_park.is_near(player))
 	_hud.follow(self, delta / Engine.time_scale)

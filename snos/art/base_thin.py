@@ -14,7 +14,7 @@ TOOLS = {"beacon/bomb": 1500, "rocket/launcher": 1200, "hammer/hammer": 200, "ca
          "disc/launcher": 2200, "winch/winch": 2000, "charge/charge": 300, "charge/remote": 200, "barrel/barrel": 1000}
 # part of the excavator -> the same; plates of a track that lie flat come out in holes, so that one stays as it is
 DIGGER = {"house": 2200, "base": 1500, "boom": 900, "track_right": 900, "track_left": 900, "stick": 700, "bucket": 700, "hoses": 400, "bay": 400,
-          "torn": 300, "bonnet": 260}
+          "torn": 300, "bonnet": 260, "blade": 700, "lash": 300, "sprocket_left": 260, "sprocket_right": 260, "track_lying": 900}
 FINDS = {"samovar": 1900, "radio": 1000, "cat": 1100, "typewriter": 1500, "capsule": 900, "guitar": 1000, "motorbike": 4400, "trolley": 5600,
          "boat": 2600}
 

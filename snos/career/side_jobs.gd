@@ -309,7 +309,7 @@ static var _made: Array[Order] = []
 
 
 static func is_open() -> bool:
-	return Career.done_count() >= AFTER
+	return Career.done().size() >= AFTER
 
 
 ## So many were done.

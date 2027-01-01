@@ -59,6 +59,8 @@ const VARIANTS := {
 	"smash_clay": 2,
 	"smash_metal": 2,
 	"smash_strings": 1,
+	"diesel_start": 1,
+	"digger_hit": 3,
 }
 const VOICES := 24
 const GAP := 0.05

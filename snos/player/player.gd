@@ -20,6 +20,8 @@ var tool_index := 0
 ## What draws the player up instead of the legs, or nothing. Whoever ties it unties it, too, and so
 ## does a jump.
 var rope: Ascent
+## The machine one sits in, or nothing. It carries the player and stands for the tool in the hand.
+var ride: DiggerSeat
 
 var _yaw := 0.0
 var _pitch := 0.0
@@ -50,7 +52,7 @@ func settle(start: Transform3D, borders: Rect2) -> void:
 func equip(demolition: Worksite, scenes: Array[PackedScene]) -> void:
 	if not demolition.fx.shaken.is_connected(_on_shaken):
 		demolition.fx.shaken.connect(_on_shaken)
-	var in_hand: PlayerTool = tool() if tools else null
+	var in_hand: PlayerTool = tools[tool_index] if tools else null
 	var had: Dictionary[String, PlayerTool] = {}
 	for item in tools:
 		item.put_away()
@@ -75,13 +77,32 @@ func equip(demolition: Worksite, scenes: Array[PackedScene]) -> void:
 
 
 func tool() -> PlayerTool:
-	return tools[tool_index]
+	return ride if ride else tools[tool_index]
 
 
 func take(index: int) -> void:
-	tool().put_away()
+	tools[tool_index].put_away()
 	tool_index = posmod(index, tools.size())
-	tool().take_out()
+	if ride == null:
+		tools[tool_index].take_out()
+
+
+## Gets into a machine: the hands are empty then, and nothing touches the player.
+func get_in(seat: DiggerSeat) -> void:
+	tool().put_away()
+	rope = null
+	seat.board(self)
+	_touch_nothing(true)
+
+
+## Out of it again, standing here.
+func stand_beside(at: Vector3, heading: float) -> void:
+	stand_at(Transform3D(Basis(Vector3.UP, heading), at))
+
+
+func _touch_nothing(on: bool) -> void:
+	collision_layer = 0 if on else Demolition.PLAYER_LAYER
+	collision_mask = (0 if on else Demolition.GROUND_LAYER | Structure.LAYER | Demolition.BIG_LAYER)
 
 
 func look(moved: Vector2) -> void:
@@ -96,7 +117,9 @@ func turn(angle: float) -> void:
 
 
 func jump() -> void:
-	if rope:
+	if ride:
+		ride.leave()
+	elif rope:
 		rope = null
 		velocity.y = maxf(velocity.y, 0.0) + JUMP * 0.5
 	elif is_on_floor():
@@ -108,6 +131,10 @@ func go_home() -> void:
 
 
 func stand_at(place: Transform3D) -> void:
+	if ride:
+		ride.let_go()
+		_touch_nothing(false)
+		tool().take_out()
 	rope = null
 	# As a fixed body: a moving one would hit whatever it touches with the speed of the whole jump.
 	PhysicsServer3D.body_set_mode(get_rid(), PhysicsServer3D.BODY_MODE_STATIC)
@@ -121,9 +148,11 @@ func stand_at(place: Transform3D) -> void:
 
 
 func eyes() -> Transform3D:
-	return Transform3D(
-		Basis.from_euler(Vector3(_pitch, _yaw, 0)), global_position + Vector3.UP * EYES
-	)
+	return Transform3D(_facing(), global_position + Vector3.UP * EYES)
+
+
+func _facing() -> Basis:
+	return Basis.from_euler(Vector3(_pitch, _yaw, 0))
 
 
 ## What is in front of the eyes. Small debris and thin things get a little help with aiming.
@@ -169,6 +198,12 @@ func _physics_process(delta: float) -> void:
 		look(turn * turn.length() * STICK_TURN * delta / LOOK_SPEED)
 	if Input.is_action_just_pressed("jump"):
 		jump()
+	if ride:
+		ride.drive(wish if wish else stick, _facing(), delta)
+	if ride:
+		global_position = ride.cab()
+		velocity = Vector3.ZERO
+		return
 	if rope:
 		if rope.draw(self, delta) == Ascent.STANDS:
 			rope = null
@@ -241,5 +276,8 @@ func _process(delta: float) -> void:
 	var wobble := Vector3(
 		sin(_shake_time), sin(_shake_time * 1.31 + 1.0), sin(_shake_time * 0.77 + 2.0)
 	)
+	if ride:
+		at = ride.view(_facing(), delta)
+		power *= 0.5
 	_head.global_position = at + wobble * power * 0.03
 	_head.rotation = Vector3(_pitch + _recoil, _yaw, 0) + wobble * power * 0.055

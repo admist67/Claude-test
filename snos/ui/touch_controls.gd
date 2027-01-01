@@ -8,6 +8,9 @@ signal looked(moved: Vector2)
 signal pressed(action: StringName)
 signal released(action: StringName)
 
+## The mark in the middle: a dot, or the sight of a machine whose arm reaches there or not.
+enum Sight { DOT, FAR, NEAR }
+
 const REACH := 105.0
 const DEAD := 0.12
 const STRIP_RADIUS := 44.0
@@ -22,6 +25,7 @@ const PLATE_LETTERS := 46
 const PLATE := Color(Look.INK, 0.62)
 const RIM := Color(Look.BONE, 0.45)
 const SIGN := Color(Look.BONE, 0.95)
+const SIGHT_SIZE := 17.0
 
 ## Where the joystick points, x right and y back, up to 1.
 var stick := Vector2.ZERO
@@ -38,6 +42,12 @@ var mirrored := false:
 	set(value):
 		mirrored = value
 		let_go()
+
+var sight := Sight.DOT:
+	set(value):
+		if value != sight:
+			sight = value
+			queue_redraw()
 
 var _stick_finger := -1
 var _stick_center := Vector2.ZERO
@@ -111,6 +121,13 @@ func add_strip(actions: Array[StringName], icons: Array[Texture2D]) -> void:
 		add_button(actions[i], icons[i], Vector2.ZERO, STRIP_RADIUS)
 		_buttons[actions[i]].slot = i
 	_strip_count = actions.size()
+
+
+func show_strip(on: bool) -> void:
+	for action in _buttons:
+		if _buttons[action].has("slot"):
+			_buttons[action].shown = on
+	queue_redraw()
 
 
 func light_strip(slot: int) -> void:
@@ -265,11 +282,27 @@ func _place(button: Dictionary) -> Vector2:
 
 func _draw() -> void:
 	draw_circle(size * 0.5, 5.0, Color(Look.INK, 0.5))
-	draw_circle(size * 0.5, 3.0, Color(Look.BONE, 0.9))
+	draw_circle(size * 0.5, 3.0, Look.ORANGE if sight == Sight.NEAR else Color(Look.BONE, 0.9))
+	if sight != Sight.DOT:
+		_draw_sight()
 	for action in _buttons:
 		var button := _buttons[action]
 		if button.shown:
 			_draw_button(button, _held.values().has(action))
+
+
+## Four corners round the place where the bucket will strike, close together when it gets there.
+func _draw_sight() -> void:
+	var near := sight == Sight.NEAR
+	var half := SIGHT_SIZE if near else SIGHT_SIZE * 1.5
+	var color := Look.ORANGE if near else Color(Look.BONE, 0.6)
+	for way: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var corner := size * 0.5 + way * half
+		var line := PackedVector2Array(
+			[corner - Vector2(way.x * 9.0, 0), corner, corner - Vector2(0, way.y * 9.0)]
+		)
+		draw_polyline(line, Color(Look.INK, 0.45), 6.0, true)
+		draw_polyline(line, color, 3.0, true)
 
 
 func _draw_plate(button: Dictionary, held: bool) -> void:

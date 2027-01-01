@@ -48,7 +48,7 @@ func begin(order: Order) -> void:
 		_coach.queue_free()
 		_coach = null
 		_hud.say("")
-	if order.number == 1 and order.side == "" and Career.done_count() == 0:
+	if order.number == 1 and order.side == "" and Career.done().is_empty():
 		_coach = Coach.new(_player, foreman, _hud)
 		add_child(_coach)
 

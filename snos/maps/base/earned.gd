@@ -64,6 +64,11 @@ static func digger() -> Transform3D:
 	return _at(BaseLayout.DIGGER)
 
 
+## Where the one on hire stands.
+static func hired() -> Transform3D:
+	return _at(BaseLayout.HIRED)
+
+
 static func _at(spot: Array) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(spot[2])), Vector3(spot[0], 0, spot[1]))
 
@@ -119,8 +124,9 @@ func _steps(fresh: Array[Still], machine: DiggerModel) -> Array[Callable]:
 	var yard := _begin(fresh, YardLights.FIRM)
 	var steps: Array[Callable] = [
 		func() -> void: yard.add_node(_alone("rack"), rack()),
-		func() -> void: yard.add_node(machine, digger()),
 	]
+	if _shows_machine():
+		steps.append(func() -> void: yard.add_node(machine, digger()))
 	for id in BaseShelf.TOOLS:
 		steps.append(_add_tool.bind(yard, id))
 	var places := District.all()
@@ -134,6 +140,11 @@ func _steps(fresh: Array[Still], machine: DiggerModel) -> Array[Callable]:
 	for id in BaseNook.PLACES:
 		steps.append(_add_find.bind(corner, id))
 	return steps
+
+
+## A whole one stands in the yard to be driven, see DiggerPark; behind the menu it is always shown.
+func _shows_machine() -> bool:
+	return is_view or not Digger.is_whole()
 
 
 ## In the tree, though unseen: whatever happens meanwhile, it goes with this node.
@@ -220,7 +231,7 @@ func _make_firm(machine: DiggerModel) -> void:
 	_body.collision_layer = Demolition.GROUND_LAYER
 	_body.collision_mask = 0
 	add_child(_body)
-	for title in FIRM:
+	for title in FIRM if _shows_machine() else []:
 		var piece: MeshInstance3D = machine.find_child(title, true, false)
 		var shape := piece.mesh.create_convex_shape(true, true)
 		_block(shape, digger() * Still.place_in(machine, piece))

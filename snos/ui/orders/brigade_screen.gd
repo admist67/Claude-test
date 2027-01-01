@@ -254,7 +254,7 @@ func _tell_closed(rows: VBoxContainer) -> void:
 	words += "Заявки не кончаются, и платят за каждую."
 	rows.add_child(_paragraph(words, Look.BONE))
 	rows.add_child(spring())
-	var left_to_do := SideJobs.AFTER - Career.done_count()
+	var left_to_do := SideJobs.AFTER - Career.done().size()
 	var before := "Сдайте ещё %d наряда, и соседи позвонят." % left_to_do
 	if left_to_do == 1:
 		before = "Сдайте ещё один наряд, и соседи позвонят."

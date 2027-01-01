@@ -3,6 +3,7 @@ extends Screen
 ## A closer look at one thing of the yard, with a list beside it: the parts of the excavator, what
 ## has been brought home from the orders, one wall for each place, or what was found in the houses.
 
+signal asked(what: StringName)
 ## Another wall is told about: the camera has to go there.
 signal turned(to: StringName)
 
@@ -19,6 +20,8 @@ var _end := Look.label("", &"Small")
 var _list := column(8.0)
 var _scroll := ScrollContainer.new()
 var _tabs: Array[Button] = []
+## There is a machine to take for a ride.
+var _rides := false
 
 
 func _init(thing: StringName, title: String, note: String) -> void:
@@ -32,17 +35,18 @@ func _init(thing: StringName, title: String, note: String) -> void:
 
 static func excavator() -> YardScreen:
 	Settings.change("seen_parts", Digger.count())
-	var whole := Digger.count() == Digger.PARTS.size()
+	var whole := Digger.is_whole()
 	var parts := "Починено %d из %d" % [Digger.count(), Digger.PARTS.size()]
 	var made := YardScreen.new(&"excavator", "Экскаватор", "Собран" if whole else parts)
-	if whole:
-		made._end.text = "Мотор работает, гусеницы на месте. Осталось научиться водить: это следующая работа."
+	if Digger.drives():
+		made._end.text = "Он ждёт у начала каждого наряда и на картах открытой игры."
 	else:
-		made._end.text = "Части достаются за большие наряды. Соберём все, и он поедет."
+		made._end.text = "С двигателем и гусеницей он поедет с вами на наряды. А пока есть прокатный."
+	made._rides = true
 	for part: Dictionary in Digger.PARTS:
 		var had := Digger.has(part.id)
 		var said := "на месте" if had else "наряд № %d" % Career.find(part.order).number
-		made._add(part.title, said, had, part.mended if had else part.line)
+		made._add(part.title, said, had, part.mended if had else part.line, part.gives)
 	return made
 
 
@@ -66,8 +70,8 @@ static func finds() -> YardScreen:
 	var made := YardScreen.new(&"finds", "Находки", note)
 	if Finds.count() == Finds.LIST.size():
 		made._end.text = "Все дома. Чай теперь пьют под музыку."
-	elif Finds.count() == 0:
-		made._end.text = "Вещь, которую вынесли целой, займёт место у чайного стола."
+	else:
+		made._end.text = "Вещи спрятаны в домах. Найдите и не разбейте: она переедет к чайному столу."
 	for find: Dictionary in Finds.LIST:
 		var order := Finds.order_of(find)
 		if Finds.has(find.id):
@@ -111,19 +115,22 @@ func _show_wall(place: District) -> void:
 	_end.text = ""
 	if not place.is_open():
 		_end.text = "Сюда позовут после наряда № %d." % Career.find(place.after).number
-	elif place.done_count() == 0:
-		_end.text = "Сдайте наряд, и с него сюда что-нибудь приедет."
+	elif place.done_count() < place.orders.size():
+		_end.text = "С каждого наряда приезжает одна вещь. Латунный номер — все премии взяты."
 	_end.visible = _end.text != ""
 
 
-func _add(title: String, said: String, had: bool, line: String) -> void:
+## `good` is what one has of it.
+func _add(title: String, said: String, had: bool, line: String, good := "") -> void:
 	var rows := column(-6.0)
 	var mark := TickRow.Mark.DONE if had else TickRow.Mark.OPEN
 	rows.add_child(TickRow.new(title, said, mark, true, 38.0))
-	if line:
-		var words := Look.label(line, &"Small")
+	for told: String in [good, line]:
+		if told == "":
+			continue
+		var words := Look.label(told, &"Small")
 		words.add_theme_font_size_override("font_size", 20)
-		Look.tint(words, Look.DUST)
+		Look.tint(words, Look.BONE if told == good else Look.DUST)
 		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		words.custom_minimum_size.x = WIDE - 40.0 - BAR
 		var inset := MarginContainer.new()
@@ -164,6 +171,11 @@ func _build() -> void:
 	_end.visible = _end.text != ""
 	Look.tint(_end, Look.BONE)
 	rows.add_child(_end)
+	if _rides:
+		var ride := button("Прокатиться", asked.emit.bind(&"ride"), &"Primary", "digger")
+		ride.name = "Ride"
+		ride.add_theme_font_size_override("font_size", 46)
+		rows.add_child(ride)
 
 
 func _tab_row() -> Control:

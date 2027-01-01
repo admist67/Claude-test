@@ -145,8 +145,14 @@ static func has_bonus(order: Order, which: int) -> bool:
 	return which in _done.get(order.id, [])
 
 
-static func done_count() -> int:
-	return orders().filter(is_done).size()
+## The orders that are done, the first one first.
+static func done() -> Array[Order]:
+	var list: Array[Order] = []
+	for id in _done:
+		var order := find(id)
+		if order and is_done(order):
+			list.append(order)
+	return list
 
 
 ## Done ones can be done again; of the others the first few of every open place wait. In the

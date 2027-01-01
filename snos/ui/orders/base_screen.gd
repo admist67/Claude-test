@@ -1,12 +1,18 @@
 class_name BaseScreen
 extends Screen
-## The yard of the brigade: every thing in it has a sign that says how it stands and leads there.
-## The big button goes straight to the next order.
+## The yard of the brigade: every thing in it has a sign that says what it is for and leads there;
+## so does a touch of the thing itself. Below is what the brigade works for and the next order.
 
 signal asked(what: StringName)
 
-const NEXT := Vector2(620, 132)
-const WALK := Vector2(330, 104)
+## The two ways to work: to the next order, and to all of them.
+const NEXT := Vector2(460, 132)
+const NEXT_MOST := 620.0
+const ALL := Vector2(230, 132)
+## So near to a thing a touch means it.
+const TOUCHES := 120.0
+## A finger that slides farther than this is no touch.
+const SLIDES := 30.0
 ## A sign hangs so high over its thing, and signs keep so far from each other.
 const OVER := 74.0
 const APART := 12.0
@@ -17,12 +23,11 @@ const PUSHES := 24
 ## The things of the yard as BaseView calls them, and their signs.
 const SIGNS := {
 	&"tools": "Инструменты",
-	&"excavator": "Экскаватор",
+	&"range": "Полигон",
 	&"trophies": "Трофеи",
 	&"finds": "Находки",
-	&"orders": "Наряды",
-	&"range": "Полигон",
 }
+const SPOTS: Array[StringName] = [&"tools", &"range", &"trophies", &"finds", &"excavator"]
 
 ## Sees the yard as the player does. Until it is there no sign hangs.
 var camera: Camera3D
@@ -32,10 +37,13 @@ var spots: Dictionary[StringName, Vector3] = {}
 var _signs: Dictionary[StringName, BaseSign] = {}
 var _purse := Purse.new()
 var _next: Button
-var _walk: Button
+var _all: Button
+var _goal := GoalCard.new()
+var _all_line := Look.label("", &"Small")
 var _next_title := Look.label("", &"Name")
 var _next_line := Look.label("", &"Small")
 var _yard := Control.new()
+var _touched := Vector2.INF
 
 
 func _init() -> void:
@@ -45,10 +53,10 @@ func _init() -> void:
 
 
 func _build() -> void:
-	add_child(_shade(PRESET_TOP_WIDE, 200.0))
-	add_child(_shade(PRESET_BOTTOM_WIDE, 260.0))
+	add_child(_shade(PRESET_TOP_WIDE, 140.0))
+	add_child(_shade(PRESET_BOTTOM_WIDE, 220.0))
 	_yard.set_anchors_preset(PRESET_FULL_RECT)
-	_yard.mouse_filter = MOUSE_FILTER_IGNORE
+	_yard.gui_input.connect(_on_yard_input)
 	add_child(_yard)
 	move_child(page, -1)
 	for what: StringName in SIGNS:
@@ -59,22 +67,66 @@ func _build() -> void:
 		_yard.add_child(made)
 	var rows := column(0.0)
 	page.add_child(rows)
-	var head := header("База", "Бригада")
-	head.add_child(_purse)
-	rows.add_child(head)
+	rows.add_child(_head())
 	rows.add_child(spring())
 	var line := row(16.0)
-	line.alignment = BoxContainer.ALIGNMENT_END
 	rows.add_child(line)
-	_walk = button("Пройтись", asked.emit.bind(&"walk"), &"", "walk")
-	_walk.name = "Walk"
-	_walk.custom_minimum_size = WALK
-	_walk.size_flags_vertical = SIZE_SHRINK_END
-	line.add_child(_walk)
+	_goal.pressed.connect(asked.emit.bind(&"excavator"))
+	line.add_child(_goal)
 	line.add_child(spring())
-	_next = _way_on()
+	_all = _two_lines(&"orders", "", ALL, Look.label("НАРЯДЫ", &"Name"), _all_line)
+	_all.name = "Orders"
+	line.add_child(_all)
+	_next = _two_lines(&"next", "play", NEXT, _next_title, _next_line)
+	_next.name = "Next"
 	line.add_child(_next)
-	side_by_side(_walk, _next)
+	side_by_side(_goal, _all)
+	side_by_side(_all, _next)
+
+
+## What this place is, a walk through it, and the money.
+func _head() -> Control:
+	var head := header("База", "Двор вашей бригады")
+	head.mouse_filter = MOUSE_FILTER_IGNORE
+	var help := button("?", asked.emit.bind(&"tour"))
+	help.name = "Tour"
+	help.custom_minimum_size.x = Look.TOUCH
+	head.add_child(help)
+	var walk := button("Пройтись", asked.emit.bind(&"walk"), &"", "walk")
+	walk.name = "Walk"
+	head.add_child(walk)
+	side_by_side(help, walk)
+	head.add_child(_purse)
+	return head
+
+
+func _keep_off_the_edges() -> void:
+	super()
+	var free := get_viewport().get_visible_rect().size.x
+	free -= 2.0 * (Look.SIDE + Look.side_of(get_viewport())) + GoalCard.SIZE.x + ALL.x + 60.0
+	_next.custom_minimum_size.x = clampf(free, NEXT.x, NEXT_MOST)
+
+
+## A touch of the thing instead of its sign.
+func _on_yard_input(event: InputEvent) -> void:
+	var touch := event as InputEventMouseButton
+	if touch == null or touch.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if touch.pressed:
+		_touched = touch.position
+		return
+	if _touched.distance_to(touch.position) > SLIDES:
+		return
+	var best := &""
+	var least := TOUCHES
+	for what in spots:
+		var away := _seen(what).distance_to(touch.position)
+		if away < least:
+			least = away
+			best = what
+	if best:
+		Feel.play(self, &"tap")
+		asked.emit(best)
 
 
 func first() -> Control:
@@ -93,34 +145,31 @@ func refresh() -> void:
 		_next_title.text = "ПОДРАБОТКА"
 		_next_line.text = "Три свежие заявки из соседних сёл"
 	var tool := Advice.wanted()
-	var mod := Advice.wanted_mod()
-	var tools := "%d из %d" % [Career.tools().size(), ToolCards.ALL.size()]
-	var can := Career.can_buy(tool) or Career.can_buy(mod)
-	if Career.can_buy(tool):
+	var can := Career.can_buy(tool)
+	var tools := "Купить и улучшить"
+	if can:
 		tools = "Хватает на %s" % ToolCards.of(tool).buy
-	elif Career.can_buy(mod):
+	elif Career.can_buy(Advice.wanted_mod()):
 		tools = "Хватает на доработку"
+		can = true
 	_signs[&"tools"].tell(tools, can)
-	var parts := "Починено частей: %d из %d" % [Digger.count(), Digger.PARTS.size()]
-	var fresh := _is_fresh("seen_parts", Digger.count())
-	_signs[&"excavator"].tell("Новая часть на месте" if fresh else parts, fresh)
-	_signs[&"excavator"].pips = Vector2i(Digger.count(), Digger.PARTS.size())
+	_signs[&"range"].tell("Испытать до покупки")
+	_goal.tell(_is_fresh("seen_parts", Digger.count()))
 	_tell_kept(&"trophies", "seen_trophies", Trophies.count(), Trophies.list().size())
 	_tell_kept(&"finds", "seen_finds", Finds.count(), Finds.LIST.size())
 	var open := Career.orders().filter(
 		func(one: Order) -> bool: return Career.is_open(one) and not Career.is_done(one)
 	)
-	var said := "Открыто: %d" % open.size() if open else "Все сданы"
-	if SideJobs.is_open():
-		said += ", заявок: %d" % SideJobs.BOARD
-	_signs[&"orders"].tell(said)
-	_signs[&"range"].tell("Стены на пробу")
+	_all_line.text = "Открыто: %d" % open.size() if open else "Все сданы"
+	if open.is_empty() and SideJobs.is_open():
+		_all_line.text = "Заявок: %d" % SideJobs.BOARD
 
 
 func _tell_kept(what: StringName, seen: String, count: int, all: int) -> void:
 	var fresh := _is_fresh(seen, count)
 	var kept := "%d из %d" % [count, all]
-	_signs[what].tell("Есть новое, " + kept if fresh else kept, fresh)
+	var hint := "с каждого наряда" if what == &"trophies" else "спрятаны в домах"
+	_signs[what].tell("Новое! Уже %s" % kept if fresh else "%s, %s" % [kept, hint], fresh)
 
 
 ## More has come home than there was when the player last had a look at it.
@@ -154,8 +203,10 @@ func _hang_signs() -> void:
 	var last := _over(lowest, room)
 	for i in order.size():
 		_hang(order[i], hung[i])
-		last.position.y = maxf(last.position.y, hung[i].end.y + APART)
+		if hung[i].grow(APART).intersects(last):
+			last.position.y = maxf(last.position.y, hung[i].end.y + APART)
 	_hang(lowest, last)
+	_goal.spot = _seen(&"excavator") - (_goal.global_position - global_position)
 
 
 ## Boxes from left to right: each stays as near to its place as the others let it.
@@ -188,37 +239,41 @@ func _seen(what: StringName) -> Vector2:
 	return camera.unproject_position(spots[what])
 
 
-func _way_on() -> Button:
-	var made := button("", asked.emit.bind(&"next"), &"Primary")
-	made.name = "Next"
-	made.custom_minimum_size = NEXT
+## A big button with a line below its words; the one with an icon is the one to press.
+func _two_lines(
+	what: StringName, icon: String, least: Vector2, title: Label, line: Label
+) -> Button:
+	var made := button("", asked.emit.bind(what), &"Primary" if icon else &"")
+	made.custom_minimum_size = least
 	var words := column(-4.0)
 	words.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	words.offset_left = 118
-	words.offset_right = -24
+	words.offset_left = 106 if icon else 24
+	words.offset_right = -18
 	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	_next_title.add_theme_font_size_override("font_size", 56)
-	_next_title.clip_text = true
-	_next_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	for one: Label in [_next_title, _next_line]:
-		Look.tint(one, Look.INK)
+	title.add_theme_font_size_override("font_size", 52 if icon else 46)
+	title.clip_text = true
+	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	for one: Label in [title, line]:
+		if icon:
+			Look.tint(one, Look.INK)
 		words.add_child(one)
 	made.add_child(words)
-	var icon := TextureRect.new()
-	icon.texture = load("res://ui/icons/play.svg")
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.modulate = Look.INK
-	icon.position = Vector2(38, NEXT.y * 0.5 - 27)
-	icon.size = Vector2(54, 54)
-	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	made.add_child(icon)
+	if icon:
+		var mark := TextureRect.new()
+		mark.texture = load("res://ui/icons/%s.svg" % icon)
+		mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		mark.modulate = Look.INK
+		mark.position = Vector2(34, least.y * 0.5 - 27)
+		mark.size = Vector2(54, 54)
+		mark.mouse_filter = MOUSE_FILTER_IGNORE
+		made.add_child(mark)
 	return made
 
 
 ## Bright sky and bright ground stay behind the words.
 func _shade(where: LayoutPreset, high: float) -> TextureRect:
 	var fade := Gradient.new()
-	fade.colors = PackedColorArray([Color(Look.INK, 0.72), Color(Look.INK, 0.0)])
+	fade.colors = PackedColorArray([Color(Look.INK, 0.5), Color(Look.INK, 0.0)])
 	var down := GradientTexture2D.new()
 	down.gradient = fade
 	down.width = 4

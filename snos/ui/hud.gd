@@ -18,6 +18,11 @@ const HINT_TIME := 3.5
 const WIDE_AT := Vector2(20, 120)
 const WIDE := Vector2(384, 84)
 const HINT_HEIGHT := 52.0
+## One row under the other wide one: both may be there at once.
+const BOARD_AT := Vector2(20, 216)
+const NEWS_TIME := 7.0
+const PARKED := "Экскаватор рядом: подойдите к нему и садитесь"
+const HIRED := "У полигона стоит прокатный экскаватор: садитесь"
 const HOW_OFTEN := 0.25
 const COUNTERS := (
 	"FPS %d (мин. %d)\nДвижутся %d · обломков %d\n"
@@ -25,6 +30,8 @@ const COUNTERS := (
 )
 
 var _was_waiting := false
+var _can_board := false
+var _ride: DiggerSeat
 var _hint_left := 0.0
 ## Stays in the place of the hints until something else is said, see say().
 var _lesson := ""
@@ -73,6 +80,7 @@ func _make_buttons() -> void:
 	touch.add_plate(&"hand_in", "СДАТЬ РАБОТУ", _icon("check"), WIDE_AT, WIDE)
 	touch.add_plate(&"again", "ЗАНОВО", _icon("reset"), WIDE_AT, WIDE)
 	touch.add_plate(&"buy", "КУПИТЬ", _icon("shop"), WIDE_AT, WIDE)
+	touch.add_plate(&"board", "СЕСТЬ", _icon("digger"), BOARD_AT, WIDE)
 	show_charges(0)
 	touch.covered.append(panel)
 	touch.pressed.connect(acted.emit)
@@ -96,6 +104,27 @@ func show_tools(tools: Array[PlayerTool]) -> void:
 func show_tool(tool: PlayerTool, index: int) -> void:
 	show_modes(tool)
 	touch.light_strip(index)
+
+
+## In the seat of the excavator there are levers instead of tools, and one gets out instead of
+## jumping. With null the tools are back.
+func show_ride(seat: DiggerSeat) -> void:
+	_ride = seat
+	touch.show_strip(seat == null)
+	touch.change_button(&"jump", {"icon": _icon("exit" if seat else "jump")})
+	touch.sight = TouchControls.Sight.FAR if seat else TouchControls.Sight.DOT
+
+
+## The player stands beside the excavator, or not any more.
+func show_board(on: bool) -> void:
+	if on != _can_board:
+		_can_board = on
+		touch.change_button(&"board", {"shown": on})
+
+
+## Something that one has to know only once.
+func tell(news: String) -> void:
+	_show_hint(news, NEWS_TIME)
 
 
 ## What can be fitted to the tool in the hand, and what is. Without modifications there is nothing
@@ -210,6 +239,8 @@ func follow(game: Game, real: float) -> void:
 	if wait > 0.0 or _was_waiting:
 		touch.change_button(&"use", {"wait": wait})
 	_was_waiting = wait > 0.0
+	if _ride:
+		touch.sight = TouchControls.Sight.NEAR if _ride.in_reach else TouchControls.Sight.FAR
 	_worst_frame = maxf(_worst_frame, real)
 	_since += real
 	if _since < HOW_OFTEN:

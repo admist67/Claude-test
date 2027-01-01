@@ -91,9 +91,10 @@ def base(m):
         m.block(b, DARK, (x + q * 0.122, 0.1, 0.43), (0.012, 1.3, 0.10), 0, 1)
         wheel = [(0, -0.09), (0.10, -0.09), (0.12, -0.05), (WHEEL - 0.07, -0.05), (WHEEL - 0.03, -0.04), (WHEEL - 0.03, 0.04), (WHEEL - 0.07, 0.05), (0.12, 0.05), (0.10, 0.09), (0, 0.09)]
         m.turned(b, STEEL, wheel, across(x, LONG, mid), 20)
-        m.plate(b, STEEL, [(y - LONG, z + mid) for y, z in sprocket()], x - 0.03, x + 0.03, 0, 1)
-        m.turned(b, PAINT, [(0, -0.05), (0.2, -0.05), (0.2, 0.06), (0.15, 0.12), (0, 0.13)] if q < 0 else [(0, 0.05), (0.2, 0.05), (0.2, -0.06), (0.15, -0.12), (0, -0.13)], T((x, -LONG, mid)) @ R(rad(90), 4, "Z"), 18)
-        for i in range(8): a = i * math.tau / 8; m.bolt(b, (x + q * 0.062, -LONG + 0.172 * math.cos(a), mid + 0.172 * math.sin(a)), (q, 0, 0), 0.014, STEEL)
+        w = "sprocket_left" if q < 0 else "sprocket_right"   # turns with the track, its origin is in the axle
+        m.plate(w, STEEL, sprocket(), x - 0.03, x + 0.03, 0, 1)
+        m.turned(w, PAINT, [(0, -0.05), (0.2, -0.05), (0.2, 0.06), (0.15, 0.12), (0, 0.13)] if q < 0 else [(0, 0.05), (0.2, 0.05), (0.2, -0.06), (0.15, -0.12), (0, -0.13)], T((x, 0, 0)) @ R(rad(90), 4, "Z"), 18)
+        for i in range(8): a = i * math.tau / 8; m.bolt(w, (x + q * 0.062, 0.172 * math.cos(a), 0.172 * math.sin(a)), (q, 0, 0), 0.014, STEEL)
         for i in range(6):
             y = -0.98 + i * 0.39
             m.turned(b, STEEL, [(0, -0.15), (0.05, -0.15), (0.105, -0.11), (0.105, 0.11), (0.05, 0.15), (0, 0.15)], across(x, y, 0.185), 12)
@@ -101,6 +102,46 @@ def base(m):
             m.turned(b, STEEL, [(0, -0.10), (0.06, -0.10), (0.06, 0.10), (0, 0.10)], across(x, y, 0.70), 10); m.block(b, PAINT, (x - q * 0.02, y, 0.63), (0.10, 0.12, 0.12), 0.01, 1)
     line = loop(); far = 51
     for q, name in ((-1, "track_left"), (1, "track_right")): track(m, name, q * GAUGE, loop(0.05, far))
+
+
+def shoe(m):
+    """One shoe of a running track, flat at the origin: +Y along the track, +Z away from the wheels."""
+    track(m, "shoe", 0.0, [(Vector((0, 0, 0)), Vector((0, -1, 0)))])
+
+
+def blade(m):
+    """A dozer blade between the tracks and the ground in front, welded of the sheets of a crane."""
+    b = "blade"
+    face = fillet([(2.36, 0.045), (2.24, 0.16), (2.20, 0.34), (2.25, 0.54), (2.36, 0.68)], 0.14, 5, False)
+    back = [(q.x - 0.028, q.y + (0.0 if i < len(face) - 1 else 0.006)) for i, q in enumerate(face)]
+    m.plate(b, PAINT, [(q.x, q.y) for q in face] + back[::-1], -1.28, 1.28, 0.004, 1)
+    m.block(b, ROD, (0, 2.352, 0.085), (2.54, 0.022, 0.13), 0.005, 1, R(rad(36), 4, "X"))
+    for i in range(7): m.bolt(b, ((i - 3) * 0.38, 2.335, 0.115), (0, 0.8, 0.6), 0.016, STEEL)
+    for x in (-1.27, 1.27): m.plate(b, PAINT, fillet([(2.02, 0.10), (2.33, 0.07), (2.25, 0.20), (2.215, 0.34), (2.26, 0.54), (2.34, 0.66), (2.10, 0.58)], 0.02), x - 0.012, x + 0.012, 0.004, 1)
+    for x in (-0.62, -0.1, 0.42): m.plate(b, PAINT, fillet([(2.06, 0.14), (2.27, 0.10), (2.19, 0.34), (2.30, 0.62), (2.12, 0.52)], 0.03), x - 0.014, x + 0.014, 0.004, 1)
+    m.block(b, PAINT, (0, 2.15, 0.34), (2.4, 0.09, 0.09), 0.01, 1)
+    for q in (-1, 1):
+        m.plate(b, PAINT, fillet([(0.62, 0.50), (0.62, 0.64), (0.98, 0.64), (2.16, 0.42), (2.16, 0.26), (1.02, 0.46)], 0.05), q * 0.60 - 0.055, q * 0.60 + 0.055, 0.012, 1)
+        m.turned(b, STEEL, [(0, -0.09), (0.05, -0.09), (0.05, 0.09), (0, 0.09)], across(q * 0.60, 0.72, 0.57), 12)
+        m.pipe(b, PAINT, [(q * 0.32, 0.72, 0.76), (q * 0.32, 1.46, 0.63)], 0.052, 12); m.pipe(b, ROD, [(q * 0.32, 1.40, 0.64), (q * 0.32, 2.14, 0.51)], 0.028, 10)
+        m.block(b, PAINT, (q * 0.32, 2.13, 0.51), (0.13, 0.10, 0.11), 0.012, 1); m.block(b, PAINT, (q * 0.32, 0.70, 0.74), (0.13, 0.16, 0.13), 0.012, 1)
+    # what it was once: yellow and black stripes of the jib, painted over in a hurry
+    for i in range(6): m.block(b, DARK, (-1.05 + i * 0.42, 2.222, 0.42), (0.13, 0.008, 0.20), 0, 1, R(rad(-6), 4, "X") @ R(rad(30), 4, "Y"))
+
+
+LASH = ((0.16, 1.02, 0.16), (0.16, 3.86, 0.44))   # from the front of the house to the end of the tied stick, from the ring
+
+
+def lash(m):
+    """A chain that holds the arm while its rams are empty."""
+    a, b = Vector(LASH[0]), Vector(LASH[1]); way = (b - a).normalized(); n = round((b - a).length / 0.088)
+    for i in range(n):
+        t = i / (n - 1); p = a.lerp(b, t) - Vector((0, 0, 0.16 * 4 * t * (1 - t))); next = a.lerp(b, t + 0.01) - Vector((0, 0, 0.16 * 4 * (t + 0.01) * (1 - t - 0.01)))
+        y = (next - p).normalized(); x = Vector((1, 0, 0)); z = x.cross(y)
+        if i % 2: x, z = z, -x
+        ring = [(0.026, -0.030), (0.026, 0.030), (0.0, 0.056), (-0.026, 0.030), (-0.026, -0.030), (0.0, -0.056), (0.026, -0.030)]
+        m.pipe("lash", STEEL, [tuple(p + x * u + y * v) for u, v in ring], 0.011, 5)
+    for p, half in ((a, 0.10), (b, 0.17)): m.turned("lash", STEEL, [(0, -half), (0.03, -half), (0.03, half), (0, half)], across(*p), 8)
 
 
 def lying(m):
@@ -316,6 +357,8 @@ def crib(m, part, high, wide=0.9, layers=None):
 
 # name: (parent, where its origin is in the parent, how it stands while the shadows are baked: degrees about X)
 TREE = {
+    "shoe": (None, (6, 0, 0), 0), "sprocket_left": ("base", (0, -LONG, WHEEL + 0.045), 0), "sprocket_right": ("base", (0, -LONG, WHEEL + 0.045), 0),
+    "blade": ("base", (0, 0, 0), 0), "lash": ("house", (0, 0, 0), 0),
     "base": (None, (0, 0, 0), 0), "track_left": ("base", (0, 0, 0), 0), "track_right": ("base", (0, 0, 0), 0), "track_lying": (None, (-3.2, 0, 0), 0),
     "house": (None, (0, 0, SLEW), 0), "bay": ("house", (0, 0, 0), 0), "bonnet": ("house", HINGE, 60),
     "boom": ("house", FOOT, 34), "hoses": ("boom", (0, 0, 0), 0), "torn": ("boom", (0, 0, 0), 0),
@@ -330,7 +373,7 @@ TREE = {
 
 def digger():
     m = Machine()
-    base(m); lying(m); house(m); bay(m); bonnet(m); boom(m); lines(m); stick(m); bucket(m); link(m)
+    base(m); shoe(m); blade(m); lash(m); lying(m); house(m); bay(m); bonnet(m); boom(m); lines(m); stick(m); bucket(m); link(m)
     for side in ("left", "right"): ram(m, "boom_" + side, 0.068, 1.16, 1.02)
     ram(m, "stick", 0.066, 1.55, 1.42); ram(m, "bucket", 0.056, 0.98, 0.88)
     crib(m, "crib_arm", 0.62, 0.95, 4); crib(m, "crib_left", 0.245, 0.62, 2)

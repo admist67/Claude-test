@@ -191,7 +191,6 @@ const TO_NOOK := -1
 const GARLAND := [
 	[1, Vector3(-2.9, 3.86, 2.18), 33, Vector3(0, 6.2, 0.1), 0.5],
 	[33, Vector3(0, 6.2, 0.1), 0, Vector3(3.4, 3.1, 1.95), 0.9],
-	[33, Vector3(0, 6.2, 0.1), TO_NOOK, Vector3(-2.2, 2.75, -1.3), 0.9],
 	[TO_NOOK, Vector3(-2.2, 2.72, 1.45), TO_NOOK, Vector3(2.2, 2.72, 1.45), 0.22],
 ]
 
@@ -305,6 +304,8 @@ const NOOK := [8.9, 9.4, -62]
 const NOOK_FOOT := Rect2(-4.0, -1.5, 8.4, 5.6)
 const RACK_IN_WORKSHOP := Vector3(0, 0, -1.68)
 const DIGGER := [-1.6, 1.0, 107]
+## The one on hire, for everybody, stands before the walls of the range.
+const HIRED := [5.6, -13.2, 0]
 
 ## Where one looks in at the gate, and where the tools are tried.
 const START := [2.2, 17.6, 4]

@@ -21,6 +21,8 @@ const SPECS := {
 	"seen_trophies": [0, 0, 99],
 	"seen_finds": [0, 0, 99],
 	"seen_parts": [0, 0, 99],
+	"seen_yard": [false],
+	"rides": [0, 0, 3],
 }
 ## Shown on the screens of settings; the rest are memories of the game.
 const SHOWN: Array[String] = [

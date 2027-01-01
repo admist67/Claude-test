@@ -289,6 +289,6 @@ func _test_signs(page: Vector2i) -> void:
 		for other in taken:
 			_check(not box.intersects(taken[other]), "%s is clear of %s" % [one.name, other])
 		taken[one.name] = box
-	_check(taken.size() == BaseScreen.SIGNS.size() + 3, "all signs and the buttons are there")
+	_check(taken.size() == BaseScreen.SIGNS.size() + 6, "all signs and the buttons are there")
 	window.queue_free()
 	await process_frame

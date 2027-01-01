@@ -176,10 +176,10 @@ func trail(at: Vector3, color: Color, size: float, strength: float) -> void:
 	_puffs.throw(at, _around() * 0.3, color, randf_range(0.6, 1.1), size)
 
 
-## Coloured smoke that climbs from a beacon.
-func signal_smoke(at: Vector3, color: Color) -> void:
+## Smoke that climbs from a beacon or an exhaust pipe.
+func signal_smoke(at: Vector3, color: Color, size := 1.0) -> void:
 	var up := Vector3.UP * randf_range(1.2, 2.2) + _around() * 0.35
-	_puffs.throw(at, up, color, randf_range(1.4, 2.4), randf_range(0.5, 1.0))
+	_puffs.throw(at, up, color, randf_range(1.4, 2.4), randf_range(0.5, 1.0) * size)
 
 
 ## Burning fuel on top of a blast: a ball of fire that climbs and turns into a black column.
